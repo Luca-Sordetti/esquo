@@ -1,0 +1,464 @@
+use anyhow::{Result, anyhow, bail};
+use base64::Engine;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::agent::{Learn, TurnContext};
+use crate::doc::AGENT;
+use crate::doc::store::Projects;
+use crate::memory::{self, Front, Kind, Scope, Status};
+use crate::{Paths, SettingsState, skills};
+
+pub fn definitions() -> Value {
+    let node = json!({
+        "type": "object",
+        "description": "An HTML node. Children nest. Use tag \"instance\" with `component` (a component root id) and `overrides` ({descendantId: {text?, class?, attrs?}}) to place a component.",
+        "properties": {
+            "id": { "type": "string", "description": "Optional stable id so later ops in the same batch can reference it" },
+            "tag": { "type": "string" },
+            "class": { "type": "string", "description": "Tailwind classes" },
+            "text": { "type": "string" },
+            "attrs": { "type": "object" },
+            "style": { "type": "object", "description": "Inline CSS only when Tailwind cannot express it" },
+            "children": { "type": "array", "items": { "type": "object" } },
+            "component": { "type": "string" },
+            "overrides": { "type": "object" }
+        },
+        "required": ["tag"]
+    });
+    json!([
+        {
+            "name": "get_document",
+            "description": "Without `id`: an outline of the root screens, sections and components with their frames. With `id`: the HTML of that subtree, where data-id holds node ids.",
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } } },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "edit_document",
+            "description": "Apply a batch of ops. Each op applies or fails on its own and a failed op changes nothing; fix and resend only the failed ops. \
+                Ops: {op:\"add_root\", kind:\"screen\"|\"section\"|\"component\", name, frame?:{width,height}, beside? or below? (a root id; the new root goes to its right or under it. By default the first new root of your turn starts a new row under everything on the page and the next ones follow it in that row, so one request forms one group; x/y are chosen by the canvas), page? (defaults to the page the user is viewing), node} · {op:\"insert\", parent, index?, node} · \
+                {op:\"update\", id, tag?, class?, text? (\"\" clears), attrs? and style? (merged, null removes a key), overrides?, name?, frame?:{x,y,width,height} and page? (roots only; to move or arrange frames, update frame and never rebuild the root)} · \
+                {op:\"move\", id, parent (null reorders a root), index?} · {op:\"delete\", id} · {op:\"duplicate\", id (a root), name?, beside?, below?}: an exact copy with new ids, the way to start a version or variation of an existing design · \
+                {op:\"add_page\", name} · {op:\"rename_page\", id, name} · {op:\"delete_page\", id} (empty pages only). Pages group roots like Figma pages: one flow or area per page. \
+                {op:\"set_tokens\", tokens:{\"--color-primary\":\"#0B5CFF\", \"--font-display\":\"'Inter', sans-serif\", \"--radius-card\":\"12px\", old:null}}: the design system as Tailwind theme variables (color, font, text, font-weight, radius, shadow, tracking, leading, spacing); every frame gets them, so classes like bg-primary or rounded-card follow the theme.",
+            "inputSchema": { "type": "object", "properties": { "ops": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string" }, "node": node } } } }, "required": ["ops"] }
+        },
+        {
+            "name": "generate_image",
+            "description": "Create image assets. mode ai renders `prompt` with the configured image provider and returns an assets/ path to use as an img src.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "mode": { "type": "string", "enum": ["ai", "stock", "svg", "vectorize", "remove-background"] },
+                    "prompt": { "type": "string" },
+                    "size": { "type": "string", "enum": ["1024x1024", "1536x1024", "1024x1536"] }
+                },
+                "required": ["mode", "prompt"]
+            }
+        },
+        {
+            "name": "read_skill",
+            "description": "Read a skill from the index in your instructions. Always read the relevant skill before that kind of work.",
+            "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "guide": { "type": "string", "description": "A sub-guide listed at the end of the skill" } }, "required": ["name"] },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "get_style",
+            "description": "Visual archetypes to use when the user gives no brand. Without `name` lists them; with `name` returns the full spec.",
+            "inputSchema": { "type": "object", "properties": { "name": { "type": "string" } } },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "read_memory",
+            "description": "Read a taste memory from the index in your instructions.",
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "remember",
+            "description": "Record a lasting design preference of this user. One specific, reusable rule per call (\"Prefers 6-8px radii on cards and buttons\"), never a one-off request. \
+                scope global for personal taste, project for this brand or product. Pass the `id` of a memory from the index to rewrite it instead of adding a new one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "An existing memory to rewrite, merging what you learned into it" },
+                    "name": { "type": "string", "description": "A short title" },
+                    "description": { "type": "string", "description": "The rule in one line; this is what you will see in the index" },
+                    "body": { "type": "string", "description": "Details: values, examples, when it applies" },
+                    "kind": { "type": "string", "enum": ["preference", "avoid", "reference"] },
+                    "scope": { "type": "string", "enum": ["global", "project"] }
+                },
+                "required": ["name", "description", "kind", "scope"]
+            }
+        },
+        {
+            "name": "codebase_tree",
+            "description": "List the files of the codebase attached to this chat (read-only). Skips dependencies and build output.",
+            "inputSchema": { "type": "object", "properties": {
+                "path": { "type": "string", "description": "A folder relative to the codebase root; the root by default" },
+                "depth": { "type": "integer", "description": "Folder levels to expand, 1-6 (default 3)" }
+            } },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "read_code",
+            "description": "Read a text file of the attached codebase (read-only), 60 KB at a time.",
+            "inputSchema": { "type": "object", "properties": {
+                "path": { "type": "string", "description": "Relative to the codebase root" },
+                "offset": { "type": "integer", "description": "Byte offset to continue a truncated file" }
+            }, "required": ["path"] },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "view_frame",
+            "description": "Screenshot of a root as the user sees it on the canvas. Use it to check your work before you finish.",
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string", "description": "A root id" } }, "required": ["id"] },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "view_reference",
+            "description": "Look at a reference the user saved to teach you their taste.",
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "export",
+            "description": "Export a root as a standalone HTML file and return its path.",
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" }, "format": { "type": "string", "enum": ["html"] } }, "required": ["id"] }
+        }
+    ])
+}
+
+fn text(value: impl Into<String>) -> Value {
+    json!({ "type": "text", "text": value.into() })
+}
+
+fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
+    args[key]
+        .as_str()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| anyhow!("`{key}` is required"))
+}
+
+pub async fn call(app: &AppHandle, turn: &TurnContext, name: &str, args: Value) -> Value {
+    match run(app, turn, name, &args).await {
+        Ok(content) => json!({ "content": content }),
+        Err(error) => json!({ "content": [text(format!("{error:#}"))], "isError": true }),
+    }
+}
+
+async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> Result<Vec<Value>> {
+    let paths = app.state::<Paths>();
+    let project = || app.state::<Projects>().get(&paths.data, &turn.project_id);
+    match name {
+        "get_document" => {
+            let project = project()?;
+            match args["id"].as_str() {
+                Some(id) => {
+                    let html = project.document.html(id, true)?;
+                    let _ = turn.events.send(crate::agent::AgentEvent::Editing {
+                        roots: project.document.roots_of(&[id.to_string()]),
+                        nodes: vec![id.to_string()],
+                        reading: true,
+                    });
+                    Ok(vec![text(html)])
+                }
+                None => Ok(vec![text(project.document.outline())]),
+            }
+        }
+        "codebase_tree" | "read_code" => {
+            let root = turn.codebase.as_deref().ok_or_else(|| {
+                anyhow!("No codebase is attached to this chat; use Import › From codebase")
+            })?;
+            let path = args["path"].as_str().unwrap_or("");
+            let output = match name {
+                "codebase_tree" => crate::codebase::tree(
+                    root,
+                    path,
+                    args["depth"].as_u64().unwrap_or(3).clamp(1, 6) as usize,
+                )?,
+                _ => crate::codebase::read(
+                    root,
+                    required(args, "path")?,
+                    args["offset"].as_u64().unwrap_or(0) as usize,
+                )?,
+            };
+            Ok(vec![text(output)])
+        }
+        "view_frame" => {
+            let id = required(args, "id")?;
+            let project = project()?;
+            let root = project
+                .document
+                .roots_of(&[id.to_string()])
+                .into_iter()
+                .next()
+                .ok_or_else(|| anyhow!("No root `{id}`"))?;
+            project.separate(std::slice::from_ref(&root), AGENT);
+            let _ = turn.events.send(crate::agent::AgentEvent::Editing {
+                roots: vec![root.clone()],
+                nodes: vec![root.clone()],
+                reading: true,
+            });
+            let request = uuid::Uuid::new_v4().to_string();
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            app.state::<crate::Captures>()
+                .0
+                .lock()
+                .expect("captures poisoned")
+                .insert(request.clone(), sender);
+            app.emit(
+                "capture",
+                json!({ "request": request, "project": turn.project_id, "root": root }),
+            )?;
+            let result = tokio::time::timeout(std::time::Duration::from_secs(30), receiver).await;
+            app.state::<crate::Captures>()
+                .0
+                .lock()
+                .expect("captures poisoned")
+                .remove(&request);
+            let data = result
+                .map_err(|_| anyhow!("The app did not return a screenshot; is the project open?"))?
+                .map_err(|_| anyhow!("The screenshot was cancelled"))?
+                .map_err(|error| anyhow!(error))?;
+            Ok(vec![
+                json!({ "type": "image", "data": data, "mimeType": "image/png" }),
+            ])
+        }
+        "edit_document" => {
+            if turn.learn.is_some() {
+                bail!("Learning sessions do not edit the document");
+            }
+            let mut ops = args["ops"]
+                .as_array()
+                .cloned()
+                .ok_or_else(|| anyhow!("`ops` must be an array"))?;
+            if let Some(page) = &turn.page {
+                for op in &mut ops {
+                    if op["op"] == "add_root" && op.get("page").is_none_or(Value::is_null) {
+                        op["page"] = Value::String(page.clone());
+                    }
+                }
+            }
+            let total = ops.len();
+            let project = project()?;
+            let pages: Vec<Option<String>> = {
+                let placed = turn.placed.lock().expect("placed poisoned");
+                ops.iter_mut()
+                    .map(|op| {
+                        let page = match op["op"].as_str() {
+                            Some("add_root") => op["page"].as_str().map(str::to_string),
+                            Some("duplicate") => op["id"]
+                                .as_str()
+                                .and_then(|id| project.document.root_page(id)),
+                            _ => None,
+                        };
+                        let free = op.get("beside").is_none_or(Value::is_null)
+                            && op.get("below").is_none_or(Value::is_null);
+                        let last = page
+                            .as_ref()
+                            .and_then(|page| placed.get(page))
+                            .filter(|last| project.document.root_page(last).is_some());
+                        if let (true, Some(last)) = (free, last) {
+                            op["beside"] = Value::String(last.clone());
+                        }
+                        page
+                    })
+                    .collect()
+            };
+            let report = project.edit(ops, AGENT);
+            {
+                let mut placed = turn.placed.lock().expect("placed poisoned");
+                for applied in &report.applied {
+                    if let (Some(Some(page)), Some(id)) =
+                        (pages.get(applied.index), applied.ids.last())
+                    {
+                        placed.insert(page.clone(), id.clone());
+                    }
+                }
+            }
+            let touched: Vec<String> = report
+                .applied
+                .iter()
+                .flat_map(|applied| applied.ids.clone())
+                .collect();
+            let _ = turn.events.send(crate::agent::AgentEvent::Editing {
+                roots: project.document.roots_of(&touched),
+                nodes: report
+                    .applied
+                    .iter()
+                    .filter_map(|applied| applied.ids.last().cloned())
+                    .collect(),
+                reading: false,
+            });
+            let mut lines = vec![format!("Applied {} of {total} ops.", report.applied.len())];
+            for applied in &report.applied {
+                if let Some(id) = applied.ids.last() {
+                    lines.push(format!("op {}: {id}", applied.index));
+                }
+            }
+            for failed in &report.failed {
+                lines.push(format!("op {} failed: {}", failed.index, failed.error));
+            }
+            if !report.failed.is_empty() {
+                lines.push("Fix and resend only the failed ops.".to_string());
+            }
+            let moved = project.separate(&project.document.roots_of(&touched), AGENT);
+            if !moved.is_empty() {
+                lines.push(format!(
+                    "Moved {} to the right because they overlapped other frames; keep frames apart (get_document gives rendered sizes).",
+                    moved.join(", ")
+                ));
+            }
+            Ok(vec![text(lines.join("\n"))])
+        }
+        "generate_image" => {
+            let mode = required(args, "mode")?;
+            if mode != "ai" {
+                bail!(
+                    "The `{mode}` mode is not available yet. Use mode ai, or draw simple artwork as inline svg nodes."
+                );
+            }
+            let provider = app
+                .state::<SettingsState>()
+                .lock()
+                .expect("settings poisoned")
+                .image_provider;
+            let bytes = provider
+                .generate(
+                    required(args, "prompt")?,
+                    args["size"].as_str().unwrap_or("1024x1024"),
+                )
+                .await?;
+            let file = format!(
+                "assets/{}.png",
+                &uuid::Uuid::new_v4().simple().to_string()[..10]
+            );
+            std::fs::write(project()?.dir.join(&file), bytes)?;
+            Ok(vec![text(format!(
+                "Saved {file}. Use it as the src of an img node."
+            ))])
+        }
+        "read_skill" => {
+            let disabled = app
+                .state::<SettingsState>()
+                .lock()
+                .expect("settings poisoned")
+                .disabled_skills
+                .clone();
+            Ok(vec![text(skills::read(
+                &paths,
+                &disabled,
+                required(args, "name")?,
+                args["guide"].as_str(),
+            )?)])
+        }
+        "get_style" => match args["name"].as_str() {
+            Some(name) => Ok(vec![text(skills::style(&paths, name)?)]),
+            None => Ok(vec![text(skills::styles(&paths))]),
+        },
+        "read_memory" => Ok(vec![text(memory::read(
+            &paths,
+            Some(&turn.project_id),
+            required(args, "id")?,
+        )?)]),
+        "remember" => {
+            let scope: Scope = match &turn.learn {
+                Some(Learn::Reference { id }) => memory::references(&paths)
+                    .into_iter()
+                    .find(|reference| &reference.id == id)
+                    .map(|reference| reference.scope)
+                    .unwrap_or_default(),
+                _ => serde_json::from_value(args["scope"].clone()).unwrap_or(Scope::Global),
+            };
+            let kind: Kind =
+                serde_json::from_value(args["kind"].clone()).unwrap_or(Kind::Preference);
+            let (status, source) = match &turn.learn {
+                Some(Learn::Reference { id }) => (Status::Active, format!("reference:{id}")),
+                Some(Learn::Distill { .. }) => (Status::Pending, "signals".to_string()),
+                None => (Status::Pending, "conversation".to_string()),
+            };
+            let front = Front {
+                name: required(args, "name")?.to_string(),
+                description: required(args, "description")?.to_string(),
+                kind,
+                status,
+                source,
+                created: 0,
+            };
+            let body = args["body"].as_str().unwrap_or_default().to_string();
+            let existing = args["id"].as_str().and_then(|id| {
+                memory::list(&paths, Some(&turn.project_id))
+                    .into_iter()
+                    .find(|memory| memory.id == id)
+            });
+            let memory = match existing {
+                Some(existing) => {
+                    let updated = memory::Memory {
+                        front: Front {
+                            created: existing.front.created,
+                            ..front
+                        },
+                        body,
+                        ..existing
+                    };
+                    memory::save(&paths, Some(&turn.project_id), &updated)?;
+                    updated
+                }
+                None => memory::create(&paths, Some(&turn.project_id), scope, front, body)?,
+            };
+            match status {
+                Status::Active => Ok(vec![text(format!("Saved memory `{}`.", memory.id))]),
+                Status::Pending => Ok(vec![text(format!(
+                    "Sent `{}` to the user's inbox for approval.",
+                    memory.id
+                ))]),
+            }
+        }
+        "view_reference" => {
+            let id = required(args, "id")?;
+            let reference = memory::references(&paths)
+                .into_iter()
+                .find(|reference| reference.id == id)
+                .ok_or_else(|| anyhow!("Reference not found"))?;
+            let mut content = vec![text(format!(
+                "{} screen(s) of one reference; study them together. Note from the user: {}",
+                reference.files.len(),
+                reference.note
+            ))];
+            for file in &reference.files {
+                let bytes = std::fs::read(paths.taste().join("references").join(file))?;
+                let mime = match file.rsplit('.').next().unwrap_or_default() {
+                    "html" => {
+                        content.push(text(String::from_utf8_lossy(&bytes)));
+                        continue;
+                    }
+                    "jpg" | "jpeg" => "image/jpeg",
+                    "webp" => "image/webp",
+                    "gif" => "image/gif",
+                    _ => "image/png",
+                };
+                content.push(json!({ "type": "image", "data": base64::engine::general_purpose::STANDARD.encode(bytes), "mimeType": mime }));
+            }
+            Ok(content)
+        }
+        "export" => {
+            let project = project()?;
+            let id = required(args, "id")?;
+            let (_, root_name, _) = project
+                .document
+                .roots()
+                .into_iter()
+                .find(|(root, _, _)| root == id)
+                .ok_or_else(|| anyhow!("`{id}` is not a root"))?;
+            let body = project.document.html(id, false)?;
+            let page = format!(
+                "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<title>{root_name}</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5\"></script>\n</head>\n<body>\n{body}</body>\n</html>\n"
+            );
+            let path = project.dir.join(format!("export-{id}.html"));
+            std::fs::write(&path, page)?;
+            Ok(vec![text(format!("Exported to {}", path.display()))])
+        }
+        other => bail!("Unknown tool {other}"),
+    }
+}

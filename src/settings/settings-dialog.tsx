@@ -1,0 +1,187 @@
+import { BookOpenIcon, ImageIcon, SlidersHorizontalIcon, SparklesIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { api, errorMessage, type Provider, type Settings } from "@/lib/api";
+import { type SettingsTab, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import { LearnSettings } from "@/settings/learn";
+import { SettingsSection } from "@/settings/section";
+import { SkillsSettings } from "@/settings/skills";
+
+const tabs: { id: SettingsTab; label: string; icon: React.ComponentType }[] = [
+	{ id: "general", label: "Agent", icon: SlidersHorizontalIcon },
+	{ id: "images", label: "Image generation", icon: ImageIcon },
+	{ id: "skills", label: "Skills", icon: BookOpenIcon },
+	{ id: "learn", label: "Learn design", icon: SparklesIcon },
+];
+
+const providers: Record<Provider, string> = { claude: "Claude Code", codex: "Codex" };
+
+const imageProviders: Record<Settings["imageProvider"], string> = { codex: "Codex CLI (your ChatGPT plan)", openAi: "OpenAI API key" };
+
+async function update(patch: Partial<Settings>) {
+	const settings = useStore.getState().settings;
+	if (!settings) return;
+	const next = { ...settings, ...patch };
+	useStore.setState({ settings: next });
+	await api.saveSettings(next).catch((error) => toast.add({ title: "Could not save settings", description: errorMessage(error), type: "error" }));
+}
+
+function GeneralSettings() {
+	const settings = useStore((state) => state.settings);
+	const [clis, setClis] = useState<Record<Provider, string | null> | null>(null);
+
+	useEffect(() => {
+		api.agentStatus().then(setClis);
+	}, []);
+
+	if (!settings) return null;
+
+	return (
+		<SettingsSection title="Agent" description="The CLI that designs on the canvas. It signs in with your own Claude or ChatGPT account.">
+			<FieldGroup className="max-w-md">
+				<Field>
+					<FieldLabel>Agent</FieldLabel>
+					<Select value={settings.provider} onValueChange={(provider) => update({ provider: provider as Provider })}>
+						<SelectTrigger className="w-full">
+							<SelectValue>{providers[settings.provider]}</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(providers).map(([id, label]) => (
+								<SelectItem key={id} value={id}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<FieldDescription className="break-all">{clis?.[settings.provider] ?? "CLI not found. Install it and sign in."}</FieldDescription>
+				</Field>
+				<Field>
+					<FieldLabel htmlFor="claude-model">Claude model</FieldLabel>
+					<Input
+						id="claude-model"
+						defaultValue={settings.claudeModel ?? ""}
+						placeholder="CLI default"
+						onBlur={(event) => update({ claudeModel: event.target.value || null })}
+					/>
+				</Field>
+				<Field>
+					<FieldLabel htmlFor="codex-model">Codex model</FieldLabel>
+					<Input
+						id="codex-model"
+						defaultValue={settings.codexModel ?? ""}
+						placeholder="CLI default"
+						onBlur={(event) => update({ codexModel: event.target.value || null })}
+					/>
+				</Field>
+			</FieldGroup>
+		</SettingsSection>
+	);
+}
+
+function ImageSettings() {
+	const provider = useStore((state) => state.settings?.imageProvider ?? "codex");
+	const [hasKey, setHasKey] = useState(false);
+	const [saving, setSaving] = useState(false);
+
+	useEffect(() => {
+		api.hasSecret("openai").then(setHasKey);
+	}, []);
+
+	async function save(event: React.FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setSaving(true);
+		try {
+			await api.setSecret("openai", String(new FormData(event.currentTarget).get("key")));
+			setHasKey(await api.hasSecret("openai"));
+			toast.add({ title: "OpenAI key saved to the keychain", type: "success" });
+		} catch (error) {
+			toast.add({ title: "Could not save the key", description: errorMessage(error), type: "error" });
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	return (
+		<SettingsSection title="Image generation" description="Used when the agent generates images, whichever agent is designing.">
+			<FieldGroup className="max-w-md">
+				<Field>
+					<FieldLabel>Generate images with</FieldLabel>
+					<Select value={provider} onValueChange={(imageProvider) => update({ imageProvider: imageProvider as Settings["imageProvider"] })}>
+						<SelectTrigger className="w-full">
+							<SelectValue>{imageProviders[provider]}</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(imageProviders).map(([id, label]) => (
+								<SelectItem key={id} value={id}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<FieldDescription>
+						{provider === "codex"
+							? "Runs the Codex CLI's built-in image generation with your ChatGPT sign-in. No API key needed."
+							: "Calls gpt-image-1 with your own API key, billed to your OpenAI account."}
+					</FieldDescription>
+				</Field>
+				{provider === "openAi" && (
+					<form onSubmit={save} className="animate-in fade-in-0 duration-200">
+						<Field>
+							<FieldLabel htmlFor="openai-key">OpenAI API key</FieldLabel>
+							<Input id="openai-key" name="key" type="password" placeholder={hasKey ? "Saved in the keychain" : "sk-…"} />
+							<FieldDescription>Save an empty field to remove the key.</FieldDescription>
+							<Button type="submit" variant="outline" size="sm" disabled={saving} className="w-fit">
+								{saving && <Spinner />}
+								Save key
+							</Button>
+						</Field>
+					</form>
+				)}
+			</FieldGroup>
+		</SettingsSection>
+	);
+}
+
+export function SettingsDialog() {
+	const open = useStore((state) => state.settingsOpen);
+	const tab = useStore((state) => state.settingsTab);
+
+	return (
+		<Dialog open={open} onOpenChange={(settingsOpen) => useStore.setState({ settingsOpen })}>
+			<DialogContent className="h-[min(46rem,calc(100dvh-4rem))] grid-cols-[13rem_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-4xl">
+				<nav className="flex flex-col gap-0.5 border-r bg-sidebar p-2">
+					<div className="px-2 pt-2 pb-3 text-sm font-medium">Settings</div>
+					{tabs.map((item) => (
+						<button
+							key={item.id}
+							type="button"
+							onClick={() => useStore.setState({ settingsTab: item.id })}
+							className={cn(
+								"flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground [&_svg]:size-4",
+								tab === item.id && "bg-sidebar-accent text-foreground",
+							)}
+						>
+							<item.icon />
+							{item.label}
+						</button>
+					))}
+				</nav>
+				<div className="min-h-0 overflow-y-auto">
+					<div key={tab} className="p-6 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
+						{tab === "general" && <GeneralSettings />}
+						{tab === "images" && <ImageSettings />}
+						{tab === "skills" && <SkillsSettings />}
+						{tab === "learn" && <LearnSettings />}
+					</div>
+				</div>
+			</DialogContent>
+		</Dialog>
+	);
+}

@@ -1,0 +1,458 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import tailwind from "@tailwindcss/browser?raw";
+import { toSvg } from "html-to-image";
+import { BookmarkPlusIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { agentColors } from "@/agent/chat";
+import { Truncated } from "@/components/truncated";
+import { api, errorMessage, type Op } from "@/lib/api";
+import { type Override, type Snapshot, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+export type WheelInput = { deltaX: number; deltaY: number; zoom: boolean; pinch: boolean; clientX: number; clientY: number };
+export type PanInput = { phase: "start" | "move" | "end"; x: number; y: number };
+
+const svgNamespace = "http://www.w3.org/2000/svg";
+
+const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style type="text/tailwindcss" id="theme"></style><script>${tailwind.replaceAll("</script", "<\\/script")}</script></head><body><div id="root"></div></body></html>`;
+
+type Context = {
+	snapshot: Snapshot;
+	selected: string | null;
+	selection: string[];
+	part: string | null;
+	assets: string;
+	svg: boolean;
+	depth: number;
+	instance?: string;
+	overrides?: Record<string, Override>;
+};
+
+function build(doc: Document, id: string, context: Context): Element | null {
+	const node = context.snapshot.nodes.get(id);
+	if (!node || context.depth > 64) return null;
+	if (node.tag === "instance") {
+		const element = node.component ? build(doc, node.component, { ...context, depth: context.depth + 1, instance: id, overrides: node.overrides }) : null;
+		if (element && context.selection.includes(id) && !(id === context.selected && context.part)) element.setAttribute("data-selected", "");
+		return element;
+	}
+	const patch = context.overrides?.[id];
+	const svg = context.svg || node.tag === "svg";
+	const element = svg ? doc.createElementNS(svgNamespace, node.tag) : doc.createElement(node.tag);
+	element.setAttribute("data-id", context.instance ?? id);
+	element.setAttribute("data-node", id);
+	const className = patch?.class ?? node.class;
+	if (className) element.setAttribute("class", className);
+	for (const [key, value] of Object.entries({ ...node.attrs, ...patch?.attrs })) {
+		if (value === false || value === null || value === undefined || key.toLowerCase().startsWith("on")) continue;
+		const text = value === true ? "" : String(value);
+		element.setAttribute(key, text.startsWith("assets/") ? convertFileSrc(`${context.assets}/${text}`) : text);
+	}
+	for (const [key, value] of Object.entries(node.style)) {
+		(element as HTMLElement).style.setProperty(
+			key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
+			String(value),
+		);
+	}
+	const highlighted = context.instance ? context.instance === context.selected && id === context.part : context.depth > 0 && context.selection.includes(id);
+	if (highlighted) element.setAttribute("data-selected", "");
+	const text = patch?.text ?? node.text;
+	if (text) element.append(text);
+	for (const child of node.children) {
+		const built = build(doc, child, { ...context, svg, depth: context.depth + 1 });
+		if (built) element.append(built);
+	}
+	return element;
+}
+
+export async function capture(id: string, format: "png" | "jpeg" = "png", pixelRatio = 1) {
+	const { snapshot, project } = useStore.getState();
+	let rootId = id;
+	while (snapshot.nodes.get(rootId)?.parent) rootId = snapshot.nodes.get(rootId)?.parent ?? "";
+	const root = snapshot.nodes.get(rootId);
+	if (!root?.frame || !project) throw new Error(`No node \`${id}\` on the canvas`);
+	const viewport = root.kind === "screen" ? root.frame.height : 900;
+	const frame = document.createElement("iframe");
+	frame.srcdoc = srcDoc;
+	Object.assign(frame.style, { position: "fixed", left: "-100000px", top: "0", width: `${root.frame.width}px`, height: `${viewport}px`, border: "0" });
+	const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+	document.body.append(frame);
+	try {
+		await loaded;
+		const doc = frame.contentDocument;
+		const mount = doc?.getElementById("root");
+		if (!doc || !mount) throw new Error("Could not render the frame");
+		doc.documentElement.style.setProperty("--screen-h", `${viewport}px`);
+		doc.documentElement.style.setProperty("--screen-w", `${root.frame.width}px`);
+		const theme = doc.getElementById("theme");
+		if (theme) theme.textContent = snapshot.theme;
+		const element = build(doc, rootId, {
+			snapshot,
+			selected: null,
+			selection: [],
+			part: null,
+			assets: project.path,
+			svg: false,
+			depth: 0,
+		}) as HTMLElement | null;
+		if (!element) throw new Error("The frame is empty");
+		mount.replaceChildren(element);
+		const target = rootId === id ? element : doc.querySelector<HTMLElement>(`[data-node="${id}"], [data-id="${id}"]`);
+		if (!target) throw new Error(`No node \`${id}\` in its frame`);
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		await Promise.all(
+			[...doc.images].map((image) => image.complete || new Promise((resolve) => image.addEventListener("loadend", resolve, { once: true }))),
+		);
+		const width = rootId === id ? root.frame.width : Math.max(target.offsetWidth, 1);
+		let height = Math.max(target.offsetHeight, 1);
+		if (rootId === id && root.kind === "screen") height = root.frame.height;
+		const transparent = format === "png" && (rootId !== id || root.kind === "component");
+		const svg = await toSvg(target, {
+			width,
+			height,
+			backgroundColor: transparent ? undefined : "#ffffff",
+			imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+		});
+		const image = new Image();
+		image.src = svg;
+		await image.decode();
+		const scale = Math.min(pixelRatio, 8000 / height);
+		const canvas = document.createElement("canvas");
+		canvas.width = Math.round(width * scale);
+		canvas.height = Math.round(height * scale);
+		const context = canvas.getContext("2d");
+		if (context && !transparent) {
+			context.fillStyle = "#ffffff";
+			context.fillRect(0, 0, canvas.width, canvas.height);
+		}
+		context?.drawImage(image, 0, 0, canvas.width, canvas.height);
+		const url = canvas.toDataURL(`image/${format}`, 0.92);
+		return url.slice(url.indexOf(",") + 1);
+	} finally {
+		frame.remove();
+	}
+}
+
+export function Frame({
+	id,
+	zoom,
+	onWheel,
+	onPan,
+	onMenu,
+}: {
+	id: string;
+	zoom: number;
+	onWheel: (input: WheelInput) => void;
+	onPan: (input: PanInput) => void;
+	onMenu: (point: { x: number; y: number }) => void;
+}) {
+	const ref = useRef<HTMLIFrameElement>(null);
+	const [ready, setReady] = useState(false);
+	const [contentHeight, setContentHeight] = useState(0);
+	const snapshot = useStore((state) => state.snapshot);
+	const selected = useStore((state) => state.selected);
+	const selection = useStore((state) => state.selection);
+	const part = useStore((state) => state.part);
+	const project = useStore((state) => state.project);
+	const dataDir = useStore((state) => state.dataDir);
+	const select = useStore((state) => state.select);
+	const setSignalDraft = useStore((state) => state.setSignalDraft);
+	const wheel = useRef(onWheel);
+	wheel.current = onWheel;
+	const pan = useRef(onPan);
+	pan.current = onPan;
+	const menu = useRef(onMenu);
+	menu.current = onMenu;
+	const typing = useRef(false);
+	const root = snapshot.nodes.get(id);
+	const cursor = useStore((state) => Object.values(state.cursors).find((item) => item.root === id));
+	const agent = cursor && agentColors[cursor.slot % agentColors.length];
+	const moving = useStore((state) => state.moving);
+
+	useEffect(() => {
+		const html = ref.current?.contentDocument?.documentElement;
+		if (!ready || !html) return;
+		const timer = setTimeout(() => html.style.setProperty("--selection", `${2 / zoom}px`), 150);
+		return () => clearTimeout(timer);
+	}, [ready, zoom]);
+
+	useEffect(() => {
+		const html = ref.current?.contentDocument?.documentElement;
+		if (!ready || !html || !root?.frame) return;
+		html.style.setProperty("--screen-h", `${root.kind === "screen" ? root.frame.height : 900}px`);
+		html.style.setProperty("--screen-w", `${root.frame.width}px`);
+	}, [ready, root?.kind, root?.frame?.width, root?.frame?.height]);
+
+	useEffect(() => {
+		const theme = ref.current?.contentDocument?.getElementById("theme");
+		if (ready && theme && theme.textContent !== snapshot.theme) theme.textContent = snapshot.theme;
+	}, [ready, snapshot.theme]);
+
+	const signature = useMemo(() => {
+		const seen = new Set<string>();
+		const parts: string[] = [];
+		const walk = (nodeId: string) => {
+			const node = snapshot.nodes.get(nodeId);
+			if (!node || seen.has(nodeId)) return;
+			seen.add(nodeId);
+			const { frame: _frame, page: _page, parent: _parent, ...content } = node;
+			parts.push(JSON.stringify(content));
+			if (node.component) walk(node.component);
+			for (const child of node.children) walk(child);
+		};
+		walk(id);
+		const marks = selection.filter((item) => seen.has(item));
+		return `${parts.join("\n")}#${marks.join()}#${selected && seen.has(selected) ? `${selected}:${part}` : ""}`;
+	}, [snapshot, id, selection, selected, part]);
+
+	useEffect(() => {
+		const doc = ref.current?.contentDocument;
+		const mount = doc?.getElementById("root");
+		if (!ready || !doc || !mount || typing.current) return;
+		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", svg: false, depth: 0 });
+		mount.replaceChildren(...(element ? [element] : []));
+	}, [ready, signature, id, dataDir, project?.path]);
+
+	function handleLoad() {
+		const frame = ref.current;
+		const doc = frame?.contentDocument;
+		const view = frame?.contentWindow as (Window & typeof globalThis) | null;
+		if (!frame || !doc || !view) return;
+		const toParent = (event: MouseEvent) => {
+			const rect = frame.getBoundingClientRect();
+			const scale = rect.width / frame.offsetWidth;
+			return { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
+		};
+		doc.addEventListener("click", (event) => {
+			event.preventDefault();
+			const target = (event.target as Element).closest("[data-id]");
+			const owner = target?.getAttribute("data-id") ?? id;
+			const node = target?.getAttribute("data-node");
+			select(owner, node && node !== owner ? node : null, event.shiftKey || event.metaKey);
+		});
+		doc.addEventListener("contextmenu", (event) => {
+			event.preventDefault();
+			if (typing.current) return;
+			const target = (event.target as Element).closest("[data-id]");
+			const owner = target?.getAttribute("data-id") ?? id;
+			if (!useStore.getState().selection.includes(owner)) select(owner);
+			menu.current(toParent(event));
+		});
+		doc.addEventListener("pointerdown", (event) => {
+			if (event.button !== 1) return;
+			event.preventDefault();
+			pan.current({ phase: "start", ...toParent(event) });
+		});
+		doc.addEventListener("pointermove", (event) => {
+			if (event.buttons & 4) pan.current({ phase: "move", ...toParent(event) });
+		});
+		doc.addEventListener("pointerup", (event) => {
+			if (event.button === 1) pan.current({ phase: "end", ...toParent(event) });
+		});
+		doc.addEventListener("auxclick", (event) => event.preventDefault());
+		doc.addEventListener("submit", (event) => event.preventDefault());
+		doc.addEventListener("dblclick", (event) => {
+			const target = (event.target as Element).closest<HTMLElement>("[data-node]");
+			const node = target?.getAttribute("data-node");
+			const owner = target?.getAttribute("data-id");
+			if (!target || !node || !owner || target.childElementCount > 0 || !target.textContent) return;
+			const original = target.textContent;
+			let cancelled = false;
+			typing.current = true;
+			target.contentEditable = "plaintext-only";
+			target.focus();
+			doc.getSelection()?.selectAllChildren(target);
+			const keydown = (key: KeyboardEvent) => {
+				if (key.key !== "Escape" && (key.key !== "Enter" || key.shiftKey)) return;
+				key.preventDefault();
+				cancelled = key.key === "Escape";
+				target.blur();
+			};
+			target.addEventListener("keydown", keydown);
+			target.addEventListener(
+				"blur",
+				async () => {
+					target.removeEventListener("keydown", keydown);
+					target.removeAttribute("contenteditable");
+					doc.getSelection()?.removeAllRanges();
+					typing.current = false;
+					const text = target.textContent ?? "";
+					if (cancelled || text === original) {
+						target.textContent = original;
+						return;
+					}
+					const { project, snapshot } = useStore.getState();
+					if (!project) return;
+					const overrides = snapshot.nodes.get(owner)?.overrides ?? {};
+					const op: Op =
+						owner === node
+							? { op: "update", id: node, text }
+							: { op: "update", id: owner, overrides: { ...overrides, [node]: { ...overrides[node], text } } };
+					const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+					for (const failed of report.failed) toast.add({ title: "Could not edit the text", description: failed.error, type: "error" });
+					if (report.failed.length > 0) target.textContent = original;
+				},
+				{ once: true },
+			);
+		});
+		doc.addEventListener(
+			"wheel",
+			(event) => {
+				event.preventDefault();
+				const rect = frame.getBoundingClientRect();
+				const scale = rect.width / frame.offsetWidth;
+				wheel.current({
+					deltaX: event.deltaX,
+					deltaY: event.deltaY,
+					zoom: event.ctrlKey || event.metaKey,
+					pinch: event.ctrlKey,
+					clientX: rect.left + event.clientX * scale,
+					clientY: rect.top + event.clientY * scale,
+				});
+			},
+			{ passive: false },
+		);
+		for (const type of ["keydown", "keyup"] as const) {
+			doc.addEventListener(type, (event) => {
+				if (typing.current) return;
+				const forwarded = new KeyboardEvent(type, {
+					key: event.key,
+					code: event.code,
+					metaKey: event.metaKey,
+					ctrlKey: event.ctrlKey,
+					shiftKey: event.shiftKey,
+					altKey: event.altKey,
+					cancelable: true,
+				});
+				window.dispatchEvent(forwarded);
+				if (forwarded.defaultPrevented) event.preventDefault();
+			});
+		}
+		new view.ResizeObserver(() => setContentHeight(doc.getElementById("root")?.offsetHeight ?? 0)).observe(doc.body);
+		setReady(true);
+	}
+
+	const shown = root?.kind === "screen" ? (root.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
+
+	useEffect(() => {
+		if (project && shown > 0) api.reportHeight(project.id, id, shown).catch(() => undefined);
+	}, [project, id, shown]);
+
+	if (!root?.frame) return null;
+
+	const frame = root.frame;
+	const base = moving?.base[id];
+	const shift = moving && base?.x === frame.x && base.y === frame.y ? { x: moving.dx, y: moving.dy } : null;
+	const component = root.kind === "component";
+	let height = Math.max(root.frame.height, contentHeight, 80);
+	if (root.kind === "screen") height = root.frame.height;
+	if (component) height = contentHeight || root.frame.height || 80;
+	const picked = selection.includes(id);
+	let ringColor = component ? "transparent" : "var(--frame-edge)";
+	if (picked) ringColor = "var(--primary)";
+	if (agent) ringColor = agent.css;
+	const ringWidth = (picked || agent ? 2 : 1) / zoom;
+
+	async function saveReference() {
+		if (!project) return;
+		try {
+			await api.addReferenceNode(project.id, id, "");
+			useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
+			toast.add({ title: "Saved as a reference", description: "Open Taste to learn from it.", type: "success" });
+		} catch (error) {
+			toast.add({ title: "Could not save the reference", description: errorMessage(error), type: "error" });
+		}
+	}
+
+	function startMove(event: React.PointerEvent<HTMLButtonElement>) {
+		if (event.button !== 0) return;
+		const handle = event.currentTarget;
+		const start = { x: event.clientX, y: event.clientY };
+		const { selection: current, snapshot: latest } = useStore.getState();
+		const frames = new Map(
+			(current.includes(id) ? current : [id]).flatMap((other) => {
+				const box = latest.nodes.get(other)?.frame;
+				return box && latest.roots.includes(other) ? [[other, box] as const] : [];
+			}),
+		);
+		const base = Object.fromEntries([...frames].map(([other, box]) => [other, { x: box.x, y: box.y }]));
+		let moved = false;
+		handle.setPointerCapture(event.pointerId);
+		const move = (next: PointerEvent) => {
+			moved ||= Math.hypot(next.clientX - start.x, next.clientY - start.y) > 3;
+			if (moved) useStore.setState({ moving: { base, dx: (next.clientX - start.x) / zoom, dy: (next.clientY - start.y) / zoom } });
+		};
+		const up = async (next: PointerEvent) => {
+			handle.removeEventListener("pointermove", move);
+			handle.removeEventListener("pointerup", up);
+			if (!moved) return select(id, null, next.shiftKey || next.metaKey);
+			const dx = Math.round((next.clientX - start.x) / zoom);
+			const dy = Math.round((next.clientY - start.y) / zoom);
+			const { project } = useStore.getState();
+			if (!project || (dx === 0 && dy === 0)) return useStore.setState({ moving: null });
+			const report = await api
+				.applyOps(
+					project.id,
+					[...frames].map(([other, box]) => ({ op: "update", id: other, frame: { ...box, x: box.x + dx, y: box.y + dy } })),
+				)
+				.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+			for (const failed of report.failed) toast.add({ title: "Could not move the frame", description: failed.error, type: "error" });
+			if (report.failed.length > 0) useStore.setState({ moving: null });
+		};
+		handle.addEventListener("pointermove", move);
+		handle.addEventListener("pointerup", up);
+	}
+
+	return (
+		<div
+			data-frame={id}
+			className={cn("group/frame absolute", shift && "z-10")}
+			style={{ left: frame.x + (shift?.x ?? 0), top: frame.y + (shift?.y ?? 0), width: frame.width, height }}
+		>
+			<div
+				className={cn("absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "invisible")}
+				style={{ transform: `scale(${1 / zoom})`, width: frame.width * zoom }}
+			>
+				<button
+					type="button"
+					onPointerDown={startMove}
+					className={cn("cursor-grab truncate text-xs text-muted-foreground hover:text-foreground active:cursor-grabbing", picked && "text-primary")}
+				>
+					<Truncated text={root.name || root.kind || id} className="block" />
+				</button>
+				{cursor && agent && (
+					<span
+						className="flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.65rem] font-medium"
+						style={{ color: agent.css, background: `color-mix(in oklab, ${agent.css} 15%, transparent)` }}
+					>
+						<span className="size-1.5 rounded-full" style={{ background: agent.css }} />
+						{cursor.label} is {cursor.action}
+					</span>
+				)}
+				<div className="pointer-events-none ml-auto flex items-center text-transparent transition-colors group-hover/frame:pointer-events-auto group-hover/frame:text-muted-foreground [&_button]:text-inherit [&_button:hover]:text-foreground">
+					<Button variant="ghost" size="icon-xs" aria-label="I like this" onClick={() => setSignalDraft({ nodeId: id, verdict: "like" })}>
+						<ThumbsUpIcon />
+					</Button>
+					<Button variant="ghost" size="icon-xs" aria-label="I don't like this" onClick={() => setSignalDraft({ nodeId: id, verdict: "dislike" })}>
+						<ThumbsDownIcon />
+					</Button>
+					<Button variant="ghost" size="icon-xs" aria-label="Save as reference" onClick={saveReference}>
+						<BookmarkPlusIcon />
+					</Button>
+				</div>
+			</div>
+			<iframe
+				ref={ref}
+				title={root.name ?? id}
+				data-root={id}
+				srcDoc={srcDoc}
+				onLoad={handleLoad}
+				scrolling="no"
+				className={cn("block w-full", !component && "bg-white")}
+				style={{ height, boxShadow: `0 0 0 ${ringWidth}px ${ringColor}` }}
+			/>
+		</div>
+	);
+}

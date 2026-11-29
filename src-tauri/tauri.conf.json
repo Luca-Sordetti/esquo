@@ -1,0 +1,84 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "UI Designer",
+  "version": "0.1.0",
+  "identifier": "com.lucasordetti.uidesigner",
+  "build": {
+    "beforeDevCommand": "yarn dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "yarn build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "UI Designer",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 16,
+          "y": 24
+        },
+        "backgroundColor": "#0a0a0a"
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/projects/**",
+          "$APPDATA/taste/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "resources": {
+      "../skills/": "skills/",
+      "../styles/": "styles/"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "uidesign"
+        ],
+        "name": "UI Designer Project",
+        "description": "UI Designer project",
+        "role": "Editor",
+        "exportedType": {
+          "identifier": "com.lucasordetti.uidesigner.project",
+          "conformsTo": [
+            "com.apple.package",
+            "public.composite-content"
+          ]
+        }
+      }
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE1NkNDMDM3OTcwMjJGQTYKUldTbUx3S1hOOEJzcGZrbHB6bGpLb2xQNW1mSktaZVRsb0UwbDkxYnZvWG5BU3h2R1ljT29CeW0K",
+      "endpoints": [
+        "https://github.com/Luca-Sordetti/ui-designer/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

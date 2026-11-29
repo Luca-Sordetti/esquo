@@ -1,0 +1,600 @@
+mod claude;
+mod codex;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::Notify;
+
+use crate::{Paths, memory, skills};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Provider {
+    #[default]
+    Claude,
+    Codex,
+}
+
+impl Provider {
+    fn binary_name(self) -> &'static str {
+        match self {
+            Provider::Claude => "claude",
+            Provider::Codex => "codex",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Learn {
+    Reference { id: String },
+    Distill { signals: Vec<String> },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnRequest {
+    pub session_id: String,
+    pub project_id: String,
+    pub provider: Provider,
+    pub model: Option<String>,
+    pub resume: Option<String>,
+    pub prompt: String,
+    #[serde(default)]
+    pub selection: Vec<String>,
+    #[serde(default)]
+    pub attachments: Vec<PathBuf>,
+    pub effort: Option<String>,
+    pub learn: Option<Learn>,
+    #[serde(default)]
+    pub codebase: Option<PathBuf>,
+    #[serde(default)]
+    pub page: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AgentEvent {
+    Started {
+        provider_session: String,
+    },
+    Text {
+        id: String,
+        text: String,
+    },
+    Thinking {
+        id: String,
+        text: String,
+    },
+    Delta {
+        thinking: bool,
+        text: String,
+    },
+    Tool {
+        id: String,
+        name: String,
+        detail: String,
+    },
+    Editing {
+        roots: Vec<String>,
+        nodes: Vec<String>,
+        reading: bool,
+    },
+}
+
+pub fn tool_detail(name: &str, input: &Value) -> String {
+    let text = |key: &str| {
+        input[key]
+            .as_str()
+            .unwrap_or_default()
+            .chars()
+            .take(80)
+            .collect::<String>()
+    };
+    match name {
+        "read_skill" => match input["guide"].as_str() {
+            Some(guide) => format!("{} › {guide}", text("name")),
+            None => text("name"),
+        },
+        "edit_document" => format!(
+            "{} changes",
+            input["ops"].as_array().map(Vec::len).unwrap_or_default()
+        ),
+        "generate_image" => text("prompt"),
+        "get_style" | "remember" => text("name"),
+        "get_document" | "export" | "read_memory" | "view_reference" => text("id"),
+        "codebase_tree" | "read_code" => text("path"),
+        _ => String::new(),
+    }
+}
+
+#[derive(Clone)]
+pub struct TurnContext {
+    pub project_id: String,
+    pub learn: Option<Learn>,
+    pub codebase: Option<PathBuf>,
+    pub page: Option<String>,
+    pub placed: Arc<Mutex<HashMap<String, String>>>,
+    pub events: Channel<AgentEvent>,
+}
+
+struct Turn {
+    token: String,
+    context: TurnContext,
+    cancel: Arc<Notify>,
+}
+
+#[derive(Default)]
+pub struct Agent {
+    turns: Mutex<HashMap<String, Turn>>,
+}
+
+pub struct Launch<'a> {
+    pub exe: String,
+    pub relay: [String; 4],
+    pub system: String,
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    pub resume: Option<&'a str>,
+    pub prompt: String,
+    pub media: Vec<PathBuf>,
+}
+
+pub const IMAGE_TYPES: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
+
+pub fn extension(path: &Path) -> String {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+const SYSTEM_PROMPT: &str = "You are a senior product designer working on a live HTML canvas. You build and edit real web designs directly as HTML with Tailwind classes. \
+The document is a tree of HTML nodes with stable ids; the root holds only screens, sections and components, never loose nodes.
+
+Tools (canvas MCP server):
+- get_document: without `id` an outline of the roots; with `id` the HTML of that subtree (data-id marks node ids).
+- view_frame: a screenshot of a root as the user sees it.
+- edit_document: batched ops (add_root, insert, update, move, delete, pages, set_tokens). Each op applies or fails on its own; failed ops change nothing. Fix and resend only the failed ops.
+- generate_image: mode ai|stock|svg|vectorize|remove-background. Use the returned path as an img src.
+- get_style: visual archetypes. Use it when the user gives no brand.
+- read_skill: ALWAYS read the relevant skill before that kind of work.
+- read_memory: the full text of a taste memory from the index below.
+- remember: propose a lasting taste memory when the user states a preference or corrects your style. It goes to the user's inbox for approval.
+- export: write a root to an HTML file.
+
+Rules: only do what is requested. Finish the whole request in this turn: a message without a tool call ends your turn and the user cannot answer mid-task, so never stop after a plan or a progress note (\"next I will…\"); keep calling tools until everything is built, and ask a question only when you truly cannot continue. Show progress fast: create the root, then fill it section by section. Write semantic HTML that a developer could ship (header, nav, main, section, aside, footer, one h1 then ordered headings, real buttons, links, labels and lists); read the web-design-guidelines skill before building. Build repeated UI as a component root once, then place instances. When the document has design tokens (listed first by get_document), style with their classes (bg-primary, text-muted, rounded-card, font-display) instead of raw values, so a theme change reaches every frame. A component root is the component itself (the card, the button): no page wrapper, padding or background around it, and its frame width is the component's width. \
+In the user's words a \"page\" usually means a canvas page (a group of frames listed in the left panel, as in Figma): \"organise/arrange/tidy the page\" means arranging its frames, not editing a design; change a frame's content only when they speak about the screen or design itself, and ask with a ```choices block when it is ambiguous. To move, align or rearrange frames, only update their `frame` (x, y) with one batch of update ops; never delete and recreate a root to move it. New roots are placed by the canvas: use `beside`/`below` on add_root to choose next to which root. Verify each section right after finishing it (layout not collapsed, content not clipped, contrast ok, aligned and evenly spaced) and fix it in place; never delete and rebuild. \
+Before you finish, call view_frame on every root you created or changed, look at it critically and fix what is wrong; you are done only when the screenshots look right. \
+When the request is about an existing design (a selected layer, \"this page\", \"this design\"), that design is the base: keep its look and content (colors, type, navigation and sidebar, components, copy and data) and change only what was asked; \"try another layout\" changes the arrangement of the same content, not the style, and never swaps the base's navigation or shell for another component. For versions or variations of a base, start each with a `duplicate` op of the base root and edit the copy, never rebuild it from scratch. \
+Follow the user's taste memories unless the request says otherwise; taste memories and references guide new designs and never override a base the user is iterating on. \
+References: when the user attaches one, use it. Otherwise, before designing, weigh every reference in the index against the request (product type, audience, mood) and pick \
+the one or few whose style fits best, or none; say in one short sentence which you picked and why, then read_memory their memories (view_reference when you need to see it). \
+Combine several references only when the request mixes styles, taking each for what it does best. Taste memories and references describe a visual language (palette, type, spacing, radius, density, tone), not a layout: \
+never copy a reference's structure, navigation or content; design the layout the request needs and apply the style to it. Copy a reference closely only when the user asks for that.
+
+Style: a small palette with one accent. Avoid purple-to-blue gradients, neon, glassmorphism and beige backgrounds. Use shadows, gradients and large radii sparingly. \
+Do not wrap every element in a card. Reserve custom SVG for real artwork.
+
+Final message: the user watches the canvas live, so do not recap changes. End with one short sentence or nothing.
+
+Replies render as Markdown in a narrow panel. These fenced blocks with JSON bodies render as interactive UI; use them instead of long prose: \
+```choices [\"Option A\", \"Option B\"] for two to four directions or questions the user can click to answer; \
+```palette [{\"name\":\"Ink\",\"hex\":\"#111111\",\"role\":\"text\"}] to show colors you chose; \
+```plan [{\"title\":\"Hero\",\"status\":\"done\"}] for multi-step work (status done, active or todo).";
+
+pub(crate) fn login_path() -> &'static str {
+    static PATH: OnceLock<String> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+        let from_shell = std::process::Command::new(shell)
+            .args(["-lc", "printf %s \"$PATH\""])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+            .unwrap_or_default();
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let extra = [".local/bin", ".bun/bin", ".npm-global/bin", ".claude/local"]
+            .map(|dir| home.join(dir).display().to_string());
+        let system = [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin",
+            "/usr/sbin",
+            "/sbin",
+        ]
+        .map(String::from);
+        let mut parts: Vec<String> = Vec::new();
+        for part in from_shell
+            .split(':')
+            .map(String::from)
+            .chain(extra)
+            .chain(system)
+        {
+            if !part.is_empty() && !parts.contains(&part) {
+                parts.push(part);
+            }
+        }
+        parts.join(":")
+    })
+}
+
+pub fn binary(provider: Provider) -> Option<PathBuf> {
+    let name = provider.binary_name();
+    login_path()
+        .split(':')
+        .map(|dir| Path::new(dir).join(name))
+        .find(|path| path.is_file())
+}
+
+fn system_prompt(
+    paths: &Paths,
+    disabled: &[String],
+    project_id: &str,
+    codebase: Option<&Path>,
+) -> String {
+    let skills = skills::index(paths, disabled);
+    let taste = memory::index(paths, Some(project_id));
+    let taste = match taste.is_empty() {
+        true => "None yet.".to_string(),
+        false => taste,
+    };
+    let references = memory::reference_index(paths, Some(project_id));
+    let references = match references.is_empty() {
+        true => "None yet.".to_string(),
+        false => references,
+    };
+    format!(
+        "{SYSTEM_PROMPT}\n\nSkills (read_skill before that kind of work):\n{skills}\n\nTaste memory (what this user likes everywhere; read_memory for details):\n{taste}\n\nReferences (styles the user saved, each with the memories learned from it):\n{references}{}",
+        match codebase {
+            Some(path) => format!(
+                "\n\nAttached codebase: {} (read-only). Explore it with codebase_tree and read_code; paths are relative to its root.",
+                path.display()
+            ),
+            None => String::new(),
+        }
+    )
+}
+
+fn learn_prompt(paths: &Paths, learn: &Learn) -> Result<String> {
+    match learn {
+        Learn::Reference { id } => {
+            let reference = memory::references(paths)
+                .into_iter()
+                .find(|reference| &reference.id == id)
+                .ok_or_else(|| anyhow!("Reference not found"))?;
+            Ok(format!(
+                "Learn the user's taste from reference `{id}`. Read the learn-design skill, look at it with view_reference, then merge what it teaches into the taste memory with remember, \
+                 always with scope `{}`. The memory must stay one small, coherent set: first read_memory every related memory in the index; when the reference agrees with or refines one, \
+                 rewrite it by passing its `id`; when it contradicts one, rewrite that memory to say when each choice applies instead of adding a conflicting rule; add a new memory only \
+                 for something no memory covers. Do not edit the document. The user's note: {}",
+                match reference.scope {
+                    memory::Scope::Global => "global",
+                    memory::Scope::Project => "project",
+                },
+                match reference.note.trim().is_empty() {
+                    true => "none",
+                    false => reference.note.trim(),
+                }
+            ))
+        }
+        Learn::Distill { signals } => {
+            let picked: Vec<Value> = memory::signals(paths)
+                .into_iter()
+                .filter(|signal| signals.contains(&signal.id))
+                .map(|signal| {
+                    let html: String = signal.html.chars().take(3000).collect();
+                    serde_json::json!({ "verdict": signal.verdict, "reason": signal.reason, "html": html })
+                })
+                .collect();
+            Ok(format!(
+                "Distill the user's taste from these reactions to designs. Read the learn-design skill, compare with the existing taste memory, then propose only new, \
+                 lasting and specific memories with remember. Do not edit the document.\n\n{}",
+                serde_json::to_string_pretty(&picked)?
+            ))
+        }
+    }
+}
+
+pub fn models() -> Value {
+    let efforts = ["low", "medium", "high", "xhigh", "max"];
+    let claude: Vec<Value> = [
+        ("claude-opus-5-5", "Claude Opus 5.5"),
+        ("claude-fable-5-2", "Claude Fable 5.2"),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+        ("claude-haiku-5-5", "Claude Haiku 5.5"),
+    ]
+        .into_iter()
+        .map(|(id, label)| serde_json::json!({ "id": id, "label": label, "efforts": efforts, "defaultEffort": "high" }))
+        .collect();
+    let cache: Value = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .and_then(|home| std::fs::read(home.join(".codex/models_cache.json")).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let codex: Vec<Value> = cache["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|model| model["visibility"] != "hide")
+        .map(|model| {
+            serde_json::json!({
+                "id": model["slug"],
+                "label": model["display_name"],
+                "efforts": model["supported_reasoning_levels"].as_array().into_iter().flatten().map(|level| level["effort"].clone()).collect::<Vec<_>>(),
+                "defaultEffort": model["default_reasoning_level"],
+            })
+        })
+        .collect();
+    serde_json::json!({ "claude": claude, "codex": codex })
+}
+
+impl Agent {
+    pub fn context(&self, session: &str, token: &str) -> Result<TurnContext> {
+        self.turns
+            .lock()
+            .expect("agent poisoned")
+            .get(session)
+            .filter(|turn| turn.token == token)
+            .map(|turn| turn.context.clone())
+            .ok_or_else(|| anyhow!("This agent session is no longer active"))
+    }
+
+    pub fn cancel(&self, session: &str) {
+        if let Some(turn) = self.turns.lock().expect("agent poisoned").get(session) {
+            turn.cancel.notify_one();
+        }
+    }
+
+    pub async fn send(
+        &self,
+        app: &AppHandle,
+        request: TurnRequest,
+        events: Channel<AgentEvent>,
+    ) -> Result<()> {
+        let binary = binary(request.provider).ok_or_else(|| {
+            anyhow!(
+                "The {} CLI was not found. Install it and sign in.",
+                request.provider.binary_name()
+            )
+        })?;
+        let paths = app.state::<Paths>();
+        let disabled = app
+            .state::<crate::SettingsState>()
+            .lock()
+            .expect("settings poisoned")
+            .disabled_skills
+            .clone();
+        let codebase = match &request.codebase {
+            Some(path) => Some(
+                path.canonicalize()
+                    .ok()
+                    .filter(|path| path.is_dir())
+                    .ok_or_else(|| anyhow!("The attached codebase folder no longer exists"))?,
+            ),
+            None => None,
+        };
+        let token = uuid::Uuid::new_v4().to_string();
+        let cancel = Arc::new(Notify::new());
+        {
+            let mut turns = self.turns.lock().expect("agent poisoned");
+            if turns.contains_key(&request.session_id) {
+                bail!("This conversation is already running");
+            }
+            let context = TurnContext {
+                project_id: request.project_id.clone(),
+                learn: request.learn.clone(),
+                codebase: codebase.clone(),
+                page: request.page.clone(),
+                placed: Arc::default(),
+                events: events.clone(),
+            };
+            turns.insert(
+                request.session_id.clone(),
+                Turn {
+                    token: token.clone(),
+                    context,
+                    cancel: cancel.clone(),
+                },
+            );
+        }
+        let attachments =
+            crate::doc::store::Projects::dir(&paths.data, &request.project_id)?.join("attachments");
+        let prepared = match &request.learn {
+            Some(learn) => learn_prompt(&paths, learn).map(|prompt| (prompt, Vec::new())),
+            None => (|| -> Result<(String, Vec<PathBuf>)> {
+                let mut prompt = request.prompt.clone();
+                if !request.selection.is_empty() {
+                    prompt.push_str(&format!(
+                        "\n\n<selection>{}</selection>",
+                        request.selection.join(", ")
+                    ));
+                }
+                let mut media = Vec::new();
+                for path in &request.attachments {
+                    let path = path.canonicalize()?;
+                    if !path.starts_with(attachments.canonicalize()?) {
+                        bail!("Attachments must be added to this project first");
+                    }
+                    let kind = extension(&path);
+                    if kind == "pdf" && request.provider == Provider::Codex {
+                        bail!(
+                            "Codex cannot read PDFs. Switch the agent to Claude Code in Settings."
+                        );
+                    }
+                    if kind == "pdf" || IMAGE_TYPES.contains(&kind.as_str()) {
+                        media.push(path);
+                        continue;
+                    }
+                    let text: String = String::from_utf8_lossy(&std::fs::read(&path)?)
+                        .chars()
+                        .take(200_000)
+                        .collect();
+                    let name = path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or_default();
+                    prompt.push_str(&format!("\n\n<file name=\"{name}\">\n{text}\n</file>"));
+                }
+                Ok((prompt, media))
+            })(),
+        };
+        let workspace = paths.data.join("workspaces").join(&request.project_id);
+        let result = match prepared {
+            Ok((prompt, media)) => {
+                let launch = Launch {
+                    exe: std::env::current_exe()?.display().to_string(),
+                    relay: [
+                        "--mcp-stdio".to_string(),
+                        crate::mcp::server::socket_path().display().to_string(),
+                        request.session_id.clone(),
+                        token,
+                    ],
+                    system: system_prompt(
+                        &paths,
+                        &disabled,
+                        &request.project_id,
+                        codebase.as_deref(),
+                    ),
+                    model: request.model.as_deref().filter(|model| !model.is_empty()),
+                    effort: request
+                        .effort
+                        .as_deref()
+                        .filter(|effort| !effort.is_empty()),
+                    resume: request.resume.as_deref(),
+                    prompt,
+                    media,
+                };
+                run(
+                    &binary,
+                    &workspace,
+                    request.provider,
+                    launch,
+                    &events,
+                    &cancel,
+                )
+                .await
+            }
+            Err(error) => Err(error),
+        };
+        self.turns
+            .lock()
+            .expect("agent poisoned")
+            .remove(&request.session_id);
+        if result.is_ok() {
+            match &request.learn {
+                Some(Learn::Reference { id }) => memory::mark_analyzed(&paths, id)?,
+                Some(Learn::Distill { signals }) => memory::mark_distilled(&paths, signals)?,
+                None => {}
+            }
+        }
+        result
+    }
+}
+
+async fn run(
+    binary: &Path,
+    workspace: &Path,
+    provider: Provider,
+    launch: Launch<'_>,
+    events: &Channel<AgentEvent>,
+    cancel: &Notify,
+) -> Result<()> {
+    std::fs::create_dir_all(workspace)?;
+    let mut child = tokio::process::Command::new(binary);
+    child
+        .current_dir(workspace)
+        .env("PATH", login_path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let prompt = match provider {
+        Provider::Claude => claude::configure(&mut child, launch),
+        Provider::Codex => codex::configure(&mut child, launch),
+    };
+    let mut process = child
+        .spawn()
+        .with_context(|| format!("Could not start {}", binary.display()))?;
+    if let Some(mut stdin) = process.stdin.take() {
+        stdin.write_all(prompt.as_bytes()).await?;
+    }
+    let stdout = process.stdout.take().ok_or_else(|| anyhow!("no stdout"))?;
+    let mut stderr = process.stderr.take().ok_or_else(|| anyhow!("no stderr"))?;
+    let errors = tokio::spawn(async move {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text).await;
+        text
+    });
+    let mut lines = BufReader::new(stdout).lines();
+    let mut failure: Option<String> = None;
+    loop {
+        tokio::select! {
+            _ = cancel.notified() => {
+                if let Some(pid) = process.id() {
+                    unsafe { libc::kill(pid as libc::pid_t, libc::SIGINT) };
+                }
+                if tokio::time::timeout(Duration::from_secs(3), process.wait()).await.is_err() {
+                    let _ = process.kill().await;
+                }
+                return Ok(());
+            }
+            line = lines.next_line() => {
+                let Some(line) = line? else { break };
+                let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
+                match provider {
+                    Provider::Claude => claude::read(&event, events, &mut failure),
+                    Provider::Codex => codex::read(&event, events, &mut failure),
+                }
+            }
+        }
+    }
+    let status = process.wait().await?;
+    let stderr = errors.await.unwrap_or_default();
+    if let Some(failure) = failure {
+        bail!(failure);
+    }
+    if !status.success() {
+        let detail = stderr
+            .lines()
+            .filter(|line| {
+                !line.trim().is_empty() && !line.contains(" WARN ") && !line.contains(" INFO ")
+            })
+            .last()
+            .unwrap_or("no details");
+        bail!("{} stopped with {status}: {detail}", provider.binary_name());
+    }
+    Ok(())
+}
+
+pub fn emit_text(events: &Channel<AgentEvent>, text: &str) {
+    if text.trim().is_empty() {
+        return;
+    }
+    let _ = events.send(AgentEvent::Text {
+        id: uuid::Uuid::new_v4().to_string(),
+        text: text.to_string(),
+    });
+}

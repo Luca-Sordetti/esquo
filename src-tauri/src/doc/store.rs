@@ -1,0 +1,355 @@
+use std::collections::HashMap;
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::ipc::{Channel, InvokeResponseBody};
+use yrs::updates::decoder::Decode;
+use yrs::{Origin, ReadTxn, StateVector, Transact, UndoManager, Update};
+
+use super::{AGENT, Document, EditReport, LOAD, LOCAL};
+
+const COMPACT_AFTER: usize = 300;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectMeta {
+    pub id: String,
+    pub name: String,
+    pub created: u64,
+    pub updated: u64,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub path: PathBuf,
+}
+
+struct Log {
+    file: File,
+    entries: usize,
+}
+
+pub struct Project {
+    pub meta: Mutex<ProjectMeta>,
+    pub dir: PathBuf,
+    pub document: Document,
+    edit: Mutex<UndoManager>,
+    log: Arc<Mutex<Log>>,
+    subscribers: Arc<Mutex<Vec<Channel>>>,
+}
+
+impl Project {
+    fn open(dir: PathBuf) -> Result<Self> {
+        let meta = ProjectMeta {
+            path: dir.clone(),
+            ..crate::read_json(&dir.join("project.json"))
+                .ok_or_else(|| anyhow!("Project not found"))?
+        };
+        let document = Document::new();
+        let log_path = dir.join("updates.log");
+        let bytes = std::fs::read(&log_path).unwrap_or_default();
+        let mut cursor = 0;
+        let mut entries = 0;
+        {
+            let mut txn = document.doc.transact_mut_with(LOAD);
+            if let Ok(snapshot) = std::fs::read(dir.join("snapshot.bin")) {
+                txn.apply_update(Update::decode_v1(&snapshot)?)?;
+            }
+            while cursor + 4 <= bytes.len() {
+                let size = u32::from_le_bytes(bytes[cursor..cursor + 4].try_into()?) as usize;
+                let Some(frame) = bytes.get(cursor + 4..cursor + 4 + size) else {
+                    break;
+                };
+                txn.apply_update(Update::decode_v1(frame)?)?;
+                cursor += 4 + size;
+                entries += 1;
+            }
+        }
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)?;
+        file.set_len(cursor as u64)?;
+        let log = Arc::new(Mutex::new(Log { file, entries }));
+        let subscribers: Arc<Mutex<Vec<Channel>>> = Arc::default();
+        let (writer, listeners) = (log.clone(), subscribers.clone());
+        document
+            .doc
+            .observe_update_v1("persist", move |_, event| {
+                let mut log = writer.lock().expect("log poisoned");
+                let size = (event.update.len() as u32).to_le_bytes();
+                if log
+                    .file
+                    .write_all(&size)
+                    .and_then(|_| log.file.write_all(&event.update))
+                    .is_ok()
+                {
+                    log.entries += 1;
+                }
+                listeners
+                    .lock()
+                    .expect("subscribers poisoned")
+                    .retain(|channel| {
+                        channel
+                            .send(InvokeResponseBody::Raw(event.update.clone()))
+                            .is_ok()
+                    });
+            })
+            .map_err(|error| anyhow!("Could not observe the document: {error:?}"))?;
+        let mut undo = UndoManager::new();
+        let (nodes, root, pages, tokens) = document.scopes();
+        undo.expand_scope(&document.doc, nodes);
+        undo.expand_scope(&document.doc, root);
+        undo.expand_scope(&document.doc, pages);
+        undo.expand_scope(&document.doc, tokens);
+        undo.include_origin(Origin::from(LOCAL));
+        undo.include_origin(Origin::from(AGENT));
+        Ok(Self {
+            meta: Mutex::new(meta),
+            dir,
+            document,
+            edit: Mutex::new(undo),
+            log,
+            subscribers,
+        })
+    }
+
+    pub fn subscribe(&self, channel: Channel) -> Vec<u8> {
+        let _edit = self.edit.lock().expect("edit poisoned");
+        self.subscribers
+            .lock()
+            .expect("subscribers poisoned")
+            .push(channel);
+        self.document
+            .doc
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default())
+    }
+
+    pub fn edit(&self, ops: Vec<Value>, origin: &str) -> EditReport {
+        let mut undo = self.edit.lock().expect("edit poisoned");
+        let report = {
+            let mut txn = self.document.doc.transact_mut_with(origin);
+            self.document.apply(&mut txn, ops)
+        };
+        undo.reset();
+        self.touch();
+        self.compact();
+        report
+    }
+
+    pub fn separate(&self, ids: &[String], origin: &str) -> Vec<String> {
+        let _undo = self.edit.lock().expect("edit poisoned");
+        let moved = {
+            let mut txn = self.document.doc.transact_mut_with(origin);
+            self.document.separate(&mut txn, ids)
+        };
+        if !moved.is_empty() {
+            self.touch();
+            self.compact();
+        }
+        moved
+    }
+
+    pub fn undo(&self, redo: bool) -> bool {
+        let mut undo = self.edit.lock().expect("edit poisoned");
+        let changed = match redo {
+            true => undo.redo_blocking(),
+            false => undo.undo_blocking(),
+        };
+        self.touch();
+        self.compact();
+        changed
+    }
+
+    fn touch(&self) {
+        let mut meta = self.meta.lock().expect("meta poisoned");
+        meta.updated = crate::now();
+        let _ = crate::write_json(&self.dir.join("project.json"), &*meta);
+        if let Some(preview) = self.document.preview() {
+            let _ = crate::write_json(&self.dir.join("preview.json"), &preview);
+        }
+    }
+
+    fn compact(&self) {
+        let mut log = self.log.lock().expect("log poisoned");
+        if log.entries < COMPACT_AFTER {
+            return;
+        }
+        let snapshot = self
+            .document
+            .doc
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default());
+        let temp = self.dir.join("snapshot.bin.tmp");
+        if std::fs::write(&temp, snapshot)
+            .and_then(|_| std::fs::rename(&temp, self.dir.join("snapshot.bin")))
+            .is_ok()
+            && log.file.set_len(0).is_ok()
+        {
+            log.entries = 0;
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Projects {
+    open: Mutex<HashMap<String, Arc<Project>>>,
+}
+
+impl Projects {
+    fn registry(data: &Path) -> HashMap<String, PathBuf> {
+        crate::read_json(&data.join("projects.json")).unwrap_or_default()
+    }
+
+    fn register(data: &Path, id: &str, path: Option<&Path>) -> Result<()> {
+        let mut registry = Self::registry(data);
+        match path {
+            Some(path) => registry.insert(id.to_string(), path.to_path_buf()),
+            None => registry.remove(id),
+        };
+        crate::write_json(&data.join("projects.json"), &registry)
+    }
+
+    fn read(dir: &Path) -> Option<ProjectMeta> {
+        let meta: ProjectMeta = crate::read_json(&dir.join("project.json"))?;
+        Some(ProjectMeta {
+            path: dir.to_path_buf(),
+            ..meta
+        })
+    }
+
+    pub fn list(data: &Path) -> Vec<ProjectMeta> {
+        let registry = Self::registry(data);
+        let legacy = std::fs::read_dir(data.join("projects"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path());
+        let mut projects: Vec<ProjectMeta> = registry
+            .values()
+            .cloned()
+            .chain(legacy)
+            .filter_map(|dir| Self::read(&dir))
+            .filter(|meta| registry.get(&meta.id).is_none_or(|path| path == &meta.path))
+            .collect();
+        projects.sort_by(|a, b| b.updated.cmp(&a.updated));
+        projects
+    }
+
+    pub fn create(data: &Path, name: &str, location: &Path) -> Result<ProjectMeta> {
+        let name = name.trim();
+        if name.is_empty() {
+            bail!("Name the project");
+        }
+        let file_name: String = name
+            .chars()
+            .map(|c| {
+                if matches!(c, '/' | ':' | '\\') {
+                    '-'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let dir = (1..)
+            .map(|n| match n {
+                1 => location.join(format!("{file_name}.uidesign")),
+                n => location.join(format!("{file_name} {n}.uidesign")),
+            })
+            .find(|dir| !dir.exists())
+            .ok_or_else(|| anyhow!("No free file name"))?;
+        let now = crate::now();
+        let meta = ProjectMeta {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.to_string(),
+            created: now,
+            updated: now,
+            icon: None,
+            path: dir.clone(),
+        };
+        std::fs::create_dir_all(dir.join("assets"))?;
+        crate::write_json(&dir.join("project.json"), &meta)?;
+        Self::register(data, &meta.id, Some(&dir))?;
+        Ok(meta)
+    }
+
+    pub fn import(data: &Path, dir: &Path) -> Result<ProjectMeta> {
+        let meta = Self::read(dir)
+            .ok_or_else(|| anyhow!("{} is not a UI Designer project", dir.display()))?;
+        Self::register(data, &meta.id, Some(dir))?;
+        Ok(meta)
+    }
+
+    pub fn dir(data: &Path, id: &str) -> Result<PathBuf> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            bail!("Invalid project id");
+        }
+        Ok(Self::registry(data)
+            .remove(id)
+            .unwrap_or_else(|| data.join("projects").join(id)))
+    }
+
+    pub fn update(
+        &self,
+        data: &Path,
+        id: &str,
+        change: impl FnOnce(&mut ProjectMeta),
+    ) -> Result<ProjectMeta> {
+        let dir = Self::dir(data, id)?;
+        if let Some(project) = self.open.lock().expect("projects poisoned").get(id) {
+            let mut meta = project.meta.lock().expect("meta poisoned");
+            change(&mut meta);
+            crate::write_json(&dir.join("project.json"), &*meta)?;
+            return Ok(meta.clone());
+        }
+        let mut meta = Self::read(&dir).ok_or_else(|| anyhow!("Project not found"))?;
+        change(&mut meta);
+        crate::write_json(&dir.join("project.json"), &meta)?;
+        Ok(meta)
+    }
+
+    pub fn relocate(&self, data: &Path, id: &str, location: &Path) -> Result<ProjectMeta> {
+        let dir = Self::dir(data, id)?;
+        let target = location.join(
+            dir.file_name()
+                .ok_or_else(|| anyhow!("Invalid project path"))?,
+        );
+        if target == dir {
+            return Self::read(&dir).ok_or_else(|| anyhow!("Project not found"));
+        }
+        if target.exists() {
+            bail!("{} already exists", target.display());
+        }
+        self.open.lock().expect("projects poisoned").remove(id);
+        std::fs::rename(&dir, &target).map_err(|error| {
+            anyhow!(
+                "Could not move the project: {error}. Moving to another drive is not supported yet."
+            )
+        })?;
+        Self::register(data, id, Some(&target))?;
+        Self::read(&target).ok_or_else(|| anyhow!("Project not found"))
+    }
+
+    pub fn delete(&self, data: &Path, id: &str) -> Result<()> {
+        let dir = Self::dir(data, id)?;
+        self.open.lock().expect("projects poisoned").remove(id);
+        trash::delete(&dir)?;
+        Self::register(data, id, None)
+    }
+
+    pub fn get(&self, data: &Path, id: &str) -> Result<Arc<Project>> {
+        let dir = Self::dir(data, id)?;
+        let mut open = self.open.lock().expect("projects poisoned");
+        if let Some(project) = open.get(id) {
+            return Ok(project.clone());
+        }
+        let project = Arc::new(Project::open(dir)?);
+        open.insert(id.to_string(), project.clone());
+        Ok(project)
+    }
+}

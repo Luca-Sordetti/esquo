@@ -1,0 +1,819 @@
+pub mod agent;
+pub mod codebase;
+pub mod doc;
+pub mod image;
+pub mod mcp;
+pub mod memory;
+pub mod skills;
+pub mod systems;
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tauri::ipc::{Channel, Response};
+use tauri::{AppHandle, Manager, State};
+
+use agent::{Agent, AgentEvent, Provider, TurnRequest};
+use doc::store::{ProjectMeta, Projects};
+use memory::{Memory, Reference, Scope, Signal, Verdict};
+
+type CommandResult<T> = Result<T, String>;
+
+pub struct Paths {
+    pub data: PathBuf,
+    pub bundled: PathBuf,
+}
+
+impl Paths {
+    pub fn taste(&self) -> PathBuf {
+        self.data.join("taste")
+    }
+
+    pub fn user_skills(&self) -> PathBuf {
+        self.data.join("skills")
+    }
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub provider: Provider,
+    pub claude_model: Option<String>,
+    pub codex_model: Option<String>,
+    pub claude_effort: Option<String>,
+    pub codex_effort: Option<String>,
+    pub disabled_skills: Vec<String>,
+    pub image_provider: image::ImageProvider,
+}
+
+pub type SettingsState = Mutex<Settings>;
+
+type PendingOpen = Mutex<Option<ProjectMeta>>;
+
+pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+pub fn write_json(path: &Path, value: &impl Serialize) -> anyhow::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let temp = path.with_extension("tmp");
+    std::fs::write(&temp, serde_json::to_vec_pretty(value)?)?;
+    std::fs::rename(temp, path)?;
+    Ok(())
+}
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default()
+}
+
+pub fn secret(name: &str) -> anyhow::Result<Option<String>> {
+    match keyring::Entry::new("ui-designer", name)?.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn fail(error: impl std::fmt::Display) -> String {
+    format!("{error:#}")
+}
+
+fn allow_assets(app: &AppHandle, meta: &ProjectMeta) {
+    let _ = app.asset_protocol_scope().allow_directory(&meta.path, true);
+}
+
+#[tauri::command]
+fn list_projects(app: AppHandle, paths: State<Paths>) -> Vec<ProjectMeta> {
+    let projects = Projects::list(&paths.data);
+    projects.iter().for_each(|meta| allow_assets(&app, meta));
+    projects
+}
+
+#[tauri::command]
+fn default_location(app: AppHandle) -> CommandResult<PathBuf> {
+    app.path()
+        .document_dir()
+        .map(|dir| dir.join("UI Designer"))
+        .map_err(fail)
+}
+
+#[tauri::command]
+fn create_project(
+    app: AppHandle,
+    paths: State<Paths>,
+    name: String,
+    location: PathBuf,
+) -> CommandResult<ProjectMeta> {
+    let meta = Projects::create(&paths.data, &name, &location).map_err(fail)?;
+    allow_assets(&app, &meta);
+    Ok(meta)
+}
+
+#[tauri::command]
+fn import_project(
+    app: AppHandle,
+    paths: State<Paths>,
+    path: PathBuf,
+) -> CommandResult<ProjectMeta> {
+    let meta = Projects::import(&paths.data, &path).map_err(fail)?;
+    allow_assets(&app, &meta);
+    Ok(meta)
+}
+
+#[tauri::command]
+fn report_height(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    id: String,
+    height: f64,
+) {
+    if let Ok(project) = projects.get(&paths.data, &project_id) {
+        project.document.set_height(&id, height);
+    }
+}
+
+#[tauri::command]
+fn write_export(path: PathBuf, data: String) -> CommandResult<()> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(fail)?;
+    std::fs::write(path, bytes).map_err(fail)
+}
+
+#[derive(Default)]
+pub struct Captures(
+    pub  Mutex<
+        std::collections::HashMap<String, tokio::sync::oneshot::Sender<Result<String, String>>>,
+    >,
+);
+
+#[tauri::command]
+fn capture_done(
+    captures: State<Captures>,
+    request: String,
+    data: Option<String>,
+    error: Option<String>,
+) {
+    let sender = captures
+        .0
+        .lock()
+        .expect("captures poisoned")
+        .remove(&request);
+    if let Some(sender) = sender {
+        let _ = sender
+            .send(data.ok_or_else(|| error.unwrap_or_else(|| "The capture failed".to_string())));
+    }
+}
+
+#[tauri::command]
+fn pending_open(pending: State<PendingOpen>) -> Option<ProjectMeta> {
+    pending.lock().expect("pending poisoned").take()
+}
+
+#[tauri::command]
+fn reveal_project(paths: State<Paths>, id: String) -> CommandResult<()> {
+    let dir = Projects::dir(&paths.data, &id).map_err(fail)?;
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(dir)
+        .status()
+        .map_err(fail)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn open_project(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    id: String,
+    updates: Channel,
+) -> CommandResult<Response> {
+    let project = projects.get(&paths.data, &id).map_err(fail)?;
+    Ok(Response::new(project.subscribe(updates)))
+}
+
+#[tauri::command]
+fn agent_models() -> Value {
+    agent::models()
+}
+
+#[tauri::command]
+fn move_project(
+    app: AppHandle,
+    paths: State<Paths>,
+    projects: State<Projects>,
+    id: String,
+    location: PathBuf,
+) -> CommandResult<ProjectMeta> {
+    let meta = projects
+        .relocate(&paths.data, &id, &location)
+        .map_err(fail)?;
+    allow_assets(&app, &meta);
+    Ok(meta)
+}
+
+fn chat_dir(paths: &Paths, project_id: &str, id: Option<&str>) -> Result<PathBuf, String> {
+    if id.is_some_and(|id| {
+        id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    }) {
+        return Err("Invalid chat id".to_string());
+    }
+    let dir = Projects::dir(&paths.data, project_id)
+        .map_err(fail)?
+        .join("chats");
+    Ok(match id {
+        Some(id) => dir.join(format!("{id}.json")),
+        None => dir,
+    })
+}
+
+#[tauri::command]
+fn list_chats(paths: State<Paths>, project_id: String) -> CommandResult<Vec<Value>> {
+    let mut chats: Vec<Value> = std::fs::read_dir(chat_dir(&paths, &project_id, None)?)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| read_json::<Value>(&entry.path()))
+        .map(|chat| json!({ "id": chat["id"], "title": chat["title"], "updated": chat["updated"] }))
+        .collect();
+    chats.sort_by_key(|chat| std::cmp::Reverse(chat["updated"].as_u64().unwrap_or_default()));
+    Ok(chats)
+}
+
+#[tauri::command]
+fn load_chat(paths: State<Paths>, project_id: String, id: String) -> CommandResult<Value> {
+    read_json(&chat_dir(&paths, &project_id, Some(&id))?)
+        .ok_or_else(|| "Chat not found".to_string())
+}
+
+#[tauri::command]
+fn save_chat(paths: State<Paths>, project_id: String, chat: Value) -> CommandResult<()> {
+    let id = chat["id"].as_str().unwrap_or_default().to_string();
+    write_json(&chat_dir(&paths, &project_id, Some(&id))?, &chat).map_err(fail)
+}
+
+#[tauri::command]
+fn delete_chat(paths: State<Paths>, project_id: String, id: String) -> CommandResult<()> {
+    std::fs::remove_file(chat_dir(&paths, &project_id, Some(&id))?).map_err(fail)
+}
+
+#[tauri::command]
+fn data_dir(paths: State<Paths>) -> PathBuf {
+    paths.data.clone()
+}
+
+#[tauri::command]
+fn rename_project(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    id: String,
+    name: String,
+) -> CommandResult<ProjectMeta> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Name the project".to_string());
+    }
+    projects
+        .update(&paths.data, &id, |meta| meta.name = name)
+        .map_err(fail)
+}
+
+#[tauri::command]
+fn set_project_icon(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    id: String,
+    path: Option<PathBuf>,
+) -> CommandResult<ProjectMeta> {
+    let dir = Projects::dir(&paths.data, &id).map_err(fail)?;
+    let icon = match path {
+        Some(path) => {
+            let kind = agent::extension(&path);
+            if !agent::IMAGE_TYPES.contains(&kind.as_str()) && kind != "svg" {
+                return Err("Use a PNG, JPEG, WebP, GIF or SVG image".to_string());
+            }
+            let file = format!(
+                "icon-{}.{kind}",
+                &uuid::Uuid::new_v4().simple().to_string()[..8]
+            );
+            std::fs::copy(&path, dir.join(&file)).map_err(fail)?;
+            Some(file)
+        }
+        None => None,
+    };
+    projects
+        .update(&paths.data, &id, |meta| {
+            if let Some(old) = meta.icon.take() {
+                let _ = std::fs::remove_file(dir.join(old));
+            }
+            meta.icon = icon;
+        })
+        .map_err(fail)
+}
+
+#[tauri::command]
+fn delete_project(paths: State<Paths>, projects: State<Projects>, id: String) -> CommandResult<()> {
+    projects.delete(&paths.data, &id).map_err(fail)
+}
+
+#[tauri::command]
+fn attach_path(paths: State<Paths>, project_id: String, path: PathBuf) -> CommandResult<Value> {
+    let dir = Projects::dir(&paths.data, &project_id)
+        .map_err(fail)?
+        .join("attachments");
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("Invalid file")?;
+    let target = dir.join(format!(
+        "{}-{name}",
+        &uuid::Uuid::new_v4().simple().to_string()[..8]
+    ));
+    std::fs::create_dir_all(&dir).map_err(fail)?;
+    std::fs::copy(&path, &target).map_err(fail)?;
+    Ok(
+        json!({ "path": target, "size": std::fs::metadata(&target).map(|meta| meta.len()).unwrap_or_default() }),
+    )
+}
+
+#[tauri::command]
+fn attach_bytes(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResult<Value> {
+    let header = |key: &str| {
+        request
+            .headers()
+            .get(key)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected raw bytes".to_string());
+    };
+    let kind = header("extension");
+    if !agent::IMAGE_TYPES.contains(&kind.as_str()) {
+        return Err("Only images can be pasted".to_string());
+    }
+    let dir = Projects::dir(&paths.data, &header("project"))
+        .map_err(fail)?
+        .join("attachments");
+    let target = dir.join(format!(
+        "{}-pasted.{kind}",
+        &uuid::Uuid::new_v4().simple().to_string()[..8]
+    ));
+    std::fs::create_dir_all(&dir).map_err(fail)?;
+    std::fs::write(&target, bytes).map_err(fail)?;
+    Ok(json!({ "path": target, "size": bytes.len() }))
+}
+
+#[tauri::command]
+async fn search_skills(query: String) -> CommandResult<Value> {
+    let url = reqwest::Url::parse_with_params("https://skills.sh/api/search", [("q", query)])
+        .map_err(fail)?;
+    let response: Value = reqwest::get(url)
+        .await
+        .and_then(|response| response.error_for_status())
+        .map_err(fail)?
+        .json()
+        .await
+        .map_err(fail)?;
+    Ok(response["skills"].clone())
+}
+
+#[tauri::command]
+async fn install_skill(
+    paths: State<'_, Paths>,
+    source: String,
+    skill: String,
+) -> CommandResult<String> {
+    skills::install(&paths, &source, &skill).await.map_err(fail)
+}
+
+#[tauri::command]
+fn list_design_systems(paths: State<Paths>) -> Vec<systems::DesignSystem> {
+    systems::list(&paths.data)
+}
+
+#[tauri::command]
+fn save_design_system(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    name: String,
+) -> CommandResult<systems::DesignSystem> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    systems::save(&paths.data, &project, &project_id, &name).map_err(fail)
+}
+
+#[tauri::command]
+fn apply_design_system(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    id: String,
+) -> CommandResult<doc::EditReport> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    systems::apply(&paths.data, &project, &id).map_err(fail)
+}
+
+#[tauri::command]
+fn delete_design_system(paths: State<Paths>, id: String) -> CommandResult<()> {
+    systems::remove(&paths.data, &id).map_err(fail)
+}
+
+#[tauri::command]
+fn apply_ops(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    ops: Vec<Value>,
+) -> CommandResult<doc::EditReport> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    let edits: Vec<(usize, String, String)> = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, op)| op["op"] == "update")
+        .filter_map(|(index, op)| {
+            Some((
+                index,
+                op["id"].as_str()?.to_string(),
+                op["class"].as_str()?.to_string(),
+            ))
+        })
+        .filter_map(|(index, id, class)| {
+            Some((index, project.document.class(&id)?, class))
+                .filter(|(_, before, after)| before != after)
+                .map(|(index, before, _)| (index, id, before))
+        })
+        .collect();
+    let report = project.edit(ops, doc::LOCAL);
+    for (index, id, before) in edits {
+        if !report.applied.iter().any(|applied| applied.index == index) {
+            continue;
+        }
+        let after = project.document.class(&id).unwrap_or_default();
+        let signal = Signal {
+            id: uuid::Uuid::new_v4().to_string(),
+            project: project_id.clone(),
+            node: id.clone(),
+            verdict: Verdict::Edit,
+            reason: format!("The user changed the classes from `{before}` to `{after}`"),
+            html: project.document.html(&id, false).unwrap_or_default(),
+            created: now(),
+            distilled: false,
+        };
+        memory::add_signal(&paths, signal).map_err(fail)?;
+    }
+    Ok(report)
+}
+
+#[tauri::command]
+fn undo(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    redo: bool,
+) -> CommandResult<bool> {
+    Ok(projects
+        .get(&paths.data, &project_id)
+        .map_err(fail)?
+        .undo(redo))
+}
+
+#[tauri::command]
+async fn agent_send(
+    app: AppHandle,
+    request: TurnRequest,
+    events: Channel<AgentEvent>,
+) -> CommandResult<()> {
+    app.state::<Agent>()
+        .send(&app, request, events)
+        .await
+        .map_err(fail)
+}
+
+#[tauri::command]
+fn agent_cancel(agent: State<Agent>, session_id: String) {
+    agent.cancel(&session_id);
+}
+
+#[tauri::command]
+fn agent_status() -> Value {
+    json!({ "claude": agent::binary(Provider::Claude), "codex": agent::binary(Provider::Codex) })
+}
+
+#[tauri::command]
+fn list_skills(paths: State<Paths>, settings: State<SettingsState>) -> Vec<skills::Skill> {
+    skills::list(
+        &paths,
+        &settings.lock().expect("settings poisoned").disabled_skills,
+    )
+}
+
+#[tauri::command]
+fn skill_source(paths: State<Paths>, name: String) -> CommandResult<String> {
+    skills::source(&paths, &name).map_err(fail)
+}
+
+#[tauri::command]
+fn save_skill(paths: State<Paths>, name: String, content: String) -> CommandResult<()> {
+    skills::save(&paths, &name, &content).map_err(fail)
+}
+
+#[tauri::command]
+fn remove_skill(paths: State<Paths>, name: String) -> CommandResult<()> {
+    skills::remove(&paths, &name).map_err(fail)
+}
+
+#[tauri::command]
+fn set_skill_enabled(
+    paths: State<Paths>,
+    settings: State<SettingsState>,
+    name: String,
+    enabled: bool,
+) -> CommandResult<()> {
+    let mut settings = settings.lock().expect("settings poisoned");
+    settings.disabled_skills.retain(|skill| skill != &name);
+    if !enabled {
+        settings.disabled_skills.push(name);
+    }
+    write_json(&paths.data.join("settings.json"), &*settings).map_err(fail)
+}
+
+#[tauri::command]
+fn list_memories(paths: State<Paths>, project_id: Option<String>) -> Vec<Memory> {
+    memory::list(&paths, project_id.as_deref())
+}
+
+#[tauri::command]
+fn save_memory(
+    paths: State<Paths>,
+    project_id: Option<String>,
+    memory: Memory,
+) -> CommandResult<Memory> {
+    match memory.id.is_empty() {
+        true => memory::create(
+            &paths,
+            project_id.as_deref(),
+            memory.scope,
+            memory.front,
+            memory.body,
+        )
+        .map_err(fail),
+        false => memory::save(&paths, project_id.as_deref(), &memory)
+            .map(|_| memory)
+            .map_err(fail),
+    }
+}
+
+#[tauri::command]
+fn remove_memory(
+    paths: State<Paths>,
+    project_id: Option<String>,
+    scope: Scope,
+    id: String,
+) -> CommandResult<()> {
+    memory::remove(&paths, project_id.as_deref(), scope, &id).map_err(fail)
+}
+
+#[tauri::command]
+fn list_references(paths: State<Paths>) -> Vec<Reference> {
+    memory::references(&paths)
+}
+
+#[tauri::command]
+fn allow_preview(app: AppHandle, paths: Vec<PathBuf>) {
+    for path in paths
+        .iter()
+        .filter(|path| agent::IMAGE_TYPES.contains(&agent::extension(path).as_str()))
+    {
+        let _ = app.asset_protocol_scope().allow_file(path);
+    }
+}
+
+#[tauri::command]
+fn add_reference_files(
+    paths: State<Paths>,
+    files: Vec<PathBuf>,
+    note: String,
+    scope: Scope,
+    project_id: Option<String>,
+) -> CommandResult<Reference> {
+    let mut loaded = Vec::new();
+    for path in files {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_string();
+        loaded.push((name, std::fs::read(&path).map_err(fail)?));
+    }
+    memory::add_reference(
+        &paths,
+        loaded,
+        note,
+        scope,
+        project_id.filter(|_| scope == Scope::Project),
+    )
+    .map_err(fail)
+}
+
+#[tauri::command]
+fn add_reference_node(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    node_id: String,
+    note: String,
+) -> CommandResult<Reference> {
+    let html = projects
+        .get(&paths.data, &project_id)
+        .and_then(|project| project.document.html(&node_id, false))
+        .map_err(fail)?;
+    memory::add_reference(
+        &paths,
+        vec![("canvas.html".to_string(), html.into_bytes())],
+        note,
+        Scope::Project,
+        Some(project_id),
+    )
+    .map_err(fail)
+}
+
+#[tauri::command]
+fn remove_reference(paths: State<Paths>, id: String) -> CommandResult<()> {
+    memory::remove_reference(&paths, &id).map_err(fail)
+}
+
+#[tauri::command]
+fn add_signal(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    node_id: String,
+    verdict: Verdict,
+    reason: String,
+) -> CommandResult<()> {
+    let html = projects
+        .get(&paths.data, &project_id)
+        .and_then(|project| project.document.html(&node_id, false))
+        .map_err(fail)?;
+    let signal = Signal {
+        id: uuid::Uuid::new_v4().to_string(),
+        project: project_id,
+        node: node_id,
+        verdict,
+        reason,
+        html,
+        created: now(),
+        distilled: false,
+    };
+    memory::add_signal(&paths, signal).map_err(fail)
+}
+
+#[tauri::command]
+fn list_signals(paths: State<Paths>) -> Vec<Signal> {
+    memory::signals(&paths)
+}
+
+#[tauri::command]
+fn get_settings(settings: State<SettingsState>) -> Settings {
+    settings.lock().expect("settings poisoned").clone()
+}
+
+#[tauri::command]
+fn save_settings(
+    paths: State<Paths>,
+    settings: State<SettingsState>,
+    next: Settings,
+) -> CommandResult<()> {
+    write_json(&paths.data.join("settings.json"), &next).map_err(fail)?;
+    *settings.lock().expect("settings poisoned") = next;
+    Ok(())
+}
+
+#[tauri::command]
+fn set_secret(name: String, value: String) -> CommandResult<()> {
+    let entry = keyring::Entry::new("ui-designer", &name).map_err(fail)?;
+    match value.trim().is_empty() {
+        true => entry.delete_credential().or_else(|error| match error {
+            keyring::Error::NoEntry => Ok(()),
+            error => Err(error),
+        }),
+        false => entry.set_password(value.trim()),
+    }
+    .map_err(fail)
+}
+
+#[tauri::command]
+fn has_secret(name: String) -> CommandResult<bool> {
+    secret(&name).map(|value| value.is_some()).map_err(fail)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .manage(Projects::default())
+        .manage(Agent::default())
+        .manage(PendingOpen::default())
+        .manage(Captures::default())
+        .setup(|app| {
+            let data = app.path().app_data_dir()?;
+            let bundled = match cfg!(debug_assertions) {
+                true => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."),
+                false => app.path().resource_dir()?,
+            };
+            let settings: Settings = read_json(&data.join("settings.json")).unwrap_or_default();
+            app.manage(Paths { data, bundled });
+            app.manage(Mutex::new(settings));
+            tauri::async_runtime::spawn(mcp::server::listen(app.handle().clone()));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_design_systems,
+            save_design_system,
+            apply_design_system,
+            delete_design_system,
+            capture_done,
+            report_height,
+            write_export,
+            list_projects,
+            default_location,
+            create_project,
+            import_project,
+            pending_open,
+            reveal_project,
+            open_project,
+            data_dir,
+            rename_project,
+            move_project,
+            agent_models,
+            list_chats,
+            load_chat,
+            save_chat,
+            delete_chat,
+            set_project_icon,
+            delete_project,
+            attach_path,
+            attach_bytes,
+            search_skills,
+            install_skill,
+            apply_ops,
+            undo,
+            agent_send,
+            agent_cancel,
+            agent_status,
+            list_skills,
+            skill_source,
+            save_skill,
+            remove_skill,
+            set_skill_enabled,
+            list_memories,
+            save_memory,
+            remove_memory,
+            list_references,
+            add_reference_files,
+            allow_preview,
+            add_reference_node,
+            remove_reference,
+            add_signal,
+            list_signals,
+            get_settings,
+            save_settings,
+            set_secret,
+            has_secret,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = event {
+                use tauri::Emitter;
+                let data = app.state::<Paths>().data.clone();
+                for url in urls {
+                    let Ok(path) = url.to_file_path() else {
+                        continue;
+                    };
+                    let Ok(meta) = Projects::import(&data, &path) else {
+                        continue;
+                    };
+                    allow_assets(app, &meta);
+                    *app.state::<PendingOpen>().lock().expect("pending poisoned") =
+                        Some(meta.clone());
+                    let _ = app.emit("open-project", meta);
+                }
+            }
+        });
+}

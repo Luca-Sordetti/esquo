@@ -1,0 +1,93 @@
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { capture } from "@/canvas/frame";
+import { toast } from "@/components/ui/toast";
+import { api, errorMessage, type Op } from "@/lib/api";
+import { useStore } from "@/lib/store";
+
+export async function deleteSelection() {
+	const { project, snapshot, selection, part, select } = useStore.getState();
+	if (!project || selection.length === 0) return;
+	if (part) {
+		toast.add({ title: "This element belongs to a component", description: "Edit the component itself to remove it.", type: "error" });
+		return;
+	}
+	const picked = new Set(selection);
+	const ids = selection.filter((id) => {
+		let parent = snapshot.nodes.get(id)?.parent;
+		while (parent) {
+			if (picked.has(parent)) return false;
+			parent = snapshot.nodes.get(parent)?.parent;
+		}
+		return true;
+	});
+	const report = await api
+		.applyOps(
+			project.id,
+			ids.map((id) => ({ op: "delete", id })),
+		)
+		.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+	for (const failed of report.failed) toast.add({ title: "Could not delete", description: failed.error, type: "error" });
+	select(null);
+}
+
+export async function exportSelection(format: "png" | "jpeg") {
+	const { snapshot, selection } = useStore.getState();
+	if (selection.length === 0) return;
+	const extension = format === "png" ? "png" : "jpg";
+	const names = new Map<string, number>();
+	const files = selection.map((id) => {
+		const node = snapshot.nodes.get(id);
+		const base = (node?.name || node?.text?.slice(0, 40) || node?.tag || id).replace(/[\\/:*?"<>|]+/g, "-").trim() || id;
+		const count = names.get(base) ?? 0;
+		names.set(base, count + 1);
+		return { id, name: `${count > 0 ? `${base} ${count + 1}` : base}.${extension}` };
+	});
+	try {
+		let paths: string[] = [];
+		if (files.length === 1) {
+			const path = await save({ defaultPath: files[0].name, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
+			if (!path) return;
+			paths = [path];
+		} else {
+			const folder = await open({ directory: true, title: `Export ${files.length} items` });
+			if (typeof folder !== "string") return;
+			paths = files.map((file) => `${folder}/${file.name}`);
+		}
+		for (const [index, file] of files.entries()) await api.writeExport(paths[index], await capture(file.id, format, 2));
+		toast.add({ title: files.length === 1 ? `Exported ${files[0].name}` : `Exported ${files.length} images`, type: "success" });
+	} catch (error) {
+		toast.add({ title: "Could not export", description: errorMessage(error), type: "error" });
+	}
+}
+
+export async function tidyUp(ids: string[]) {
+	const { project, snapshot } = useStore.getState();
+	if (!project || ids.length < 2) return;
+	const boxes = ids.flatMap((id) => {
+		const frame = snapshot.nodes.get(id)?.frame;
+		const shown = document.querySelector<HTMLElement>(`[data-frame="${id}"]`)?.offsetHeight;
+		return frame ? [{ id, frame, height: shown || Math.max(frame.height, 400) }] : [];
+	});
+	const sorted = [...boxes].sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x);
+	const rows: (typeof boxes)[] = [];
+	for (const box of sorted) {
+		const row = rows.at(-1);
+		const top = row ? Math.min(...row.map((item) => item.frame.y)) : 0;
+		const height = row ? Math.max(...row.map((item) => item.height)) : 0;
+		if (row && box.frame.y < top + height / 2) row.push(box);
+		else rows.push([box]);
+	}
+	const left = Math.min(...boxes.map((box) => box.frame.x));
+	let y = Math.min(...boxes.map((box) => box.frame.y));
+	const ops: Op[] = [];
+	for (const row of rows) {
+		let x = left;
+		for (const box of row.sort((a, b) => a.frame.x - b.frame.x)) {
+			ops.push({ op: "update", id: box.id, frame: { ...box.frame, x, y } });
+			x += box.frame.width + 160;
+		}
+		y += Math.max(...row.map((box) => box.height)) + 160;
+	}
+	const report = await api.applyOps(project.id, ops).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+	for (const failed of report.failed) toast.add({ title: "Could not tidy up", description: failed.error, type: "error" });
+}

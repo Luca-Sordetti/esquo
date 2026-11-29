@@ -1,0 +1,161 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+export type RootKind = "screen" | "section" | "component";
+export type Frame = { x: number; y: number; width: number; height: number };
+export type Provider = "claude" | "codex";
+
+export type ProjectMeta = { id: string; name: string; created: number; updated: number; icon: string | null; path: string };
+
+export type SkillHit = { id: string; source: string; skillId: string; name: string; installs: number };
+
+export type EditReport = { applied: { index: number; ids: string[] }[]; failed: { index: number; error: string }[] };
+
+export type Skill = { name: string; description: string; builtin: boolean; customized: boolean; enabled: boolean; guides: string[] };
+
+export type MemoryScope = "global" | "project";
+export type MemoryKind = "preference" | "avoid" | "reference";
+export type Memory = {
+	id: string;
+	scope: MemoryScope;
+	name: string;
+	description: string;
+	kind: MemoryKind;
+	status: "active" | "pending";
+	source: string;
+	created: number;
+	body: string;
+};
+
+export type Reference = { id: string; files: string[]; scope: MemoryScope; project: string | null; note: string; created: number; analyzed: boolean };
+export type Verdict = "like" | "dislike" | "edit";
+export type Signal = { id: string; project: string; node: string; verdict: Verdict; reason: string; html: string; created: number; distilled: boolean };
+
+export type Settings = {
+	provider: Provider;
+	claudeModel: string | null;
+	codexModel: string | null;
+	claudeEffort: string | null;
+	codexEffort: string | null;
+	disabledSkills: string[];
+	imageProvider: "codex" | "openAi";
+};
+
+export type Learn = { kind: "reference"; id: string } | { kind: "distill"; signals: string[] };
+
+export type TurnRequest = {
+	sessionId: string;
+	projectId: string;
+	provider: Provider;
+	model: string | null;
+	resume: string | null;
+	prompt: string;
+	selection: string[];
+	attachments: string[];
+	effort: string | null;
+	learn: Learn | null;
+	codebase?: string | null;
+	page?: string | null;
+};
+
+export type AgentEvent =
+	| { type: "started"; providerSession: string }
+	| { type: "text"; id: string; text: string }
+	| { type: "thinking"; id: string; text: string }
+	| { type: "delta"; thinking: boolean; text: string }
+	| { type: "tool"; id: string; name: string; detail: string }
+	| { type: "editing"; roots: string[]; nodes: string[]; reading: boolean };
+
+export type ModelOption = { id: string; label: string; efforts: string[]; defaultEffort: string };
+
+export type Attached = { path: string; size: number };
+
+export type ChatSummary = { id: string; title: string; updated: number };
+
+export type DesignSystem = {
+	id: string;
+	name: string;
+	project: string;
+	created: number;
+	tokens: Record<string, string>;
+	components: { name: string; width: number; node: unknown }[];
+};
+
+export type Op =
+	| {
+			op: "update";
+			id: string;
+			class?: string;
+			text?: string;
+			name?: string;
+			frame?: Frame;
+			attrs?: Record<string, unknown>;
+			overrides?: Record<string, unknown>;
+			page?: string;
+	  }
+	| { op: "move"; id: string; parent: string | null; index?: number }
+	| { op: "delete"; id: string }
+	| { op: "add_page"; name: string }
+	| { op: "rename_page"; id: string; name: string }
+	| { op: "delete_page"; id: string }
+	| { op: "set_tokens"; tokens: Record<string, string | null> };
+
+export const api = {
+	listProjects: () => invoke<ProjectMeta[]>("list_projects"),
+	defaultLocation: () => invoke<string>("default_location"),
+	createProject: (name: string, location: string) => invoke<ProjectMeta>("create_project", { name, location }),
+	importProject: (path: string) => invoke<ProjectMeta>("import_project", { path }),
+	pendingOpen: () => invoke<ProjectMeta | null>("pending_open"),
+	reportHeight: (projectId: string, id: string, height: number) => invoke<void>("report_height", { projectId, id, height }),
+	writeExport: (path: string, data: string) => invoke<void>("write_export", { path, data }),
+	captureDone: (request: string, data: string | null, error: string | null) => invoke<void>("capture_done", { request, data, error }),
+	moveProject: (id: string, location: string) => invoke<ProjectMeta>("move_project", { id, location }),
+	agentModels: () => invoke<Record<Provider, ModelOption[]>>("agent_models"),
+	listDesignSystems: () => invoke<DesignSystem[]>("list_design_systems"),
+	saveDesignSystem: (projectId: string, name: string) => invoke<DesignSystem>("save_design_system", { projectId, name }),
+	applyDesignSystem: (projectId: string, id: string) => invoke<EditReport>("apply_design_system", { projectId, id }),
+	deleteDesignSystem: (id: string) => invoke<void>("delete_design_system", { id }),
+	listChats: (projectId: string) => invoke<ChatSummary[]>("list_chats", { projectId }),
+	loadChat: <T>(projectId: string, id: string) => invoke<T>("load_chat", { projectId, id }),
+	saveChat: (projectId: string, chat: unknown) => invoke<void>("save_chat", { projectId, chat }),
+	deleteChat: (projectId: string, id: string) => invoke<void>("delete_chat", { projectId, id }),
+	revealProject: (id: string) => invoke<void>("reveal_project", { id }),
+	openProject: (id: string, updates: Channel<ArrayBuffer>) => invoke<ArrayBuffer>("open_project", { id, updates }),
+	dataDir: () => invoke<string>("data_dir"),
+	renameProject: (id: string, name: string) => invoke<ProjectMeta>("rename_project", { id, name }),
+	setProjectIcon: (id: string, path: string | null) => invoke<ProjectMeta>("set_project_icon", { id, path }),
+	deleteProject: (id: string) => invoke<void>("delete_project", { id }),
+	attachPath: (projectId: string, path: string) => invoke<Attached>("attach_path", { projectId, path }),
+	attachBytes: (projectId: string, extension: string, bytes: Uint8Array) =>
+		invoke<Attached>("attach_bytes", bytes, { headers: { project: projectId, extension } }),
+	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),
+	installSkill: (source: string, skill: string) => invoke<string>("install_skill", { source, skill }),
+	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),
+	undo: (projectId: string, redo: boolean) => invoke<boolean>("undo", { projectId, redo }),
+	agentSend: (request: TurnRequest, events: Channel<AgentEvent>) => invoke<void>("agent_send", { request, events }),
+	agentCancel: (sessionId: string) => invoke<void>("agent_cancel", { sessionId }),
+	agentStatus: () => invoke<Record<Provider, string | null>>("agent_status"),
+	listSkills: () => invoke<Skill[]>("list_skills"),
+	skillSource: (name: string) => invoke<string>("skill_source", { name }),
+	saveSkill: (name: string, content: string) => invoke<void>("save_skill", { name, content }),
+	removeSkill: (name: string) => invoke<void>("remove_skill", { name }),
+	setSkillEnabled: (name: string, enabled: boolean) => invoke<void>("set_skill_enabled", { name, enabled }),
+	listMemories: (projectId: string | null) => invoke<Memory[]>("list_memories", { projectId }),
+	saveMemory: (projectId: string | null, memory: Memory) => invoke<Memory>("save_memory", { projectId, memory }),
+	removeMemory: (projectId: string | null, scope: MemoryScope, id: string) => invoke<void>("remove_memory", { projectId, scope, id }),
+	listReferences: () => invoke<Reference[]>("list_references"),
+	allowPreview: (paths: string[]) => invoke<void>("allow_preview", { paths }),
+	addReferenceFiles: (files: string[], note: string, scope: MemoryScope, projectId: string | null) =>
+		invoke<Reference>("add_reference_files", { files, note, scope, projectId }),
+	addReferenceNode: (projectId: string, nodeId: string, note: string) => invoke<Reference>("add_reference_node", { projectId, nodeId, note }),
+	removeReference: (id: string) => invoke<void>("remove_reference", { id }),
+	addSignal: (projectId: string, nodeId: string, verdict: Verdict, reason: string) => invoke<void>("add_signal", { projectId, nodeId, verdict, reason }),
+	listSignals: () => invoke<Signal[]>("list_signals"),
+	getSettings: () => invoke<Settings>("get_settings"),
+	saveSettings: (next: Settings) => invoke<void>("save_settings", { next }),
+	setSecret: (name: string, value: string) => invoke<void>("set_secret", { name, value }),
+	hasSecret: (name: string) => invoke<boolean>("has_secret", { name }),
+};
+
+export function errorMessage(error: unknown) {
+	return error instanceof Error ? error.message : String(error);
+}

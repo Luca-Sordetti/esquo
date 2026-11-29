@@ -1,0 +1,83 @@
+---
+name: mobile-app
+description: Native-feeling iOS and Android app screens at 390x844 (safe areas, status bar, tab bars, navigation bars, lists, sheets, forms, onboarding). Read before designing any phone app screen; use landing-page for mobile versions of websites.
+---
+
+# Mobile app screens
+
+Design for a thumb on a 390pt-wide phone. Fewer elements, bigger targets, one primary task per screen.
+
+## Canvas setup
+
+- Each screen is a `screen` root with frame width 390, height 844 (iPhone 15/16). The canvas places each new screen to the right of the previous one; use `beside` to keep a flow in order and `below` to start a new flow row. Name by flow: `Onboarding / 1 Welcome`, `Home`, `Workout / Detail`.
+- Screen root classes: `relative flex flex-col h-full overflow-hidden bg-white text-neutral-900`. Content area `flex-1 overflow-hidden`.
+- Build status bar, tab bar, nav bar, list row, primary button and sheet handle as `component` roots first and instance them on every screen.
+
+## Safe areas and fixed chrome
+
+- Status bar: 47px tall (`h-[47px]` or `pt-[47px]` on the root). Render time "9:41" `text-[15px] font-semibold` left at `px-8`, signal/wifi/battery glyphs right. Keep it simple; use small inline SVG or `size-4` shapes, not images.
+- Home indicator: 34px bottom inset. Draw it as a `w-[134px] h-[5px] rounded-full bg-black` centered 8px from the bottom.
+- Tab bar: 49px of tabs + 34px inset = `h-[83px]`, `border-t border-neutral-200 bg-white`, 3-5 items, each `flex-1` with `size-6` icon over `text-[10px] font-medium` label. Active item in accent, others `text-neutral-500`.
+- Navigation bar: 44px (`h-11`) below the status bar, centered title `text-[17px] font-semibold`, back chevron left. Large-title screens: `text-[34px] font-bold tracking-tight` title at `px-4 pt-2 pb-2` below a 44px bar.
+- Side padding: `px-4` (16px) for iOS, `px-4` to `px-5` for Android. Never under 16px.
+
+## Type sizes (iOS defaults; Android similar with Roboto)
+
+- Large title 34 bold, title 1 28, title 2 22, title 3 20 semibold, headline 17 semibold, body 17 regular, callout 16, subhead 15, footnote 13, caption 12, tab label 10.
+- Body text is 16-17px. Never under 12px for anything readable.
+- Font: system stack (`font-sans`, maps to SF on Apple) unless the brand specifies one. Two weights.
+
+## Touch targets and spacing
+
+- Every tappable element at least 44x44 (`min-h-11`); primary buttons `h-12` to `h-14`, full width `w-full rounded-xl` (12-14px), `text-[17px] font-semibold`.
+- Primary action at the bottom inside the thumb zone: pinned above the home indicator with `px-4 pb-[34px] pt-3`.
+- Spacing scale: 4, 8, 12, 16, 24, 32. Section gaps 24-32, row internals 12.
+- Gap between adjacent targets at least 8px.
+
+## Lists
+
+- Row: `min-h-11` (44) single line, 60-72 with subtitle. `px-4`, leading icon or avatar `size-10` (40), title `text-[17px]`, subtitle `text-[15px] text-neutral-500`, trailing value or chevron `text-neutral-400`.
+- Separators inset to the text start (`ml-16` when there is a leading avatar), `border-neutral-200`, not full width.
+- Grouped lists (settings): sections on `bg-neutral-100` with white `rounded-xl` groups inset `mx-4`, section header `text-[13px] uppercase text-neutral-500 px-8 pb-1.5`.
+- Fill with 6-10 realistic entries; lists must look long enough to scroll (cut the last row at the bottom edge).
+
+## Sheets and overlays
+
+- Bottom sheet: full width, `rounded-t-[20px]` (or `rounded-t-2xl`), white, grabber `w-9 h-[5px] rounded-full bg-neutral-300 mx-auto mt-1.5`, content sized to fit, bottom padding 34px. Backdrop `bg-black/40` over the dimmed screen.
+- Action menus and confirmations use a bottom sheet, not a centered dialog. Centered alerts only for single-button notices (`w-[270px] rounded-2xl`).
+- Build each sheet state as its own screen: copy of the underlying screen + backdrop + sheet, positioned `absolute inset-x-0 bottom-0`.
+
+## Common screen patterns
+
+- Home/feed: large title, optional segmented control (`h-8 rounded-lg bg-neutral-100 p-0.5`), list or cards, tab bar.
+- Detail: hero image `aspect-[4/3]` or header block, title 28, metadata row, body, pinned primary action.
+- Onboarding: illustration or photo top 55%, title 28 bold, 1-2 lines body, page dots, primary button + text button.
+- Forms: grouped inputs `h-12 rounded-xl bg-neutral-100 px-4 text-[17px]` or plain rows with separators; keyboard-aware: assume the keyboard covers the bottom 336px when designing a typing state.
+
+## Platform notes
+
+- iOS: centered nav titles, chevron back, tab bar, SF symbols style icons (outline, 1.5-2px stroke).
+- Android (Material 3): left-aligned top app bar 64px, `text-[22px]` title, bottom navigation 80px with pill-shaped active indicator `w-16 h-8 rounded-full`, FAB `size-14 rounded-2xl` bottom-right 16px from edges. Only design Android when asked.
+
+## Build order
+
+1. Components: status bar, tab bar, nav bar, list row, button.
+2. First screen with chrome only (status bar, nav, tab bar, home indicator). Show it.
+3. Content top to bottom in one or two batches.
+4. Remaining screens of the flow, reusing instances; then sheet and empty states.
+
+## Verification checklist
+
+- Nothing sits under the status bar or home indicator except backgrounds.
+- All tappable elements 44px+; primary button reachable at the bottom.
+- Text at least 12px, body 16-17px; no line longer than the screen minus 32px.
+- Tab bar identical on every tab screen, correct item active.
+- Content does not overflow horizontally; long text uses `truncate` or `line-clamp-2`.
+
+## Common failures
+
+- Desktop density squeezed into 390px: 14px body, 32px rows, tiny icons.
+- Floating cards with shadows for every list item. Use plain rows with separators.
+- Missing status bar and home indicator, so the screen reads as a web page.
+- Tab bars with 6+ items or icons without labels.
+- Hamburger menus where a tab bar fits.

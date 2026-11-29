@@ -1,0 +1,243 @@
+import { Channel } from "@tauri-apps/api/core";
+import * as Y from "yjs";
+import { create } from "zustand";
+import type { Chat } from "@/agent/chat";
+import { api, type Frame, type ModelOption, type ProjectMeta, type Provider, type RootKind, type Settings } from "@/lib/api";
+
+export type Override = { text?: string; class?: string; attrs?: Record<string, unknown> };
+
+export type DocNode = {
+	id: string;
+	tag: string;
+	class: string;
+	text?: string;
+	attrs: Record<string, unknown>;
+	style: Record<string, string>;
+	children: string[];
+	parent: string;
+	component?: string;
+	overrides?: Record<string, Override>;
+	kind?: RootKind;
+	name?: string;
+	frame?: Frame;
+	page?: string;
+};
+
+export type Page = { id: string; name: string };
+
+export type Snapshot = { roots: string[]; nodes: Map<string, DocNode>; pages: Page[]; tokens: [string, string][]; theme: string };
+
+export function pageOf(snapshot: Snapshot, root: string) {
+	const page = snapshot.nodes.get(root)?.page;
+	return snapshot.pages.some((item) => item.id === page) ? (page as string) : snapshot.pages[0].id;
+}
+
+export type SettingsTab = "general" | "images" | "skills" | "learn";
+
+export type SignalDraft = { nodeId: string; verdict: "like" | "dislike" };
+
+type State = {
+	dataDir: string;
+	projects: ProjectMeta[];
+	project: ProjectMeta | null;
+	tabs: ProjectMeta[];
+	snapshot: Snapshot;
+	selected: string | null;
+	selection: string[];
+	moving: { base: Record<string, { x: number; y: number }>; dx: number; dy: number } | null;
+	part: string | null;
+	page: string | null;
+	reveal: { id: string; at: number } | null;
+	chat: Chat;
+	cursors: Record<string, { label: string; slot: number; root: string; node: string; action: "editing" | "reading" }>;
+	following: string | null;
+	models: Record<Provider, ModelOption[]> | null;
+	signalDraft: SignalDraft | null;
+	tasteVersion: number;
+	settings: Settings | null;
+	settingsOpen: boolean;
+	settingsTab: SettingsTab;
+	select: (id: string | null, part?: string | null, additive?: boolean) => void;
+	selectMany: (ids: string[]) => void;
+	setPage: (page: string) => void;
+	revealNode: (id: string) => void;
+	setSignalDraft: (draft: SignalDraft | null) => void;
+	openSettings: (tab?: SettingsTab) => void;
+	refreshProjects: () => Promise<void>;
+	openProject: (project: ProjectMeta) => Promise<void>;
+	closeProject: () => void;
+	closeTab: (id: string) => void;
+};
+
+const defaultPages: Page[] = [{ id: "page", name: "Page 1" }];
+
+export const liveChats = new Map<string, { projectId: string; chat: Chat }>();
+
+const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], theme: "" };
+
+export function newChat(previous?: Chat): Chat {
+	const { settings, models } = useStore.getState();
+	const provider = settings?.provider ?? previous?.provider ?? "claude";
+	const list = models?.[provider] ?? [];
+	const model = list.find((item) => item.id === (provider === "claude" ? settings?.claudeModel : settings?.codexModel)) ?? list[0];
+	const savedEffort = (provider === "claude" ? settings?.claudeEffort : settings?.codexEffort) ?? "";
+	const effort = model?.efforts.includes(savedEffort) ? savedEffort : model?.defaultEffort;
+	return {
+		id: crypto.randomUUID(),
+		title: "New chat",
+		created: Date.now(),
+		updated: Date.now(),
+		provider,
+		model: model?.id ?? previous?.model ?? "",
+		effort: effort ?? previous?.effort ?? "",
+		agents: previous?.agents ?? { count: 1, mode: "divide", explore: 0, focus: "style" },
+		resume: {},
+		turns: [],
+	};
+}
+
+let current: Y.Doc | null = null;
+const docs = new Map<string, Y.Doc>();
+const parked = new Map<string, { page: string | null; chat: string }>();
+
+function read(doc: Y.Doc): Snapshot {
+	const nodes = new Map<string, DocNode>();
+	doc.getMap<Y.Map<unknown>>("nodes").forEach((node, id) => {
+		const children = node.get("children") as Y.Array<string> | undefined;
+		nodes.set(id, {
+			id,
+			tag: (node.get("tag") as string) ?? "div",
+			class: (node.get("class") as string) ?? "",
+			text: node.get("text") as string | undefined,
+			attrs: (node.get("attrs") as Record<string, unknown>) ?? {},
+			style: (node.get("style") as Record<string, string>) ?? {},
+			children: children?.toArray() ?? [],
+			parent: (node.get("parent") as string) ?? "",
+			component: node.get("component") as string | undefined,
+			overrides: node.get("overrides") as Record<string, Override> | undefined,
+			kind: node.get("kind") as RootKind | undefined,
+			name: node.get("name") as string | undefined,
+			frame: node.get("frame") as Frame | undefined,
+			page: node.get("page") as string | undefined,
+		});
+	});
+	const pages = [...doc.getMap<{ name: string; order: number }>("pages").entries()]
+		.sort(([, a], [, b]) => a.order - b.order)
+		.map(([id, page]) => ({ id, name: page.name }));
+	const tokens = [...doc.getMap<string>("tokens").entries()].sort(([a], [b]) => a.localeCompare(b));
+	const theme = tokens.length > 0 ? `@theme { ${tokens.map(([name, value]) => `${name}: ${value};`).join(" ")} }` : "";
+	return { roots: doc.getArray<string>("root").toArray(), nodes, pages: pages.length > 0 ? pages : defaultPages, tokens, theme };
+}
+
+export const useStore = create<State>((set, get) => ({
+	dataDir: "",
+	projects: [],
+	project: null,
+	tabs: [],
+	snapshot: empty,
+	selected: null,
+	selection: [],
+	moving: null,
+	part: null,
+	page: null,
+	reveal: null,
+	chat: {
+		id: "",
+		title: "New chat",
+		created: 0,
+		updated: 0,
+		provider: "claude",
+		model: "",
+		effort: "",
+		agents: { count: 1, mode: "divide", explore: 0, focus: "style" },
+		resume: {},
+		turns: [],
+	},
+	cursors: {},
+	following: null,
+	models: null,
+	signalDraft: null,
+	tasteVersion: 0,
+	settings: null,
+	settingsOpen: false,
+	settingsTab: "general",
+	select: (selected, part, additive) => {
+		if (!additive || !selected) return set({ selected, selection: selected ? [selected] : [], part: part ?? null });
+		const current = get().selection;
+		const selection = current.includes(selected) ? current.filter((id) => id !== selected) : [...current, selected];
+		set({ selection, selected: selection.at(-1) ?? null, part: null });
+	},
+	selectMany: (ids) => set({ selection: ids, selected: ids.at(-1) ?? null, part: null }),
+	setPage: (page) => set({ page, selected: null, selection: [], part: null }),
+	revealNode: (id) => {
+		const { snapshot } = get();
+		let root = id;
+		while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
+		if (!snapshot.nodes.has(root)) return;
+		set({ page: pageOf(snapshot, root), selected: id, selection: [id], part: null, reveal: { id: root, at: Date.now() } });
+	},
+	setSignalDraft: (signalDraft) => set({ signalDraft }),
+	openSettings: (tab) => set((state) => ({ settingsOpen: true, settingsTab: tab ?? state.settingsTab })),
+	refreshProjects: async () => {
+		const projects = await api.listProjects();
+		set((state) => ({ projects, tabs: state.tabs.map((tab) => projects.find((item) => item.id === tab.id) ?? tab) }));
+	},
+	closeProject: () => {
+		const { project, page, chat } = get();
+		if (project) parked.set(project.id, { page, chat: chat.id });
+		current = null;
+		set({ project: null, snapshot: empty, selected: null, selection: [], part: null, page: null, reveal: null, cursors: {}, following: null });
+		get().refreshProjects();
+	},
+	closeTab: (id) => {
+		docs.get(id)?.destroy();
+		docs.delete(id);
+		parked.delete(id);
+		set((state) => ({ tabs: state.tabs.filter((tab) => tab.id !== id) }));
+		if (get().project?.id !== id) return;
+		current = null;
+		set({ project: null, snapshot: empty, selected: null, selection: [], part: null, page: null, reveal: null, cursors: {}, following: null });
+		get().refreshProjects();
+	},
+	openProject: async (project) => {
+		const previous = get();
+		if (previous.project?.id === project.id) return;
+		if (previous.project) parked.set(previous.project.id, { page: previous.page, chat: previous.chat.id });
+		let doc = docs.get(project.id);
+		if (!doc) {
+			const created = new Y.Doc();
+			docs.set(project.id, created);
+			let frame = 0;
+			created.on("update", () => {
+				cancelAnimationFrame(frame);
+				frame = requestAnimationFrame(() => current === created && set({ snapshot: read(created) }));
+			});
+			const updates = new Channel<ArrayBuffer>();
+			updates.onmessage = (update) => docs.get(project.id) === created && Y.applyUpdate(created, new Uint8Array(update));
+			Y.applyUpdate(created, new Uint8Array(await api.openProject(project.id, updates)));
+			doc = created;
+		}
+		current = doc;
+		const tab = parked.get(project.id);
+		const live = tab ? liveChats.get(tab.chat)?.chat : [...liveChats.values()].find((entry) => entry.projectId === project.id)?.chat;
+		const chats = live || tab ? [] : await api.listChats(project.id).catch(() => []);
+		const id = tab?.chat ?? chats[0]?.id;
+		const saved = id && !live ? await api.loadChat<Chat>(project.id, id).catch(() => newChat()) : newChat();
+		const chat = live ?? { ...saved, turns: saved.turns.map((turn) => ({ ...turn, runs: turn.runs.map((run) => ({ ...run, running: false })) })) };
+		set((state) => ({
+			project,
+			tabs: state.tabs.some((item) => item.id === project.id)
+				? state.tabs.map((item) => (item.id === project.id ? project : item))
+				: [...state.tabs, project],
+			snapshot: read(doc),
+			selected: null,
+			selection: [],
+			part: null,
+			page: tab?.page ?? null,
+			reveal: null,
+			cursors: {},
+			following: null,
+			chat,
+		}));
+	},
+}));

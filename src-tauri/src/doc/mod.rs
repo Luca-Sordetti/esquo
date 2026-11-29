@@ -1,0 +1,1195 @@
+pub mod store;
+
+use std::collections::HashSet;
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map as JsonMap, Value};
+use yrs::{
+    Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, Transact,
+    TransactionMut,
+};
+
+pub const LOCAL: &str = "local";
+pub const AGENT: &str = "agent";
+pub const LOAD: &str = "load";
+
+const BLOCKED_TAGS: [&str; 5] = ["script", "iframe", "object", "embed", "base"];
+const VOID_TAGS: [&str; 8] = ["img", "input", "br", "hr", "meta", "link", "source", "wbr"];
+const ROOT_GAP: f64 = 160.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RootKind {
+    Screen,
+    Section,
+    Component,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Frame {
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NodeInput {
+    pub id: Option<String>,
+    pub tag: String,
+    #[serde(default)]
+    pub class: String,
+    pub text: Option<String>,
+    #[serde(default)]
+    pub attrs: JsonMap<String, Value>,
+    #[serde(default)]
+    pub style: JsonMap<String, Value>,
+    #[serde(default)]
+    pub children: Vec<NodeInput>,
+    pub component: Option<String>,
+    #[serde(default)]
+    pub overrides: JsonMap<String, Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Op {
+    AddRoot {
+        kind: RootKind,
+        name: String,
+        frame: Option<Frame>,
+        page: Option<String>,
+        beside: Option<String>,
+        below: Option<String>,
+        node: NodeInput,
+    },
+    AddPage {
+        name: String,
+    },
+    RenamePage {
+        id: String,
+        name: String,
+    },
+    DeletePage {
+        id: String,
+    },
+    SetTokens {
+        tokens: JsonMap<String, Value>,
+    },
+    Duplicate {
+        id: String,
+        name: Option<String>,
+        beside: Option<String>,
+        below: Option<String>,
+    },
+    Insert {
+        parent: String,
+        index: Option<u32>,
+        node: NodeInput,
+    },
+    Update {
+        id: String,
+        tag: Option<String>,
+        class: Option<String>,
+        text: Option<String>,
+        attrs: Option<JsonMap<String, Value>>,
+        style: Option<JsonMap<String, Value>>,
+        overrides: Option<JsonMap<String, Value>>,
+        name: Option<String>,
+        frame: Option<Frame>,
+        page: Option<String>,
+    },
+    Move {
+        id: String,
+        parent: Option<String>,
+        index: Option<u32>,
+    },
+    Delete {
+        id: String,
+    },
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditReport {
+    pub applied: Vec<Applied>,
+    pub failed: Vec<Failed>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Applied {
+    pub index: usize,
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Failed {
+    pub index: usize,
+    pub error: String,
+}
+
+pub struct Document {
+    pub doc: Doc,
+    nodes: MapRef,
+    root: ArrayRef,
+    pages: MapRef,
+    tokens: MapRef,
+    heights: std::sync::Mutex<std::collections::HashMap<String, f64>>,
+}
+
+const DEFAULT_PAGE: &str = "page";
+const TOKEN_NAMESPACES: [&str; 9] = [
+    "color",
+    "font",
+    "text",
+    "font-weight",
+    "radius",
+    "shadow",
+    "tracking",
+    "leading",
+    "spacing",
+];
+
+fn any(value: impl Into<Any>) -> In {
+    In::Any(value.into())
+}
+
+fn json_in(value: JsonMap<String, Value>) -> Result<In> {
+    Ok(In::Any(serde_json::from_value(Value::Object(value))?))
+}
+
+fn new_id() -> String {
+    format!("n{}", &uuid::Uuid::new_v4().simple().to_string()[..8])
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn check_tag(tag: &str) -> Result<String> {
+    let tag = tag.trim().to_ascii_lowercase();
+    if tag.is_empty() || !tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        bail!("Invalid tag `{tag}`");
+    }
+    if BLOCKED_TAGS.contains(&tag.as_str()) {
+        bail!("`<{tag}>` is not allowed on the canvas");
+    }
+    Ok(tag)
+}
+
+impl Document {
+    pub fn new() -> Self {
+        let doc = Doc::new();
+        let nodes = doc.get_or_insert_map("nodes");
+        let root = doc.get_or_insert_array("root");
+        let pages = doc.get_or_insert_map("pages");
+        let tokens = doc.get_or_insert_map("tokens");
+        Self {
+            doc,
+            nodes,
+            root,
+            pages,
+            tokens,
+            heights: Default::default(),
+        }
+    }
+
+    pub fn scopes(&self) -> (&MapRef, &ArrayRef, &MapRef, &MapRef) {
+        (&self.nodes, &self.root, &self.pages, &self.tokens)
+    }
+
+    fn tokens<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
+        let mut tokens: Vec<(String, String)> = self
+            .tokens
+            .iter(txn)
+            .filter_map(|(name, value)| match value {
+                Out::Any(Any::String(value)) => Some((name.to_string(), value.to_string())),
+                _ => None,
+            })
+            .collect();
+        tokens.sort();
+        tokens
+    }
+
+    pub fn pages<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
+        let mut pages: Vec<(String, String, f64)> = self
+            .pages
+            .iter(txn)
+            .filter_map(|(id, value)| {
+                let Out::Any(Any::Map(page)) = value else {
+                    return None;
+                };
+                let name = match page.get("name") {
+                    Some(Any::String(name)) => name.to_string(),
+                    _ => "Page".to_string(),
+                };
+                let order = match page.get("order") {
+                    Some(Any::Number(order)) => order.as_f64().unwrap_or(0.0),
+                    _ => 0.0,
+                };
+                Some((id.to_string(), name, order))
+            })
+            .collect();
+        pages.sort_by(|a, b| a.2.total_cmp(&b.2));
+        match pages.is_empty() {
+            true => vec![(DEFAULT_PAGE.to_string(), "Page 1".to_string())],
+            false => pages.into_iter().map(|(id, name, _)| (id, name)).collect(),
+        }
+    }
+
+    fn page_of<T: ReadTxn>(&self, txn: &T, map: &MapRef) -> String {
+        let pages = self.pages(txn);
+        Self::string(map, txn, "page")
+            .filter(|page| pages.iter().any(|(id, _)| id == page))
+            .unwrap_or_else(|| pages[0].0.clone())
+    }
+
+    fn require_page<T: ReadTxn>(&self, txn: &T, id: &str) -> Result<()> {
+        match self.pages(txn).iter().any(|(page, _)| page == id) {
+            true => Ok(()),
+            false => bail!("No page `{id}`"),
+        }
+    }
+
+    fn write_page(&self, txn: &mut TransactionMut, id: &str, name: &str, order: f64) {
+        let page = Any::from(std::collections::HashMap::from([
+            ("name".to_string(), Any::from(name)),
+            ("order".to_string(), Any::from(order)),
+        ]));
+        self.pages.insert(txn, id, In::Any(page));
+    }
+
+    fn materialize_pages(&self, txn: &mut TransactionMut) {
+        if self.pages.len(txn) == 0 {
+            self.write_page(txn, DEFAULT_PAGE, "Page 1", 0.0);
+        }
+    }
+
+    pub fn set_height(&self, id: &str, height: f64) {
+        self.heights
+            .lock()
+            .expect("heights poisoned")
+            .insert(id.to_string(), height);
+    }
+
+    fn rendered<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<Frame> {
+        let frame = Self::frame(&self.node(txn, id)?, txn)?;
+        let measured = self
+            .heights
+            .lock()
+            .expect("heights poisoned")
+            .get(id)
+            .copied()
+            .unwrap_or(0.0);
+        let height = match frame.height.max(measured) {
+            0.0 => 400.0,
+            height => height,
+        };
+        Some(Frame { height, ..frame })
+    }
+
+    fn page_frames<T: ReadTxn>(&self, txn: &T, page: &str) -> Vec<(String, Frame)> {
+        Self::ids(&self.root, txn)
+            .into_iter()
+            .filter(|id| {
+                self.node(txn, id)
+                    .is_some_and(|map| self.page_of(txn, &map) == page)
+            })
+            .filter_map(|id| self.rendered(txn, &id).map(|frame| (id, frame)))
+            .collect()
+    }
+
+    pub fn separate(&self, txn: &mut TransactionMut, ids: &[String]) -> Vec<String> {
+        let mut moved = Vec::new();
+        for id in ids {
+            let (Some(map), Some(frame)) = (self.node(txn, id), self.rendered(txn, id)) else {
+                continue;
+            };
+            if !self.is_root(txn, id) {
+                continue;
+            }
+            let page = self.page_of(txn, &map);
+            let slot = self.free_slot(txn, &page, frame, id);
+            if slot.x == frame.x {
+                continue;
+            }
+            let Some(stored) = Self::frame(&map, txn) else {
+                continue;
+            };
+            if let Ok(value) = serde_json::to_value(Frame {
+                x: slot.x,
+                ..stored
+            })
+            .and_then(serde_json::from_value)
+            {
+                map.insert(txn, "frame", In::Any(value));
+                moved.push(id.clone());
+            }
+        }
+        moved
+    }
+
+    fn node<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<MapRef> {
+        match self.nodes.get(txn, id) {
+            Some(Out::YMap(map)) => Some(map),
+            _ => None,
+        }
+    }
+
+    fn require<T: ReadTxn>(&self, txn: &T, id: &str) -> Result<MapRef> {
+        self.node(txn, id)
+            .ok_or_else(|| anyhow!("Node `{id}` not found"))
+    }
+
+    fn string<T: ReadTxn>(map: &MapRef, txn: &T, key: &str) -> Option<String> {
+        match map.get(txn, key) {
+            Some(Out::Any(Any::String(value))) => Some(value.to_string()),
+            _ => None,
+        }
+    }
+
+    fn object<T: ReadTxn>(map: &MapRef, txn: &T, key: &str) -> JsonMap<String, Value> {
+        match map.get(txn, key) {
+            Some(Out::Any(value)) => match serde_json::to_value(&value) {
+                Ok(Value::Object(object)) => object,
+                _ => JsonMap::new(),
+            },
+            _ => JsonMap::new(),
+        }
+    }
+
+    fn children_ref<T: ReadTxn>(map: &MapRef, txn: &T) -> Option<ArrayRef> {
+        match map.get(txn, "children") {
+            Some(Out::YArray(array)) => Some(array),
+            _ => None,
+        }
+    }
+
+    fn ids<T: ReadTxn>(array: &ArrayRef, txn: &T) -> Vec<String> {
+        array
+            .iter(txn)
+            .filter_map(|value| match value {
+                Out::Any(Any::String(id)) => Some(id.to_string()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn children<T: ReadTxn>(map: &MapRef, txn: &T) -> Vec<String> {
+        Self::children_ref(map, txn)
+            .map(|array| Self::ids(&array, txn))
+            .unwrap_or_default()
+    }
+
+    fn frame<T: ReadTxn>(map: &MapRef, txn: &T) -> Option<Frame> {
+        match map.get(txn, "frame") {
+            Some(Out::Any(value)) => serde_json::to_value(&value)
+                .ok()
+                .and_then(|value| serde_json::from_value(value).ok()),
+            _ => None,
+        }
+    }
+
+    fn is_root<T: ReadTxn>(&self, txn: &T, id: &str) -> bool {
+        Self::ids(&self.root, txn).iter().any(|root| root == id)
+    }
+
+    fn descendants<T: ReadTxn>(&self, txn: &T, id: &str, out: &mut Vec<String>) {
+        out.push(id.to_string());
+        if let Some(map) = self.node(txn, id) {
+            for child in Self::children(&map, txn) {
+                self.descendants(txn, &child, out);
+            }
+        }
+    }
+
+    fn root_of<T: ReadTxn>(&self, txn: &T, id: &str) -> String {
+        let mut current = id.to_string();
+        while let Some(parent) = self
+            .node(txn, &current)
+            .and_then(|node| Self::string(&node, txn, "parent"))
+            .filter(|parent| !parent.is_empty())
+        {
+            current = parent;
+        }
+        current
+    }
+
+    fn validate<T: ReadTxn>(
+        &self,
+        txn: &T,
+        input: &NodeInput,
+        host: &str,
+        seen: &mut HashSet<String>,
+    ) -> Result<()> {
+        let tag = check_tag(&input.tag)?;
+        if let Some(id) = &input.id {
+            if id.is_empty()
+                || !id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                bail!("Invalid id `{id}`: use letters, digits, - and _");
+            }
+            if self.node(txn, id).is_some() || !seen.insert(id.clone()) {
+                bail!("Id `{id}` is already used");
+            }
+        }
+        if tag == "instance" {
+            let component = input
+                .component
+                .as_deref()
+                .ok_or_else(|| anyhow!("An instance needs `component`"))?;
+            let root = self.require(txn, component)?;
+            if Self::string(&root, txn, "kind").as_deref() != Some("component") {
+                bail!("`{component}` is not a component root");
+            }
+            if component == host {
+                bail!("A component cannot contain an instance of itself");
+            }
+            if !input.children.is_empty() {
+                bail!("An instance has no children; use `overrides` to change its content");
+            }
+        }
+        for child in &input.children {
+            self.validate(txn, child, host, seen)?;
+        }
+        Ok(())
+    }
+
+    fn write(
+        &self,
+        txn: &mut TransactionMut,
+        input: NodeInput,
+        parent: &str,
+        created: &mut Vec<String>,
+    ) -> Result<String> {
+        let id = input.id.clone().unwrap_or_else(new_id);
+        let mut children = Vec::new();
+        for child in input.children {
+            children.push(self.write(txn, child, &id, created)?);
+        }
+        let mut fields: Vec<(&str, In)> = vec![
+            ("tag", any(check_tag(&input.tag)?)),
+            ("class", any(input.class)),
+            ("parent", any(parent)),
+            (
+                "children",
+                In::Array(ArrayPrelim::from_iter(children.into_iter().map(any))),
+            ),
+        ];
+        if let Some(text) = input.text.filter(|text| !text.is_empty()) {
+            fields.push(("text", any(text)));
+        }
+        if !input.attrs.is_empty() {
+            fields.push(("attrs", json_in(input.attrs)?));
+        }
+        if !input.style.is_empty() {
+            fields.push(("style", json_in(input.style)?));
+        }
+        if let Some(component) = input.component {
+            fields.push(("component", any(component)));
+        }
+        if !input.overrides.is_empty() {
+            fields.push(("overrides", json_in(input.overrides)?));
+        }
+        self.nodes
+            .insert(txn, id.clone(), MapPrelim::from_iter(fields));
+        created.push(id.clone());
+        Ok(id)
+    }
+
+    fn free_slot<T: ReadTxn>(&self, txn: &T, page: &str, mut frame: Frame, skip: &str) -> Frame {
+        let others: Vec<Frame> = self
+            .page_frames(txn, page)
+            .into_iter()
+            .filter(|(id, _)| id != skip)
+            .map(|(_, other)| other)
+            .collect();
+        let height = frame.height.max(400.0);
+        while let Some(hit) = others.iter().find(|other| {
+            frame.x < other.x + other.width
+                && other.x < frame.x + frame.width
+                && frame.y < other.y + other.height
+                && other.y < frame.y + height
+        }) {
+            frame.x = hit.x + hit.width + ROOT_GAP;
+        }
+        frame
+    }
+
+    pub fn apply(&self, txn: &mut TransactionMut, ops: Vec<Value>) -> EditReport {
+        let mut report = EditReport::default();
+        for (index, raw) in ops.into_iter().enumerate() {
+            let outcome = serde_json::from_value::<Op>(raw)
+                .context("Invalid op")
+                .and_then(|op| self.apply_op(txn, op));
+            match outcome {
+                Ok(ids) => report.applied.push(Applied { index, ids }),
+                Err(error) => report.failed.push(Failed {
+                    index,
+                    error: format!("{error:#}"),
+                }),
+            }
+        }
+        report
+    }
+
+    fn apply_op(&self, txn: &mut TransactionMut, op: Op) -> Result<Vec<String>> {
+        let mut created = Vec::new();
+        match op {
+            Op::AddRoot {
+                kind,
+                name,
+                frame,
+                page,
+                beside,
+                below,
+                node,
+            } => {
+                let page = page.unwrap_or_else(|| self.pages(txn)[0].0.clone());
+                self.require_page(txn, &page)?;
+                self.validate(txn, &node, "", &mut HashSet::new())?;
+                if node.tag == "instance" {
+                    bail!("A root must be an element, not an instance");
+                }
+                let (width, height) = match (frame, kind) {
+                    (Some(frame), _) => (frame.width, frame.height),
+                    (None, RootKind::Screen) => (1440.0, 900.0),
+                    (None, RootKind::Section) => (1440.0, 0.0),
+                    (None, RootKind::Component) => (480.0, 0.0),
+                };
+                let anchor = match below.as_ref().or(beside.as_ref()) {
+                    Some(id) if self.is_root(txn, id) => self.rendered(txn, id),
+                    Some(id) => bail!("`{id}` is not a root; beside and below take a root id"),
+                    None => None,
+                };
+                let frames = self.page_frames(txn, &page);
+                let start = match (anchor, below.is_some()) {
+                    (Some(anchor), true) => Frame {
+                        x: anchor.x,
+                        y: anchor.y + anchor.height + ROOT_GAP,
+                        width,
+                        height,
+                    },
+                    (Some(anchor), false) => Frame {
+                        x: anchor.x + anchor.width + ROOT_GAP,
+                        y: anchor.y,
+                        width,
+                        height,
+                    },
+                    (None, _) if frames.is_empty() => Frame {
+                        x: 0.0,
+                        y: 0.0,
+                        width,
+                        height,
+                    },
+                    (None, _) => Frame {
+                        x: frames
+                            .iter()
+                            .map(|(_, frame)| frame.x)
+                            .fold(f64::MAX, f64::min),
+                        y: frames
+                            .iter()
+                            .map(|(_, frame)| frame.y + frame.height + ROOT_GAP)
+                            .fold(f64::MIN, f64::max),
+                        width,
+                        height,
+                    },
+                };
+                let frame = self.free_slot(txn, &page, start, "");
+                let id = self.write(txn, node, "", &mut created)?;
+                let map = self.require(txn, &id)?;
+                map.insert(
+                    txn,
+                    "kind",
+                    any(serde_json::to_value(kind)?.as_str().unwrap_or("screen")),
+                );
+                map.insert(txn, "name", any(name));
+                map.insert(txn, "page", any(page));
+                map.insert(
+                    txn,
+                    "frame",
+                    In::Any(serde_json::from_value(serde_json::to_value(frame)?)?),
+                );
+                self.root.push_back(txn, any(id));
+            }
+            Op::Insert {
+                parent,
+                index,
+                node,
+            } => {
+                let parent_map = self.require(txn, &parent)?;
+                if Self::string(&parent_map, txn, "tag").as_deref() == Some("instance") {
+                    bail!("Cannot insert into an instance; edit its component or set overrides");
+                }
+                self.validate(txn, &node, &self.root_of(txn, &parent), &mut HashSet::new())?;
+                let id = self.write(txn, node, &parent, &mut created)?;
+                let children = Self::children_ref(&parent_map, txn)
+                    .ok_or_else(|| anyhow!("`{parent}` has no children list"))?;
+                let position = index.unwrap_or(u32::MAX).min(children.len(txn));
+                children.insert(txn, position, any(id));
+            }
+            Op::Update {
+                id,
+                tag,
+                class,
+                text,
+                attrs,
+                style,
+                overrides,
+                name,
+                frame,
+                page,
+            } => {
+                let map = self.require(txn, &id)?;
+                let root = self.is_root(txn, &id);
+                if (name.is_some() || frame.is_some() || page.is_some()) && !root {
+                    bail!("`name`, `frame` and `page` only apply to root nodes");
+                }
+                if let Some(page) = page {
+                    self.require_page(txn, &page)?;
+                    map.insert(txn, "page", any(page));
+                }
+                let tag = tag.map(|tag| check_tag(&tag)).transpose()?;
+                if let Some(tag) = tag {
+                    map.insert(txn, "tag", any(tag));
+                }
+                if let Some(class) = class {
+                    map.insert(txn, "class", any(class));
+                }
+                match text {
+                    Some(text) if text.is_empty() => {
+                        map.remove(txn, "text");
+                    }
+                    Some(text) => {
+                        map.insert(txn, "text", any(text));
+                    }
+                    None => {}
+                }
+                for (key, patch) in [("attrs", attrs), ("style", style)] {
+                    let Some(patch) = patch else { continue };
+                    let mut current = Self::object(&map, txn, key);
+                    for (name, value) in patch {
+                        if value.is_null() {
+                            current.remove(&name);
+                        } else {
+                            current.insert(name, value);
+                        }
+                    }
+                    map.insert(txn, key, json_in(current)?);
+                }
+                if let Some(overrides) = overrides {
+                    map.insert(txn, "overrides", json_in(overrides)?);
+                }
+                if let Some(name) = name {
+                    map.insert(txn, "name", any(name));
+                }
+                if let Some(frame) = frame {
+                    map.insert(
+                        txn,
+                        "frame",
+                        In::Any(serde_json::from_value(serde_json::to_value(frame)?)?),
+                    );
+                }
+                created.push(id);
+            }
+            Op::AddPage { name } => {
+                self.materialize_pages(txn);
+                let order = self.pages.len(txn) as f64;
+                let id = format!("p{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+                self.write_page(txn, &id, name.trim(), order);
+                created.push(id);
+            }
+            Op::RenamePage { id, name } => {
+                self.require_page(txn, &id)?;
+                self.materialize_pages(txn);
+                let order = self
+                    .pages(txn)
+                    .iter()
+                    .position(|(page, _)| page == &id)
+                    .unwrap_or(0) as f64;
+                self.write_page(txn, &id, name.trim(), order);
+                created.push(id);
+            }
+            Op::DeletePage { id } => {
+                self.require_page(txn, &id)?;
+                let pages = self.pages(txn);
+                if pages.len() == 1 {
+                    bail!("A document keeps at least one page");
+                }
+                let used = Self::ids(&self.root, txn)
+                    .iter()
+                    .filter_map(|root| self.node(txn, root))
+                    .any(|map| self.page_of(txn, &map) == id);
+                if used {
+                    bail!("Delete or move the frames on page `{id}` first");
+                }
+                self.pages.remove(txn, &id);
+                created.push(id);
+            }
+            Op::Duplicate {
+                id,
+                name,
+                beside,
+                below,
+            } => {
+                if !self.is_root(txn, &id) {
+                    bail!("Only roots can be duplicated; `{id}` is not a root");
+                }
+                let map = self.require(txn, &id)?;
+                let kind: RootKind = serde_json::from_value(Value::String(
+                    Self::string(&map, txn, "kind").unwrap_or_else(|| "screen".to_string()),
+                ))?;
+                let frame = Self::frame(&map, txn);
+                let page = self.page_of(txn, &map);
+                let mut node = self
+                    .node_json(txn, &id)
+                    .ok_or_else(|| anyhow!("No node `{id}`"))?;
+                fn renew(node: &mut Value) {
+                    node["id"] = Value::String(new_id());
+                    if let Some(children) = node["children"].as_array_mut() {
+                        children.iter_mut().for_each(renew);
+                    }
+                }
+                renew(&mut node);
+                let copy = Op::AddRoot {
+                    kind,
+                    name: name.unwrap_or_else(|| {
+                        format!(
+                            "{} copy",
+                            Self::string(&map, txn, "name").unwrap_or_default()
+                        )
+                    }),
+                    frame,
+                    page: Some(page),
+                    beside,
+                    below,
+                    node: serde_json::from_value(node)?,
+                };
+                return self.apply_op(txn, copy);
+            }
+            Op::SetTokens { tokens } => {
+                for (name, value) in &tokens {
+                    let valid = name.strip_prefix("--").is_some_and(|rest| {
+                        rest.chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                            && TOKEN_NAMESPACES.iter().any(|space| {
+                                rest == *space || rest.starts_with(&format!("{space}-"))
+                            })
+                    });
+                    if !valid {
+                        bail!(
+                            "Invalid token `{name}`: use a Tailwind theme variable such as --color-primary, --font-display or --radius-card"
+                        );
+                    }
+                    let plain = value.as_str().is_some_and(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 300
+                            && !value.contains(['{', '}', ';', '<', '>'])
+                    });
+                    if !value.is_null() && !plain {
+                        bail!("Token `{name}` needs a plain CSS value (or null to remove it)");
+                    }
+                }
+                for (name, value) in tokens {
+                    match value.as_str() {
+                        Some(value) => {
+                            self.tokens
+                                .insert(txn, name.as_str(), any(value.trim().to_string()));
+                        }
+                        None => {
+                            self.tokens.remove(txn, &name);
+                        }
+                    }
+                    created.push(name);
+                }
+            }
+            Op::Move { id, parent, index } => {
+                let map = self.require(txn, &id)?;
+                let Some(parent) = parent else {
+                    if !self.is_root(txn, &id) {
+                        bail!(
+                            "Only roots can move to the root list; use add_root to create a new screen, section or component"
+                        );
+                    }
+                    let from = Self::ids(&self.root, txn)
+                        .iter()
+                        .position(|root| root == &id)
+                        .unwrap_or(0) as u32;
+                    self.root.remove(txn, from);
+                    let position = index.unwrap_or(u32::MAX).min(self.root.len(txn));
+                    self.root.insert(txn, position, any(id.clone()));
+                    created.push(id);
+                    return Ok(created);
+                };
+                if self.is_root(txn, &id) {
+                    bail!("Roots stay at the root; delete it or copy its content instead");
+                }
+                let parent_map = self.require(txn, &parent)?;
+                if Self::string(&parent_map, txn, "tag").as_deref() == Some("instance") {
+                    bail!("Cannot move a node into an instance");
+                }
+                let mut ancestor = Some(parent.clone());
+                while let Some(current) = ancestor.filter(|current| !current.is_empty()) {
+                    if current == id {
+                        bail!("Cannot move `{id}` inside itself");
+                    }
+                    ancestor = self
+                        .node(txn, &current)
+                        .and_then(|node| Self::string(&node, txn, "parent"));
+                }
+                if Self::string(&map, txn, "component")
+                    .is_some_and(|component| component == self.root_of(txn, &parent))
+                {
+                    bail!("A component cannot contain an instance of itself");
+                }
+                let old_parent = Self::string(&map, txn, "parent").unwrap_or_default();
+                if let Some(siblings) = self
+                    .node(txn, &old_parent)
+                    .and_then(|node| Self::children_ref(&node, txn))
+                    && let Some(from) = Self::ids(&siblings, txn)
+                        .iter()
+                        .position(|child| child == &id)
+                {
+                    siblings.remove(txn, from as u32);
+                }
+                let children = Self::children_ref(&parent_map, txn)
+                    .ok_or_else(|| anyhow!("`{parent}` has no children list"))?;
+                let position = index.unwrap_or(u32::MAX).min(children.len(txn));
+                children.insert(txn, position, any(id.clone()));
+                map.insert(txn, "parent", any(parent));
+                created.push(id);
+            }
+            Op::Delete { id } => {
+                let map = self.require(txn, &id)?;
+                let mut removed = Vec::new();
+                self.descendants(txn, &id, &mut removed);
+                let instances = self
+                    .nodes
+                    .iter(txn)
+                    .filter(|(key, value)| {
+                        !removed.iter().any(|removed| removed == key)
+                            && matches!(value, Out::YMap(node) if removed.iter().any(|removed| Some(removed) == Self::string(node, txn, "component").as_ref()))
+                    })
+                    .count();
+                if instances > 0 {
+                    bail!(
+                        "{instances} instance(s) still use this component; delete or replace them first"
+                    );
+                }
+                if self.is_root(txn, &id) {
+                    let from = Self::ids(&self.root, txn)
+                        .iter()
+                        .position(|root| root == &id)
+                        .unwrap_or(0) as u32;
+                    self.root.remove(txn, from);
+                } else if let Some(siblings) = Self::string(&map, txn, "parent")
+                    .and_then(|parent| self.node(txn, &parent))
+                    .and_then(|node| Self::children_ref(&node, txn))
+                    && let Some(from) = Self::ids(&siblings, txn)
+                        .iter()
+                        .position(|child| child == &id)
+                {
+                    siblings.remove(txn, from as u32);
+                }
+                for node in &removed {
+                    self.nodes.remove(txn, node);
+                }
+                created = removed;
+            }
+        }
+        Ok(created)
+    }
+
+    pub fn class(&self, id: &str) -> Option<String> {
+        let txn = self.doc.transact();
+        self.node(&txn, id)
+            .and_then(|map| Self::string(&map, &txn, "class"))
+    }
+
+    pub fn outline(&self) -> String {
+        let txn = self.doc.transact();
+        let roots = Self::ids(&self.root, &txn);
+        if roots.is_empty() {
+            return "The document is empty. Create screens, sections or components with an add_root op.".to_string();
+        }
+        let tokens = self.tokens(&txn);
+        let theme = match tokens.is_empty() {
+            true => "No design tokens yet.".to_string(),
+            false => format!(
+                "Design tokens (Tailwind theme variables; use their classes, e.g. --color-primary → bg-primary, --font-display → font-display, --radius-card → rounded-card):\n{}",
+                tokens
+                    .iter()
+                    .map(|(name, value)| format!("{name}: {value}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            ),
+        };
+        let pages = self.pages(&txn);
+        let outline = pages
+            .iter()
+            .map(|(page, page_name)| {
+                let lines: Vec<String> = roots
+                    .iter()
+                    .filter_map(|id| {
+                        let map = self.node(&txn, id)?;
+                        if &self.page_of(&txn, &map) != page {
+                            return None;
+                        }
+                        let mut count = Vec::new();
+                        self.descendants(&txn, id, &mut count);
+                        let frame = self.rendered(&txn, id)?;
+                        Some(format!(
+                            "- {id} {} \"{}\" at {},{} size {}x{} ({} nodes)",
+                            Self::string(&map, &txn, "kind").unwrap_or_default(),
+                            Self::string(&map, &txn, "name").unwrap_or_default(),
+                            frame.x,
+                            frame.y,
+                            frame.width,
+                            frame.height,
+                            count.len()
+                        ))
+                    })
+                    .collect();
+                format!(
+                    "Page {page} \"{page_name}\":\n{}",
+                    match lines.is_empty() {
+                        true => "(empty)".to_string(),
+                        false => lines.join("\n"),
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        format!("{theme}\n\n{outline}")
+    }
+
+    pub fn roots(&self) -> Vec<(String, String, RootKind)> {
+        let txn = self.doc.transact();
+        Self::ids(&self.root, &txn)
+            .into_iter()
+            .filter_map(|id| {
+                let map = self.node(&txn, &id)?;
+                let kind = serde_json::from_value(Value::String(Self::string(&map, &txn, "kind")?))
+                    .ok()?;
+                Some((
+                    id,
+                    Self::string(&map, &txn, "name").unwrap_or_default(),
+                    kind,
+                ))
+            })
+            .collect()
+    }
+
+    pub fn roots_of(&self, ids: &[String]) -> Vec<String> {
+        let txn = self.doc.transact();
+        let mut roots: Vec<String> = ids
+            .iter()
+            .filter(|id| self.node(&txn, id).is_some())
+            .map(|id| self.root_of(&txn, id))
+            .collect();
+        roots.sort();
+        roots.dedup();
+        roots
+    }
+
+    pub fn preview(&self) -> Option<Value> {
+        let txn = self.doc.transact();
+        let roots = Self::ids(&self.root, &txn);
+        let id = roots
+            .iter()
+            .find(|id| {
+                self.node(&txn, id)
+                    .and_then(|map| Self::string(&map, &txn, "kind"))
+                    .as_deref()
+                    == Some("screen")
+            })
+            .or(roots.first())?;
+        let frame = Self::frame(&self.node(&txn, id)?, &txn)?;
+        let mut html = String::new();
+        self.write_html(&txn, id, 0, false, None, &mut html);
+        let theme = self
+            .tokens(&txn)
+            .iter()
+            .map(|(name, value)| format!("{name}: {value};"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        Some(
+            serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": format!("@theme {{ {theme} }}") }),
+        )
+    }
+
+    pub fn root_page(&self, id: &str) -> Option<String> {
+        let txn = self.doc.transact();
+        self.node(&txn, id).map(|map| self.page_of(&txn, &map))
+    }
+
+    pub fn page_named(&self, name: &str) -> Option<String> {
+        let txn = self.doc.transact();
+        self.pages(&txn)
+            .into_iter()
+            .find(|(_, page)| page.eq_ignore_ascii_case(name))
+            .map(|(id, _)| id)
+    }
+
+    fn node_json<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<Value> {
+        let map = self.node(txn, id)?;
+        let children: Vec<Value> = Self::children_ref(&map, txn)
+            .map(|array| Self::ids(&array, txn))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|child| self.node_json(txn, child))
+            .collect();
+        Some(serde_json::json!({
+            "id": id,
+            "tag": Self::string(&map, txn, "tag").unwrap_or_else(|| "div".to_string()),
+            "class": Self::string(&map, txn, "class").unwrap_or_default(),
+            "text": Self::string(&map, txn, "text"),
+            "attrs": Self::object(&map, txn, "attrs"),
+            "style": Self::object(&map, txn, "style"),
+            "component": Self::string(&map, txn, "component"),
+            "overrides": Self::object(&map, txn, "overrides"),
+            "children": children,
+        }))
+    }
+
+    pub fn design_system(&self) -> Value {
+        let txn = self.doc.transact();
+        let tokens: JsonMap<String, Value> = self
+            .tokens(&txn)
+            .into_iter()
+            .map(|(name, value)| (name, Value::String(value)))
+            .collect();
+        let components: Vec<Value> = Self::ids(&self.root, &txn)
+            .iter()
+            .filter_map(|id| {
+                let map = self.node(&txn, id)?;
+                if Self::string(&map, &txn, "kind").as_deref() != Some("component") {
+                    return None;
+                }
+                Some(serde_json::json!({
+                    "name": Self::string(&map, &txn, "name").unwrap_or_default(),
+                    "width": Self::frame(&map, &txn).map(|frame| frame.width).unwrap_or(480.0),
+                    "node": self.node_json(&txn, id)?,
+                }))
+            })
+            .collect();
+        serde_json::json!({ "tokens": tokens, "components": components })
+    }
+
+    pub fn html(&self, id: &str, ids: bool) -> Result<String> {
+        let txn = self.doc.transact();
+        self.require(&txn, id)?;
+        let mut out = String::new();
+        self.write_html(&txn, id, 0, ids, None, &mut out);
+        Ok(out)
+    }
+
+    fn write_html<T: ReadTxn>(
+        &self,
+        txn: &T,
+        id: &str,
+        depth: usize,
+        ids: bool,
+        overrides: Option<&JsonMap<String, Value>>,
+        out: &mut String,
+    ) {
+        let Some(map) = self.node(txn, id).filter(|_| depth < 64) else {
+            return;
+        };
+        let indent = "  ".repeat(depth);
+        let tag = Self::string(&map, txn, "tag").unwrap_or_else(|| "div".to_string());
+        let patch = overrides
+            .and_then(|overrides| overrides.get(id))
+            .and_then(Value::as_object);
+        if tag == "instance" {
+            let component = Self::string(&map, txn, "component").unwrap_or_default();
+            let own = Self::object(&map, txn, "overrides");
+            if ids {
+                out.push_str(&format!(
+                    "{indent}<instance data-id=\"{id}\" component=\"{component}\" overrides=\"{}\"></instance>\n",
+                    escape(&Value::Object(own).to_string())
+                ));
+            } else {
+                self.write_html(txn, &component, depth, ids, Some(&own), out);
+            }
+            return;
+        }
+        let class = patch
+            .and_then(|patch| patch.get("class"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| Self::string(&map, txn, "class"))
+            .unwrap_or_default();
+        let text = patch
+            .and_then(|patch| patch.get("text"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| Self::string(&map, txn, "text"));
+        let mut attrs = Self::object(&map, txn, "attrs");
+        if let Some(extra) = patch
+            .and_then(|patch| patch.get("attrs"))
+            .and_then(Value::as_object)
+        {
+            attrs.extend(extra.clone());
+        }
+        out.push_str(&format!("{indent}<{tag}"));
+        if ids {
+            out.push_str(&format!(" data-id=\"{id}\""));
+        }
+        if !class.is_empty() {
+            out.push_str(&format!(" class=\"{}\"", escape(&class)));
+        }
+        let style = Self::object(&map, txn, "style");
+        if !style.is_empty() {
+            let css = style
+                .iter()
+                .map(|(key, value)| {
+                    format!(
+                        "{key}: {}",
+                        value
+                            .as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| value.to_string())
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            out.push_str(&format!(" style=\"{}\"", escape(&css)));
+        }
+        for (key, value) in &attrs {
+            match value {
+                Value::Bool(true) => out.push_str(&format!(" {key}")),
+                Value::Bool(false) | Value::Null => {}
+                Value::String(value) => out.push_str(&format!(" {key}=\"{}\"", escape(value))),
+                other => out.push_str(&format!(" {key}=\"{}\"", escape(&other.to_string()))),
+            }
+        }
+        if VOID_TAGS.contains(&tag.as_str()) {
+            out.push_str(" />\n");
+            return;
+        }
+        let children = Self::children(&map, txn);
+        match (&text, children.is_empty()) {
+            (Some(text), true) => out.push_str(&format!(">{}</{tag}>\n", escape(text))),
+            (None, true) => out.push_str(&format!("></{tag}>\n")),
+            _ => {
+                out.push_str(">\n");
+                if let Some(text) = &text {
+                    out.push_str(&format!("{indent}  {}\n", escape(text)));
+                }
+                for child in children {
+                    self.write_html(txn, &child, depth + 1, ids, overrides, out);
+                }
+                out.push_str(&format!("{indent}</{tag}>\n"));
+            }
+        }
+    }
+}

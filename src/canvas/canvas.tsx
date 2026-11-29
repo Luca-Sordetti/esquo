@@ -1,0 +1,486 @@
+import { DownloadIcon, LayoutGridIcon, MinusIcon, MousePointer2Icon, PlusIcon, ScanIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { deleteSelection, exportSelection, tidyUp } from "@/canvas/actions";
+import { Frame, type PanInput, type WheelInput } from "@/canvas/frame";
+import { agentColors } from "@/agent/chat";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuShortcut,
+} from "@/components/ui/dropdown-menu";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { pageOf, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+type View = { x: number; y: number; zoom: number };
+
+const views = new Map<string, View>();
+
+function AgentCursors({ zoom, page }: { zoom: number; page: string }) {
+	const cursors = useStore((state) => state.cursors);
+	const snapshot = useStore((state) => state.snapshot);
+	const [points, setPoints] = useState<Record<string, { x: number; y: number }>>({});
+
+	useEffect(() => {
+		const frame = requestAnimationFrame(() => {
+			const next: Record<string, { x: number; y: number }> = {};
+			for (const [id, cursor] of Object.entries(cursors)) {
+				const root = snapshot.nodes.get(cursor.root)?.frame;
+				if (!root || pageOf(snapshot, cursor.root) !== page) continue;
+				const element = document
+					.querySelector<HTMLIFrameElement>(`iframe[data-root="${cursor.root}"]`)
+					?.contentDocument?.querySelector(`[data-id="${cursor.node}"]`);
+				const rect = element?.getBoundingClientRect();
+				next[id] = rect
+					? {
+							x: root.x + rect.left + Math.min(rect.width, 320) * 0.5,
+							y: root.y + rect.top + Math.min(rect.height, 160) * 0.5,
+						}
+					: { x: root.x + 48, y: root.y + 48 };
+			}
+			setPoints(next);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [cursors, snapshot, page]);
+
+	return Object.entries(cursors).map(([id, cursor]) => {
+		const point = points[id];
+		if (!point) return null;
+		const color = agentColors[cursor.slot % agentColors.length];
+		return (
+			<div
+				key={id}
+				className="pointer-events-none absolute z-10 flex origin-top-left items-start transition-[left,top] duration-500 ease-out"
+				style={{ left: point.x, top: point.y, transform: `scale(${1 / zoom})` }}
+			>
+				<MousePointer2Icon className={cn("size-5 fill-current stroke-black/40", color.text)} />
+				<span className={cn("mt-4 -ml-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap text-black shadow-sm", color.bg)}>
+					{cursor.label}
+				</span>
+			</div>
+		);
+	});
+}
+
+export function Canvas() {
+	const ref = useRef<HTMLDivElement>(null);
+	const projectId = useStore((state) => state.project?.id ?? "");
+	const restored = useRef(views.has(projectId));
+	const [view, setView] = useState<View>(() => views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
+	const [settled, setSettled] = useState(view);
+	const [size, setSize] = useState({ width: 0, height: 0 });
+	const [mounted, setMounted] = useState<Set<string>>(new Set());
+	const snapshot = useStore((state) => state.snapshot);
+	const selection = useStore((state) => state.selection);
+	const select = useStore((state) => state.select);
+	const selectMany = useStore((state) => state.selectMany);
+	const activePage = useStore((state) => state.page);
+	const reveal = useStore((state) => state.reveal);
+	const following = useStore((state) => state.following);
+	const followed = useStore((state) => (state.following ? state.cursors[state.following] : undefined));
+	const current = useRef(view);
+	current.current = view;
+	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
+	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
+	const drag = useRef<{ x: number; y: number } | null>(null);
+	const easing = useRef({ pending: 0, x: 0, y: 0, frame: 0 });
+	const [panning, setPanning] = useState(false);
+	const [space, setSpace] = useState(false);
+	const [marquee, setMarquee] = useState<{ x: number; y: number; toX: number; toY: number; additive: boolean } | null>(null);
+	const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
+
+	useEffect(() => {
+		const timer = setTimeout(() => setSettled(view), 150);
+		return () => clearTimeout(timer);
+	}, [view]);
+
+	useEffect(() => {
+		const element = ref.current;
+		if (!element) return;
+		const observer = new ResizeObserver(() => setSize({ width: element.clientWidth, height: element.clientHeight }));
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
+
+	const near = (id: string, state: View, margin: number) => {
+		const frame = snapshot.nodes.get(id)?.frame;
+		if (!frame) return false;
+		const left = frame.x * state.zoom + state.x;
+		const top = frame.y * state.zoom + state.y;
+		const pad = Math.max(size.width, size.height) * margin;
+		return (
+			left < size.width + pad &&
+			left + frame.width * state.zoom > -pad &&
+			top < size.height + pad &&
+			top + Math.max(frame.height, 400) * state.zoom > -pad
+		);
+	};
+
+	useEffect(() => {
+		if (size.width === 0) return;
+		setMounted((current) => {
+			const next = new Set([...current].filter((id) => snapshot.nodes.has(id)));
+			for (const id of roots) if (near(id, settled, 0.5)) next.add(id);
+			return next.size === current.size && [...next].every((id) => current.has(id)) ? current : next;
+		});
+	});
+
+	function handlePan({ phase, x, y }: PanInput) {
+		if (phase === "start") {
+			useStore.setState({ following: null });
+			drag.current = { x, y };
+			setPanning(true);
+			return;
+		}
+		if (!drag.current) return;
+		if (phase === "end") {
+			drag.current = null;
+			setPanning(false);
+			return;
+		}
+		const dx = x - drag.current.x;
+		const dy = y - drag.current.y;
+		drag.current = { x, y };
+		setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+	}
+
+	function zoomAt(factor: number, clientX?: number, clientY?: number) {
+		const rect = ref.current?.getBoundingClientRect();
+		if (!rect) return;
+		const state = easing.current;
+		state.pending += Math.log(factor);
+		state.x = (clientX ?? rect.left + rect.width / 2) - rect.left;
+		state.y = (clientY ?? rect.top + rect.height / 2) - rect.top;
+		if (state.frame) return;
+		const step = () => {
+			const amount = Math.abs(state.pending) < 0.002 ? state.pending : state.pending * 0.3;
+			state.pending -= amount;
+			state.frame = state.pending === 0 ? 0 : requestAnimationFrame(step);
+			setView((current) => {
+				const zoom = Math.min(4, Math.max(0.05, current.zoom * Math.exp(amount)));
+				if (zoom === current.zoom) {
+					state.pending = 0;
+					return current;
+				}
+				return { zoom, x: state.x - (state.x - current.x) * (zoom / current.zoom), y: state.y - (state.y - current.y) * (zoom / current.zoom) };
+			});
+		};
+		state.frame = requestAnimationFrame(step);
+	}
+
+	useEffect(() => () => cancelAnimationFrame(easing.current.frame), []);
+
+	function handleWheel({ deltaX, deltaY, zoom, pinch, clientX, clientY }: WheelInput) {
+		if (useStore.getState().following) useStore.setState({ following: null });
+		if (zoom) return zoomAt(Math.exp(-Math.max(-40, Math.min(40, deltaY)) * (pinch ? 0.01 : 0.0025)), clientX, clientY);
+		setView((current) => ({ ...current, x: current.x - deltaX, y: current.y - deltaY }));
+	}
+
+	const wheel = useRef(handleWheel);
+	wheel.current = handleWheel;
+
+	useEffect(() => {
+		const element = ref.current;
+		if (!element) return;
+		const listener = (event: WheelEvent) => {
+			event.preventDefault();
+			wheel.current({
+				deltaX: event.deltaX,
+				deltaY: event.deltaY,
+				zoom: event.ctrlKey || event.metaKey,
+				pinch: event.ctrlKey,
+				clientX: event.clientX,
+				clientY: event.clientY,
+			});
+		};
+		element.addEventListener("wheel", listener, { passive: false });
+		return () => element.removeEventListener("wheel", listener);
+	}, []);
+
+	useEffect(() => {
+		const typing = (event: KeyboardEvent) => event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
+		const down = (event: KeyboardEvent) => {
+			if (event.code !== "Space" || typing(event)) return;
+			event.preventDefault();
+			setSpace(true);
+		};
+		const up = (event: KeyboardEvent) => event.code === "Space" && setSpace(false);
+		const blur = () => setSpace(false);
+		window.addEventListener("keydown", down);
+		window.addEventListener("keyup", up);
+		window.addEventListener("blur", blur);
+		return () => {
+			window.removeEventListener("keydown", down);
+			window.removeEventListener("keyup", up);
+			window.removeEventListener("blur", blur);
+		};
+	}, []);
+
+	const fitPage = useRef(() => undefined as void);
+	fitPage.current = () => fit();
+
+	useEffect(() => {
+		if (!restored.current) return fitPage.current();
+		restored.current = false;
+	}, [page]);
+
+	useEffect(() => {
+		views.set(projectId, settled);
+	}, [projectId, settled]);
+
+	useEffect(() => {
+		const frame = reveal && useStore.getState().snapshot.nodes.get(reveal.id)?.frame;
+		const rect = ref.current?.getBoundingClientRect();
+		if (!frame || !rect) return;
+		const from = current.current;
+		const zoom = Math.max(0.05, Math.min(from.zoom, (rect.width - 160) / frame.width, (rect.height - 160) / Math.max(frame.height, 400)));
+		const to = { zoom, x: rect.width / 2 - (frame.x + frame.width / 2) * zoom, y: rect.height / 2 - (frame.y + Math.max(frame.height, 400) / 2) * zoom };
+		const start = performance.now();
+		let animation = 0;
+		const step = (now: number) => {
+			const t = Math.min(1, (now - start) / 400);
+			const eased = 1 - (1 - t) ** 3;
+			setView({ zoom: from.zoom + (to.zoom - from.zoom) * eased, x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased });
+			if (t < 1) animation = requestAnimationFrame(step);
+		};
+		animation = requestAnimationFrame(step);
+		return () => cancelAnimationFrame(animation);
+	}, [reveal]);
+
+	useEffect(() => {
+		if (!followed) return;
+		const { snapshot: latest, page: shown } = useStore.getState();
+		const target = pageOf(latest, followed.root);
+		const moved = target === shown ? {} : { page: target, selected: null, selection: [], part: null };
+		useStore.setState({ ...moved, reveal: { id: followed.root, at: Date.now() } });
+	}, [followed?.root]);
+
+	function fit() {
+		const rect = ref.current?.getBoundingClientRect();
+		const frames = roots.flatMap((id) => snapshot.nodes.get(id)?.frame ?? []);
+		if (!rect || frames.length === 0) return setView({ x: 80, y: 80, zoom: 0.5 });
+		const left = Math.min(...frames.map((frame) => frame.x));
+		const top = Math.min(...frames.map((frame) => frame.y));
+		const width = Math.max(...frames.map((frame) => frame.x + frame.width)) - left;
+		const height = Math.max(...frames.map((frame) => frame.y + Math.max(frame.height, 600))) - top;
+		const zoom = Math.min(1, (rect.width - 160) / width, (rect.height - 160) / height);
+		setView({ zoom, x: 80 - left * zoom, y: 80 - top * zoom });
+	}
+
+	function finishMarquee(box: NonNullable<typeof marquee>) {
+		const container = ref.current?.getBoundingClientRect();
+		if (!container) return;
+		const left = Math.min(box.x, box.toX) + container.left;
+		const right = Math.max(box.x, box.toX) + container.left;
+		const top = Math.min(box.y, box.toY) + container.top;
+		const bottom = Math.max(box.y, box.toY) + container.top;
+		if (right - left < 3 && bottom - top < 3) {
+			if (!box.additive) select(null);
+			return;
+		}
+		const hits = roots.filter((id) => {
+			const rect = document.querySelector(`[data-frame="${id}"]`)?.getBoundingClientRect();
+			return rect && rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top;
+		});
+		selectMany(box.additive ? [...new Set([...useStore.getState().selection, ...hits])] : hits);
+	}
+
+	const local = (event: React.PointerEvent) => {
+		const rect = event.currentTarget.getBoundingClientRect();
+		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+	};
+
+	const count = selection.length;
+	const pickedRoots = selection.filter((id) => roots.includes(id));
+	const tidyTargets = pickedRoots.length > 1 ? pickedRoots : roots;
+
+	return (
+		<div
+			ref={ref}
+			className={cn("relative min-h-0 flex-1 cursor-default overflow-hidden bg-background", space && "cursor-grab")}
+			style={{
+				backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px)",
+				backgroundSize: `${24 * view.zoom}px ${24 * view.zoom}px`,
+				backgroundPosition: `${view.x}px ${view.y}px`,
+			}}
+			onContextMenu={(event) => {
+				event.preventDefault();
+				setMenu({ open: true, x: event.clientX, y: event.clientY });
+			}}
+			onPointerDown={(event) => {
+				const background = event.target === event.currentTarget;
+				if (event.button === 1 || (event.button === 0 && space)) {
+					event.preventDefault();
+					event.currentTarget.setPointerCapture(event.pointerId);
+					handlePan({ phase: "start", x: event.clientX, y: event.clientY });
+					return;
+				}
+				if (event.button !== 0 || !background) return;
+				event.currentTarget.setPointerCapture(event.pointerId);
+				const point = local(event);
+				setMarquee({ x: point.x, y: point.y, toX: point.x, toY: point.y, additive: event.shiftKey || event.metaKey });
+			}}
+			onPointerMove={(event) => {
+				if (drag.current) return handlePan({ phase: "move", x: event.clientX, y: event.clientY });
+				if (!marquee) return;
+				const point = local(event);
+				setMarquee({ ...marquee, toX: point.x, toY: point.y });
+			}}
+			onPointerUp={(event) => {
+				if (drag.current) return handlePan({ phase: "end", x: event.clientX, y: event.clientY });
+				if (!marquee) return;
+				finishMarquee(marquee);
+				setMarquee(null);
+			}}
+		>
+			<div
+				className="pointer-events-none absolute top-0 left-0 origin-top-left"
+				style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
+			>
+				<div className="pointer-events-auto">
+					{roots.map((id) =>
+						mounted.has(id) ? (
+							<Frame
+								key={id}
+								id={id}
+								zoom={view.zoom}
+								onWheel={handleWheel}
+								onPan={handlePan}
+								onMenu={(point) => setMenu({ open: true, ...point })}
+							/>
+						) : (
+							<Placeholder key={id} id={id} />
+						),
+					)}
+					<AgentCursors zoom={view.zoom} page={page} />
+				</div>
+			</div>
+
+			{marquee && (
+				<div
+					className="pointer-events-none absolute border border-primary bg-primary/10"
+					style={{
+						left: Math.min(marquee.x, marquee.toX),
+						top: Math.min(marquee.y, marquee.toY),
+						width: Math.abs(marquee.toX - marquee.x),
+						height: Math.abs(marquee.toY - marquee.y),
+					}}
+				/>
+			)}
+
+			{(panning || space) && (
+				<div
+					className={cn("absolute inset-0 z-20", panning ? "cursor-grabbing" : "cursor-grab")}
+					onPointerDown={(event) => {
+						if (event.button !== 0 && event.button !== 1) return;
+						event.preventDefault();
+						event.stopPropagation();
+						event.currentTarget.setPointerCapture(event.pointerId);
+						handlePan({ phase: "start", x: event.clientX, y: event.clientY });
+					}}
+				/>
+			)}
+
+			<DropdownMenu open={menu.open} onOpenChange={(open) => setMenu((current) => ({ ...current, open }))}>
+				<DropdownMenuContent
+					anchor={{ getBoundingClientRect: () => DOMRect.fromRect({ x: menu.x, y: menu.y, width: 0, height: 0 }) }}
+					sideOffset={2}
+					className="w-56"
+				>
+					{count > 0 && (
+						<>
+							<DropdownMenuGroup>
+								<DropdownMenuLabel>{count === 1 ? "1 selected" : `${count} selected`}</DropdownMenuLabel>
+								<DropdownMenuItem onClick={() => exportSelection("png")}>
+									<DownloadIcon />
+									Export as PNG
+									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
+								</DropdownMenuItem>
+								<DropdownMenuItem onClick={() => exportSelection("jpeg")}>
+									<DownloadIcon />
+									Export as JPG
+									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
+								</DropdownMenuItem>
+							</DropdownMenuGroup>
+							<DropdownMenuSeparator />
+						</>
+					)}
+					<DropdownMenuItem disabled={tidyTargets.length < 2} onClick={() => tidyUp(tidyTargets)}>
+						<LayoutGridIcon />
+						{tidyTargets === roots ? "Tidy up page" : "Tidy up selection"}
+					</DropdownMenuItem>
+					{count > 0 && (
+						<>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem variant="destructive" onClick={deleteSelection}>
+								<Trash2Icon />
+								Delete
+								<DropdownMenuShortcut>⌫</DropdownMenuShortcut>
+							</DropdownMenuItem>
+						</>
+					)}
+				</DropdownMenuContent>
+			</DropdownMenu>
+
+			{following && (
+				<div
+					className="pointer-events-none absolute inset-0 z-30"
+					style={{ boxShadow: `inset 0 0 0 2px ${agentColors[(followed?.slot ?? 0) % agentColors.length].css}` }}
+				>
+					<div
+						className="pointer-events-auto absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-xs font-medium text-black shadow-sm"
+						style={{ background: agentColors[(followed?.slot ?? 0) % agentColors.length].css }}
+					>
+						Following {followed?.label ?? "the agent"}
+						<button
+							type="button"
+							className="rounded-full bg-black/10 px-2 py-0.5 hover:bg-black/20"
+							onClick={() => useStore.setState({ following: null })}
+						>
+							Stop
+						</button>
+					</div>
+				</div>
+			)}
+
+			{roots.length === 0 && (
+				<Empty className="pointer-events-none absolute inset-0">
+					<EmptyHeader>
+						<EmptyTitle>An empty canvas</EmptyTitle>
+						<EmptyDescription>Describe a landing page, an app screen, a dashboard or a deck in the agent panel.</EmptyDescription>
+					</EmptyHeader>
+				</Empty>
+			)}
+
+			<div className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 shadow-sm">
+				<Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
+					<MinusIcon />
+				</Button>
+				<span className="w-11 text-center text-xs text-muted-foreground tabular-nums">{Math.round(view.zoom * 100)}%</span>
+				<Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>
+					<PlusIcon />
+				</Button>
+				<Button variant="ghost" size="icon-sm" aria-label="Zoom to fit" onClick={fit}>
+					<ScanIcon />
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+function Placeholder({ id }: { id: string }) {
+	const node = useStore((state) => state.snapshot.nodes.get(id));
+	if (!node?.frame) return null;
+	return (
+		<div
+			data-frame={id}
+			className="absolute bg-white/5"
+			style={{ left: node.frame.x, top: node.frame.y, width: node.frame.width, height: Math.max(node.frame.height, 400) }}
+		/>
+	);
+}

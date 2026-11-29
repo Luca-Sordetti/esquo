@@ -1,0 +1,261 @@
+import {
+	BookOpenIcon,
+	BookmarkIcon,
+	BrainIcon,
+	CameraIcon,
+	ChevronRightIcon,
+	DownloadIcon,
+	FileCodeIcon,
+	FolderTreeIcon,
+	LocateFixedIcon,
+	EyeIcon,
+	ImageIcon,
+	type LucideIcon,
+	PaletteIcon,
+	PenToolIcon,
+	ScanSearchIcon,
+	SparklesIcon,
+	WrenchIcon,
+} from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { agentColors, type Run, send, type Turn } from "@/agent/chat";
+import { ChipView } from "@/agent/chip";
+import { Markdown } from "@/agent/markdown";
+import { Logo } from "@/components/logo";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+const tools: Record<string, { icon: LucideIcon; label: string }> = {
+	get_document: { icon: ScanSearchIcon, label: "Read the canvas" },
+	edit_document: { icon: PenToolIcon, label: "Edited the design" },
+	generate_image: { icon: ImageIcon, label: "Generated an image" },
+	read_skill: { icon: BookOpenIcon, label: "Read skill" },
+	get_style: { icon: PaletteIcon, label: "Looked at styles" },
+	read_memory: { icon: SparklesIcon, label: "Recalled your taste" },
+	remember: { icon: BookmarkIcon, label: "Noted a preference" },
+	view_reference: { icon: EyeIcon, label: "Studied a reference" },
+	view_frame: { icon: CameraIcon, label: "Checked the result" },
+	codebase_tree: { icon: FolderTreeIcon, label: "Explored the code" },
+	read_code: { icon: FileCodeIcon, label: "Read code" },
+	export: { icon: DownloadIcon, label: "Exported" },
+};
+
+const suggestions = [
+	"Design a landing page for a coffee subscription",
+	"Create a mobile onboarding flow in three screens",
+	"Build an analytics dashboard for a SaaS",
+];
+
+function TurnView({ turn }: { turn: Turn }) {
+	const [open, setOpen] = useState(false);
+	const [now, setNow] = useState(Date.now());
+	const running = turn.runs.some((run) => run.running);
+	const multiple = turn.runs.length > 1;
+	const following = useStore((state) => state.following);
+
+	useEffect(() => {
+		if (!running) return;
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [running]);
+
+	const started = Math.min(...turn.runs.map((run) => run.started));
+	const ended = running ? now : Math.max(...turn.runs.map((run) => run.ended ?? run.started));
+	const seconds = Math.max(0, Math.round((ended - started) / 1000));
+	const duration = seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+	const steps = turn.runs
+		.flatMap((run) => run.steps.map((step, index) => ({ step, run, order: step.at ?? run.started + index })))
+		.sort((a, b) => a.order - b.order);
+	const work = steps.filter(({ step }) => step.kind === "tool" || step.kind === "thinking");
+	const replies = steps.filter(({ step }) => step.kind === "text" || step.kind === "error");
+	const thinking = turn.runs.filter((run) => run.liveThinking);
+	const lastTool = work.findLast(({ step }) => step.kind === "tool");
+	const status = thinking.length > 0 || !lastTool ? "Thinking" : (tools[lastTool.step.name ?? ""]?.label ?? "Working");
+	const agent = (run: Run) =>
+		multiple && <span className={cn("shrink-0 font-medium", agentColors[(run.slot ?? 0) % agentColors.length].text)}>{run.label}</span>;
+
+	return (
+		<div className="flex flex-col gap-3">
+			<div className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end rounded-xl bg-secondary px-3 py-2 text-sm break-words leading-relaxed whitespace-pre-wrap select-text animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
+				{turn.parts.map((part, index) => (part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />))}
+			</div>
+			<div className="flex flex-col gap-2 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
+				{replies.map(({ step, run }) => (
+					<div key={step.id} className="flex flex-col gap-1">
+						{multiple && <div className="text-xs">{agent(run)}</div>}
+						{step.kind === "error" ? (
+							<div className="rounded-lg border border-destructive/40 px-3 py-2 text-sm text-destructive select-text">{step.text}</div>
+						) : (
+							<Markdown text={step.text} />
+						)}
+					</div>
+				))}
+				{turn.runs
+					.filter((run) => run.live)
+					.map((run) => (
+						<div key={run.id} className="flex flex-col gap-1">
+							{multiple && <div className="text-xs">{agent(run)}</div>}
+							<Markdown text={run.live} />
+						</div>
+					))}
+				{(running || work.length > 0) && (
+					<div className="flex flex-col">
+						<div className="flex min-w-0 items-center gap-1.5">
+							<button
+								type="button"
+								aria-expanded={open}
+								onClick={() => setOpen(!open)}
+								className="flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
+							>
+								{multiple && (
+									<span className="flex -space-x-1">
+										{turn.runs.map((run) => (
+											<span
+												key={run.id}
+												className={cn(
+													"size-2 rounded-full ring-2 ring-sidebar",
+													agentColors[(run.slot ?? 0) % agentColors.length].bg,
+													run.running && "animate-pulse",
+												)}
+											/>
+										))}
+									</span>
+								)}
+								{running ? (
+									<>
+										<span className="text-shimmer font-medium">
+											{multiple ? `${turn.runs.filter((run) => run.running).length} agents working` : status}…
+										</span>
+										<span className="tabular-nums">{duration}</span>
+									</>
+								) : (
+									<span>{multiple ? `${turn.runs.length} agents worked for ${duration}` : `Worked for ${duration}`}</span>
+								)}
+								<ChevronRightIcon className={cn("size-3 transition-transform duration-200", open && "rotate-90")} />
+							</button>
+							{turn.runs
+								.filter((run) => run.running)
+								.map((run) => {
+									const color = agentColors[(run.slot ?? 0) % agentColors.length];
+									const active = following === run.id;
+									return (
+										<Tooltip key={run.id}>
+											<TooltipTrigger
+												render={
+													<button
+														type="button"
+														aria-label={`Follow ${run.label}`}
+														aria-pressed={active}
+														onClick={() => useStore.setState({ following: active ? null : run.id })}
+														className={cn(
+															"flex size-5 shrink-0 items-center justify-center rounded-full transition-colors",
+															active ? cn(color.bg, "text-black") : cn(color.text, "hover:bg-muted"),
+														)}
+													/>
+												}
+											>
+												<LocateFixedIcon className="size-3" />
+											</TooltipTrigger>
+											<TooltipContent>{active ? "Stop following" : `Follow ${run.label} on the canvas`}</TooltipContent>
+										</Tooltip>
+									);
+								})}
+						</div>
+						<div className={cn("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+							<div className="overflow-hidden">
+								<div className="mt-2 ml-1.5 flex flex-col gap-1.5 border-l pl-3">
+									{work.map(({ step, run }) => {
+										if (step.kind === "thinking") {
+											return (
+												<div key={step.id} className="flex gap-2 text-xs text-muted-foreground animate-in fade-in-0 duration-200">
+													<BrainIcon className="mt-0.5 size-3 shrink-0" />
+													<p className="line-clamp-4 whitespace-pre-wrap">
+														{agent(run)} {step.text}
+													</p>
+												</div>
+											);
+										}
+										const tool = tools[step.name ?? ""] ?? { icon: WrenchIcon, label: step.name ?? "Tool" };
+										return (
+											<div key={step.id} className="flex items-center gap-2 text-xs animate-in fade-in-0 duration-200">
+												<tool.icon className="size-3 shrink-0 text-muted-foreground" />
+												{agent(run)}
+												<span className="shrink-0">{tool.label}</span>
+												{step.text && <span className="truncate text-muted-foreground">{step.text}</span>}
+											</div>
+										);
+									})}
+									{thinking.map((run) => (
+										<div key={run.id} className="flex gap-2 text-xs text-muted-foreground">
+											<BrainIcon className="mt-0.5 size-3 shrink-0 animate-pulse" />
+											<p className="line-clamp-4 whitespace-pre-wrap">
+												{agent(run)} {run.liveThinking}
+											</p>
+										</div>
+									))}
+								</div>
+							</div>
+						</div>
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
+export function Messages() {
+	const turns = useStore((state) => state.chat.turns);
+	const list = useRef<HTMLDivElement>(null);
+	const pinned = useRef(true);
+	const last = turns.at(-1);
+	const tail = last?.runs.map((run) => run.steps.length + run.live.length + run.liveThinking.length).join();
+
+	useLayoutEffect(() => {
+		pinned.current = true;
+	}, [turns.length]);
+
+	useLayoutEffect(() => {
+		const element = list.current;
+		if (element && pinned.current) element.scrollTop = element.scrollHeight;
+	}, [turns.length, tail]);
+
+	if (turns.length === 0) {
+		return (
+			<div className="flex flex-1 flex-col justify-end gap-3 px-4 pb-4 animate-in fade-in-0 duration-300">
+				<Logo className="size-6 text-muted-foreground" />
+				<div>
+					<div className="text-sm font-medium">What should we design?</div>
+					<p className="text-sm text-muted-foreground">The canvas updates live while the agent works.</p>
+				</div>
+				<div className="flex flex-col gap-1.5">
+					{suggestions.map((suggestion) => (
+						<button
+							key={suggestion}
+							type="button"
+							onClick={() => send([{ type: "text", text: suggestion }])}
+							className="rounded-lg border bg-card px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						>
+							{suggestion}
+						</button>
+					))}
+				</div>
+			</div>
+		);
+	}
+
+	return (
+		<div
+			ref={list}
+			onScroll={(event) => {
+				const element = event.currentTarget;
+				pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+			}}
+			className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4 [scrollbar-width:none]"
+		>
+			{turns.map((turn) => (
+				<TurnView key={turn.id} turn={turn} />
+			))}
+		</div>
+	);
+}
