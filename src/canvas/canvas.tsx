@@ -340,7 +340,9 @@ export function Canvas() {
 		>
 			<div
 				className="pointer-events-none absolute top-0 left-0 origin-top-left"
-				style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
+				style={{
+					transform: `translate(${Math.round(view.x * devicePixelRatio) / devicePixelRatio}px, ${Math.round(view.y * devicePixelRatio) / devicePixelRatio}px) scale(${view.zoom})`,
+				}}
 			>
 				<div className="pointer-events-auto">
 					{roots.map((id) =>

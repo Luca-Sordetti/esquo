@@ -26,7 +26,7 @@ export type Memory = {
 	body: string;
 };
 
-export type Reference = { id: string; files: string[]; scope: MemoryScope; project: string | null; note: string; created: number; analyzed: boolean };
+export type Reference = { id: string; files: string[]; scope: MemoryScope; project: string | null; note: string; created: number };
 export type Verdict = "like" | "dislike" | "edit";
 export type Signal = { id: string; project: string; node: string; verdict: Verdict; reason: string; html: string; created: number; distilled: boolean };
 
@@ -40,7 +40,7 @@ export type Settings = {
 	imageProvider: "codex" | "openAi";
 };
 
-export type Learn = { kind: "reference"; id: string } | { kind: "distill"; signals: string[] };
+export type Learn = { kind: "distill"; signals: string[] };
 
 export type TurnRequest = {
 	sessionId: string;

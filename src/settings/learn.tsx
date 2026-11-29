@@ -122,10 +122,9 @@ export function LearnSettings() {
 		if (!adding) return;
 		setSaving(true);
 		try {
-			const reference = await api.addReferenceFiles(adding.paths, adding.note, scope, target);
+			await api.addReferenceFiles(adding.paths, adding.note, scope, target);
 			setAdding(null);
 			load();
-			learn(reference.id, { kind: "reference", id: reference.id });
 		} catch (error) {
 			toast.add({ title: "Could not add the reference", description: errorMessage(error), type: "error" });
 		} finally {
@@ -138,7 +137,6 @@ export function LearnSettings() {
 	const fresh = signals.filter((signal) => !signal.distilled);
 	const linked = new Set(references.map((reference) => `reference:${reference.id}`));
 	const general = active.filter((memory) => !linked.has(memory.source));
-	const viewingMemories = shownViewing ? memories.filter((memory) => memory.status === "active" && memory.source === `reference:${shownViewing.id}`) : [];
 
 	async function removeReference(reference: Reference) {
 		await api
@@ -184,7 +182,7 @@ export function LearnSettings() {
 			description={
 				Object.keys(learning).length > 0
 					? `Learning ${Object.keys(learning).length === 1 ? "1 item" : `${Object.keys(learning).length} items`}… ${Object.values(learning).findLast(Boolean) ?? ""}`
-					: "References, reactions and edits teach the agent what you like. Only approved memories reach its prompt."
+					: "Reactions and edits teach the agent what you like; it looks at your references directly. Only approved memories reach its prompt."
 			}
 			actions={
 				<>
@@ -302,34 +300,12 @@ export function LearnSettings() {
 										</Badge>
 									)}
 								</div>
-								<div className="flex items-center gap-1 p-1.5">
-									{reference.analyzed ? (
-										<Badge variant="secondary">
-											{(() => {
-												const count = memories.filter(
-													(memory) => memory.status === "active" && memory.source === `reference:${reference.id}`,
-												).length;
-												return count === 1 ? "1 memory" : `${count} memories`;
-											})()}
-										</Badge>
-									) : (
-										<Button
-											variant="outline"
-											size="xs"
-											disabled={reference.id in learning}
-											onClick={() => learn(reference.id, { kind: "reference", id: reference.id })}
-										>
-											{reference.id in learning && <Spinner />}
-											Learn
-										</Button>
-									)}
-								</div>
 							</ContextMenuTrigger>
 							<ContextMenuContent className="w-44">
 								<ContextMenuItem onClick={() => setViewing(reference)}>Open</ContextMenuItem>
 								<ContextMenuSeparator />
 								<ContextMenuItem variant="destructive" onClick={() => removeReference(reference)}>
-									Delete with its memories
+									Delete
 								</ContextMenuItem>
 							</ContextMenuContent>
 						</ContextMenu>
@@ -338,11 +314,7 @@ export function LearnSettings() {
 			</Group>
 
 			<Group title={target ? "Memories" : "General taste"}>
-				{general.length === 0 && (
-					<p className="text-sm text-muted-foreground">
-						Memories from reactions and edits land here. Memories learned from a reference live in that reference.
-					</p>
-				)}
+				{general.length === 0 && <p className="text-sm text-muted-foreground">Memories from reactions, edits and conversations land here.</p>}
 				<div className="flex flex-col gap-0.5">{general.map(memoryRow)}</div>
 			</Group>
 
@@ -434,12 +406,6 @@ export function LearnSettings() {
 								{shownViewing.note || (shownViewing.files.length > 1 ? `${shownViewing.files.length} screens` : "Reference")}
 							</DialogTitle>
 							<div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-								{viewingMemories.length > 0 && (
-									<div className="flex flex-col gap-0.5 rounded-lg border p-1">
-										<div className="px-3 pt-1.5 text-xs font-medium text-muted-foreground">Learned from this reference</div>
-										{viewingMemories.map(memoryRow)}
-									</div>
-								)}
 								{shownViewing.files
 									.filter((file) => !file.endsWith(".html"))
 									.map((file) => (
@@ -464,8 +430,8 @@ export function LearnSettings() {
 							<DialogHeader>
 								<DialogTitle>Add a reference</DialogTitle>
 								<DialogDescription>
-									One or more screens of a design you like, such as several pages of one site. The agent studies them together and saves what
-									they teach as memories.
+									One or more screens of a design you like, such as several pages of one site. The agent looks at them directly when a design
+									fits their style.
 								</DialogDescription>
 							</DialogHeader>
 							<div className="grid grid-cols-3 gap-2">
@@ -513,7 +479,7 @@ export function LearnSettings() {
 							<DialogFooter>
 								<Button type="submit" disabled={saving || shownReference.paths.length === 0}>
 									{saving && <Spinner />}
-									Add and learn
+									Add reference
 								</Button>
 							</DialogFooter>
 						</form>

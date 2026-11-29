@@ -151,6 +151,7 @@ export function Frame({
 	const ref = useRef<HTMLIFrameElement>(null);
 	const [ready, setReady] = useState(false);
 	const [contentHeight, setContentHeight] = useState(0);
+	const [background, setBackground] = useState("");
 	const snapshot = useStore((state) => state.snapshot);
 	const selected = useStore((state) => state.selected);
 	const selection = useStore((state) => state.selection);
@@ -331,6 +332,11 @@ export function Frame({
 			});
 		}
 		new view.ResizeObserver(() => setContentHeight(doc.getElementById("root")?.offsetHeight ?? 0)).observe(doc.body);
+		new view.MutationObserver(() => {
+			const design = doc.getElementById("root")?.firstElementChild;
+			const color = design ? view.getComputedStyle(design).backgroundColor : "";
+			setBackground(color === "rgba(0, 0, 0, 0)" ? "" : color);
+		}).observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
 		setReady(true);
 	}
 
@@ -354,13 +360,19 @@ export function Frame({
 	if (picked) ringColor = "var(--primary)";
 	if (agent) ringColor = agent.css;
 	const ringWidth = (picked || agent ? 2 : 1) / zoom;
+	const left = frame.x + (shift?.x ?? 0);
+	const top = frame.y + (shift?.y ?? 0);
+	const pixels = zoom * devicePixelRatio;
+	const snapX = Math.round(left * pixels);
+	const snapY = Math.round(top * pixels);
+	const snap = `translate(${snapX / pixels - left}px, ${snapY / pixels - top}px) scale(${(Math.round((left + frame.width) * pixels) - snapX) / (frame.width * pixels)}, ${(Math.round((top + height) * pixels) - snapY) / (height * pixels)})`;
 
 	async function saveReference() {
 		if (!project) return;
 		try {
 			await api.addReferenceNode(project.id, id, "");
 			useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
-			toast.add({ title: "Saved as a reference", description: "Open Taste to learn from it.", type: "success" });
+			toast.add({ title: "Saved as a reference", description: "The agent can use it as a style example.", type: "success" });
 		} catch (error) {
 			toast.add({ title: "Could not save the reference", description: errorMessage(error), type: "error" });
 		}
@@ -406,11 +418,7 @@ export function Frame({
 	}
 
 	return (
-		<div
-			data-frame={id}
-			className={cn("group/frame absolute", shift && "z-10")}
-			style={{ left: frame.x + (shift?.x ?? 0), top: frame.y + (shift?.y ?? 0), width: frame.width, height }}
-		>
+		<div data-frame={id} className={cn("group/frame absolute", shift && "z-10")} style={{ left, top, width: frame.width, height }}>
 			<div
 				className={cn("absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "invisible")}
 				style={{ transform: `scale(${1 / zoom})`, width: frame.width * zoom }}
@@ -450,8 +458,8 @@ export function Frame({
 				srcDoc={srcDoc}
 				onLoad={handleLoad}
 				scrolling="no"
-				className={cn("block w-full", !component && "bg-white")}
-				style={{ height, boxShadow: `0 0 0 ${ringWidth}px ${ringColor}` }}
+				className={cn("block w-full origin-top-left", !component && !background && "bg-white")}
+				style={{ height, transform: snap, background: background || undefined, boxShadow: `0 0 0 ${ringWidth}px ${ringColor}` }}
 			/>
 		</div>
 	);

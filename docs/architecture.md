@@ -30,13 +30,13 @@ React webview (renderer/editor)          Rust core (Tauri)                      
 
 ## Learn design
 
-The agent learns what the user likes from three signals. Only approved memories reach its prompt.
+The agent learns what the user likes from reactions and conversations; saved references stay images. Only approved memories reach its prompt.
 
-| Source       | How it is captured                                                                           | Result                                                                                                                                 |
-| ------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| References   | Image picked in Learn design, or a canvas frame saved with the bookmark button               | A learning turn (`Learn::Reference`) reads `learn-design`, looks at the reference with `view_reference` and writes **active** memories |
-| Reactions    | Like or dislike on a frame or node (optional reason), plus class edits made in the inspector | Stored in `taste/signals.json` with an HTML snapshot. **Distill** runs `Learn::Distill`, which proposes **pending** memories           |
-| Conversation | The agent calls `remember` when the user states a lasting preference                         | **Pending** memory in the inbox                                                                                                        |
+| Source       | How it is captured                                                                           | Result                                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| References   | Image picked in Learn design, or a canvas frame saved with the bookmark button               | No memories: the prompt lists each reference with its note, and the agent looks at the images with `view_reference` when designing |
+| Reactions    | Like or dislike on a frame or node (optional reason), plus class edits made in the inspector | Stored in `taste/signals.json` with an HTML snapshot. **Distill** runs `Learn::Distill`, which proposes **pending** memories       |
+| Conversation | The agent calls `remember` when the user states a lasting preference                         | **Pending** memory in the inbox                                                                                                    |
 
 - Memories are Markdown files with frontmatter (`name`, `description`, `kind` preference | avoid | reference, `status`, `source`, `created`). Global ones live in `taste/memories/`; project ones in `projects/<id>/memory/`.
 - The system prompt holds one line per active memory (`id [scope, kind] — description`). The agent reads the details with `read_memory`, the same thin-index pattern as skills.

@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { type AgentOptions, type Chip, isRunning, type Part, send, stop } from "@/agent/chat";
 import { ChipNode } from "@/agent/chip";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -36,6 +37,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { type Attached, api, errorMessage, type Provider, type Reference } from "@/lib/api";
+import { useRetained } from "@/hooks/use-retained";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -260,6 +262,8 @@ export function Composer() {
 	const [mention, setMention] = useState<{ from: number; to: number; query: string } | null>(null);
 	const [references, setReferences] = useState<Reference[]>([]);
 	const [highlight, setHighlight] = useState(0);
+	const [previewing, setPreviewing] = useState<Reference | null>(null);
+	const shownPreview = useRetained(previewing);
 	const picker = useRef<{ move: (step: number) => boolean; pick: () => boolean; close: () => boolean }>({
 		move: () => false,
 		pick: () => false,
@@ -461,7 +465,10 @@ export function Composer() {
 		<div className="relative p-3 pt-0">
 			{mention && (
 				<div className="absolute right-3 bottom-full left-3 mb-2 flex flex-col gap-0.5 rounded-xl border bg-popover p-1 shadow-lg animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
-					<div className="px-2 pt-1 pb-0.5 text-xs text-muted-foreground">References</div>
+					<div className="flex justify-between px-2 pt-1 pb-0.5 text-xs text-muted-foreground">
+						<span>References</span>
+						<span>Right-click to preview</span>
+					</div>
 					{matches.length === 0 && (
 						<p className="px-2 pb-1.5 text-sm text-muted-foreground">
 							{references.length === 0 ? "No references yet. Add some in Settings › Learn design." : "No matching reference."}
@@ -475,7 +482,11 @@ export function Composer() {
 								type="button"
 								onMouseDown={(event) => {
 									event.preventDefault();
-									insertReference(reference);
+									if (event.button === 0) insertReference(reference);
+								}}
+								onContextMenu={(event) => {
+									event.preventDefault();
+									setPreviewing(reference);
 								}}
 								onMouseEnter={() => setHighlight(index)}
 								className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left", index === highlight && "bg-muted")}
@@ -503,6 +514,39 @@ export function Composer() {
 					})}
 				</div>
 			)}
+			<Dialog open={previewing !== null} onOpenChange={(open) => !open && setPreviewing(null)}>
+				<DialogContent className="grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-3 h-[min(56rem,calc(100dvh-4rem))] w-[min(64rem,calc(100vw-4rem))] max-w-none sm:max-w-none">
+					{shownPreview && (
+						<>
+							<DialogTitle className="truncate pr-8 text-sm">{shownPreview.note || "Reference"}</DialogTitle>
+							<div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+								{shownPreview.files
+									.filter((file) => !file.endsWith(".html"))
+									.map((file) => (
+										<img
+											key={file}
+											src={convertFileSrc(`${dataDir}/taste/references/${file}`)}
+											alt=""
+											loading="lazy"
+											className="w-full rounded-lg border object-contain"
+										/>
+									))}
+							</div>
+							<DialogFooter className="-mx-3 -mb-3 p-3">
+								<Button
+									disabled={!mention}
+									onClick={() => {
+										insertReference(shownPreview);
+										setPreviewing(null);
+									}}
+								>
+									Use reference
+								</Button>
+							</DialogFooter>
+						</>
+					)}
+				</DialogContent>
+			</Dialog>
 			<div
 				className={cn(
 					"flex flex-col gap-1 rounded-xl border bg-background p-1.5 transition-colors focus-within:border-ring/60",
