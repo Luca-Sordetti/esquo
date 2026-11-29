@@ -26,7 +26,7 @@ Architecture notes: [docs/architecture.md](docs/architecture.md).
 
 ## Releasing
 
-Bump `version` in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then push a `v<version>` tag. The Release workflow builds, signs and notarizes the Apple Silicon app, builds the Windows installer and creates a draft release with the updater manifest; publish the draft to ship the update.
+Bump `version` in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then push a `v<version>` tag. The Release workflow builds, signs and notarizes the Apple Silicon app, builds the Windows installer and publishes the release with the updater manifest once both builds succeed.
 
 ## License
 

@@ -66,7 +66,6 @@ pub struct Reference {
     pub project: Option<String>,
     pub note: String,
     pub created: u64,
-    pub analyzed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -282,7 +281,6 @@ pub fn add_reference(
         project,
         note,
         created: crate::now(),
-        analyzed: false,
     };
     let mut all = references(paths);
     all.insert(0, reference.clone());
@@ -291,31 +289,18 @@ pub fn add_reference(
 }
 
 pub fn reference_index(paths: &Paths, project: Option<&str>) -> String {
-    let memories = list(paths, project);
     references(paths)
         .into_iter()
         .filter(|reference| {
             reference.scope == Scope::Global || reference.project.as_deref() == project
         })
         .map(|reference| {
-            let source = format!("reference:{}", reference.id);
-            let lines: Vec<String> = memories
-                .iter()
-                .filter(|memory| {
-                    memory.front.status == Status::Active && memory.front.source == source
-                })
-                .map(|memory| format!("  - {} — {}", memory.id, memory.front.description))
-                .collect();
             let note = match reference.note.trim().is_empty() {
                 true => "no note",
                 false => reference.note.trim(),
             };
-            let learned = match lines.is_empty() {
-                true => "  (not analyzed yet: view_reference to see it)".to_string(),
-                false => lines.join("\n"),
-            };
             format!(
-                "- {} \"{note}\" ({} screens)\n{learned}",
+                "- {} \"{note}\" ({} screens)",
                 reference.id,
                 reference.files.len()
             )
@@ -347,14 +332,6 @@ pub fn remove_reference(paths: &Paths, id: &str) -> Result<()> {
         let _ = std::fs::remove_file(paths.taste().join("references").join(file));
     }
     all.retain(|reference| reference.id != id);
-    save_references(paths, &all)
-}
-
-pub fn mark_analyzed(paths: &Paths, id: &str) -> Result<()> {
-    let mut all = references(paths);
-    all.iter_mut()
-        .filter(|reference| reference.id == id)
-        .for_each(|reference| reference.analyzed = true);
     save_references(paths, &all)
 }
 

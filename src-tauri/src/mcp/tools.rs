@@ -117,7 +117,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "view_reference",
-            "description": "Look at a reference the user saved to teach you their taste.",
+            "description": "Look at a reference the user saved as a style example: its screenshots and note.",
             "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] },
             "annotations": { "readOnlyHint": true }
         },
@@ -363,18 +363,11 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
             required(args, "id")?,
         )?)]),
         "remember" => {
-            let scope: Scope = match &turn.learn {
-                Some(Learn::Reference { id }) => memory::references(&paths)
-                    .into_iter()
-                    .find(|reference| &reference.id == id)
-                    .map(|reference| reference.scope)
-                    .unwrap_or_default(),
-                _ => serde_json::from_value(args["scope"].clone()).unwrap_or(Scope::Global),
-            };
+            let scope: Scope =
+                serde_json::from_value(args["scope"].clone()).unwrap_or(Scope::Global);
             let kind: Kind =
                 serde_json::from_value(args["kind"].clone()).unwrap_or(Kind::Preference);
             let (status, source) = match &turn.learn {
-                Some(Learn::Reference { id }) => (Status::Active, format!("reference:{id}")),
                 Some(Learn::Distill { .. }) => (Status::Pending, "signals".to_string()),
                 None => (Status::Pending, "conversation".to_string()),
             };

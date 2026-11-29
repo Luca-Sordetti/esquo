@@ -41,7 +41,6 @@ impl Provider {
     rename_all_fields = "camelCase"
 )]
 pub enum Learn {
-    Reference { id: String },
     Distill { signals: Vec<String> },
 }
 
@@ -186,13 +185,15 @@ In the user's words a \"page\" usually means a canvas page (a group of frames li
 Before you finish, call view_frame on every root you created or changed, look at it critically and fix what is wrong; you are done only when the screenshots look right. \
 When the request is about an existing design (a selected layer, \"this page\", \"this design\"), that design is the base: keep its look and content (colors, type, navigation and sidebar, components, copy and data) and change only what was asked; \"try another layout\" changes the arrangement of the same content, not the style, and never swaps the base's navigation or shell for another component. For versions or variations of a base, start each with a `duplicate` op of the base root and edit the copy, never rebuild it from scratch. \
 Follow the user's taste memories unless the request says otherwise; taste memories and references guide new designs and never override a base the user is iterating on. \
-References: when the user attaches one, use it. Otherwise, before designing, weigh every reference in the index against the request (product type, audience, mood) and pick \
-the one or few whose style fits best, or none; say in one short sentence which you picked and why, then read_memory their memories (view_reference when you need to see it). \
+References are screenshots the user saved as style examples. When the user attaches one, use it. Otherwise, before designing, weigh every reference in the index against the request (product type, audience, mood) by its note and pick \
+the one or few whose style fits best, or none; say in one short sentence which you picked and why, then look at them with view_reference and take the style straight from the images. \
 Combine several references only when the request mixes styles, taking each for what it does best. Taste memories and references describe a visual language (palette, type, spacing, radius, density, tone), not a layout: \
 never copy a reference's structure, navigation or content; design the layout the request needs and apply the style to it. Copy a reference closely only when the user asks for that.
 
 Style: a small palette with one accent. Avoid purple-to-blue gradients, neon, glassmorphism and beige backgrounds. Use shadows, gradients and large radii sparingly. \
-Do not wrap every element in a card. Reserve custom SVG for real artwork.
+Do not wrap every element in a card. Reserve custom SVG for real artwork. \
+Contrast: every text, icon and label stays readable against its own background (4.5:1 for body text, 3:1 for large text, section labels and icons), including muted and uppercase labels on dark surfaces. \
+Style every interactive state (hover, active, selected, focus) as a pair of background and foreground: when a state changes the fill, set the text and icon color for that fill too (a light hover fill on a dark sidebar needs dark text), and never let a state fade its content below those ratios.
 
 Final message: the user watches the canvas live, so do not recap changes. End with one short sentence or nothing.
 
@@ -279,7 +280,7 @@ fn system_prompt(
         false => references,
     };
     format!(
-        "{SYSTEM_PROMPT}\n\nSkills (read_skill before that kind of work):\n{skills}\n\nTaste memory (what this user likes everywhere; read_memory for details):\n{taste}\n\nReferences (styles the user saved, each with the memories learned from it):\n{references}{}",
+        "{SYSTEM_PROMPT}\n\nSkills (read_skill before that kind of work):\n{skills}\n\nTaste memory (what this user likes everywhere; read_memory for details):\n{taste}\n\nReferences (style screenshots the user saved; view_reference to see them):\n{references}{}",
         match codebase {
             Some(path) => format!(
                 "\n\nAttached codebase: {} (read-only). Explore it with codebase_tree and read_code; paths are relative to its root.",
@@ -292,26 +293,6 @@ fn system_prompt(
 
 fn learn_prompt(paths: &Paths, learn: &Learn) -> Result<String> {
     match learn {
-        Learn::Reference { id } => {
-            let reference = memory::references(paths)
-                .into_iter()
-                .find(|reference| &reference.id == id)
-                .ok_or_else(|| anyhow!("Reference not found"))?;
-            Ok(format!(
-                "Learn the user's taste from reference `{id}`. Read the learn-design skill, look at it with view_reference, then merge what it teaches into the taste memory with remember, \
-                 always with scope `{}`. The memory must stay one small, coherent set: first read_memory every related memory in the index; when the reference agrees with or refines one, \
-                 rewrite it by passing its `id`; when it contradicts one, rewrite that memory to say when each choice applies instead of adding a conflicting rule; add a new memory only \
-                 for something no memory covers. Do not edit the document. The user's note: {}",
-                match reference.scope {
-                    memory::Scope::Global => "global",
-                    memory::Scope::Project => "project",
-                },
-                match reference.note.trim().is_empty() {
-                    true => "none",
-                    false => reference.note.trim(),
-                }
-            ))
-        }
         Learn::Distill { signals } => {
             let picked: Vec<Value> = memory::signals(paths)
                 .into_iter()
@@ -516,7 +497,6 @@ impl Agent {
             .remove(&request.session_id);
         if result.is_ok() {
             match &request.learn {
-                Some(Learn::Reference { id }) => memory::mark_analyzed(&paths, id)?,
                 Some(Learn::Distill { signals }) => memory::mark_distilled(&paths, signals)?,
                 None => {}
             }
