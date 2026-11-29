@@ -1,26 +1,31 @@
-use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use anyhow::{Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
+use tokio::net::TcpStream;
 
 use crate::agent::Agent;
 
-pub fn socket_path() -> PathBuf {
-    std::env::temp_dir().join(format!("ui-designer-{}.sock", std::process::id()))
+static ADDRESS: OnceLock<String> = OnceLock::new();
+
+pub fn address() -> &'static str {
+    ADDRESS.get().map(String::as_str).unwrap_or_default()
 }
 
-pub async fn listen(app: AppHandle) {
-    let path = socket_path();
-    let _ = std::fs::remove_file(&path);
-    let Ok(listener) = tokio::net::UnixListener::bind(&path) else {
+pub fn bind() -> Result<std::net::TcpListener> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let _ = ADDRESS.set(listener.local_addr()?.to_string());
+    Ok(listener)
+}
+
+pub async fn listen(app: AppHandle, listener: std::net::TcpListener) {
+    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
         return;
     };
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     loop {
         let Ok((stream, _)) = listener.accept().await else {
             continue;
@@ -41,7 +46,7 @@ struct Request {
     params: Value,
 }
 
-async fn serve(app: AppHandle, stream: UnixStream) -> Result<()> {
+async fn serve(app: AppHandle, stream: TcpStream) -> Result<()> {
     let (read, mut write) = stream.into_split();
     let mut line = String::new();
     BufReader::new(read).read_line(&mut line).await?;

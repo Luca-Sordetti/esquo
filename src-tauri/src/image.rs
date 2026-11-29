@@ -27,7 +27,10 @@ impl ImageProvider {
                     "1024x1536" => "portrait (2:3)",
                     _ => "square",
                 };
-                let mut child = tokio::process::Command::new(codex)
+                let mut command = tokio::process::Command::new(codex);
+                #[cfg(windows)]
+                command.creation_flags(0x0800_0000);
+                let mut child = command
                     .args([
                         "exec",
                         "--json",
@@ -70,12 +73,7 @@ impl ImageProvider {
                     .ok_or_else(|| anyhow!("Codex did not start"))?;
                 let home = std::env::var_os("CODEX_HOME")
                     .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| {
-                        std::env::var_os("HOME")
-                            .map(std::path::PathBuf::from)
-                            .unwrap_or_default()
-                            .join(".codex")
-                    });
+                    .unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".codex"));
                 let image = std::fs::read_dir(home.join("generated_images").join(thread))
                     .into_iter()
                     .flatten()

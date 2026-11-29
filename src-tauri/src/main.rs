@@ -2,10 +2,10 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if let [_, flag, socket, session, token] = args.as_slice()
+    if let [_, flag, address, session, token] = args.as_slice()
         && flag == "--mcp-stdio"
     {
-        ui_designer_lib::mcp::relay::serve(socket, session, token);
+        ui_designer_lib::mcp::relay::serve(address, session, token);
         return;
     }
     ui_designer_lib::run()

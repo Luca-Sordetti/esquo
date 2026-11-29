@@ -6,7 +6,7 @@ React webview (renderer/editor)          Rust core (Tauri)                      
   apply_ops ─────── invoke ──────────►  Document::apply (validation)                   (separate process)
   agent_send ────── invoke ──────────►  Agent router ── spawns ─────────────────────►  stdout stream-json
   AgentEvent ◄───── channel ──────────  claude.rs / codex.rs parse events
-                                        mcp/server.rs (Unix socket) ◄── relay ── `ui-designer --mcp-stdio`
+                                        mcp/server.rs (loopback TCP) ◄── relay ── `ui-designer --mcp-stdio`
 ```
 
 ## Document

@@ -1,9 +1,9 @@
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use std::net::TcpStream;
 
 use serde_json::{Value, json};
 
-pub fn serve(socket: &str, session: &str, token: &str) {
+pub fn serve(address: &str, session: &str, token: &str) {
     let mut stdout = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -15,7 +15,7 @@ pub fn serve(socket: &str, session: &str, token: &str) {
         };
         let request = json!({ "session": session, "token": token, "method": message["method"], "params": message["params"] });
         let exchange = || -> std::io::Result<Value> {
-            let mut stream = UnixStream::connect(socket)?;
+            let mut stream = TcpStream::connect(address)?;
             writeln!(stream, "{request}")?;
             let mut reply = String::new();
             BufReader::new(stream).read_line(&mut reply)?;

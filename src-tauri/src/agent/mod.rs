@@ -201,22 +201,31 @@ Replies render as Markdown in a narrow panel. These fenced blocks with JSON bodi
 ```palette [{\"name\":\"Ink\",\"hex\":\"#111111\",\"role\":\"text\"}] to show colors you chose; \
 ```plan [{\"title\":\"Hero\",\"status\":\"done\"}] for multi-step work (status done, active or todo).";
 
-pub(crate) fn login_path() -> &'static str {
-    static PATH: OnceLock<String> = OnceLock::new();
+pub(crate) fn login_path() -> &'static std::ffi::OsStr {
+    static PATH: OnceLock<std::ffi::OsString> = OnceLock::new();
     PATH.get_or_init(|| {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-        let from_shell = std::process::Command::new(shell)
-            .args(["-lc", "printf %s \"$PATH\""])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-            .unwrap_or_default();
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let extra = [".local/bin", ".bun/bin", ".npm-global/bin", ".claude/local"]
-            .map(|dir| home.join(dir).display().to_string());
+        #[cfg(unix)]
+        let inherited = std::process::Command::new(
+            std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string()),
+        )
+        .args(["-lc", "printf %s \"$PATH\""])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .unwrap_or_default()
+        .into();
+        #[cfg(windows)]
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let home = std::env::home_dir().unwrap_or_default();
+        let extra = [
+            ".local/bin",
+            ".bun/bin",
+            ".npm-global/bin",
+            ".claude/local",
+            "AppData/Roaming/npm",
+        ]
+        .map(|dir| home.join(dir));
         let system = [
             "/opt/homebrew/bin",
             "/usr/local/bin",
@@ -225,28 +234,31 @@ pub(crate) fn login_path() -> &'static str {
             "/usr/sbin",
             "/sbin",
         ]
-        .map(String::from);
-        let mut parts: Vec<String> = Vec::new();
-        for part in from_shell
-            .split(':')
-            .map(String::from)
-            .chain(extra)
-            .chain(system)
-        {
-            if !part.is_empty() && !parts.contains(&part) {
+        .map(PathBuf::from)
+        .into_iter()
+        .filter(|_| cfg!(unix));
+        let mut parts: Vec<PathBuf> = Vec::new();
+        for part in std::env::split_paths(&inherited).chain(extra).chain(system) {
+            if !part.as_os_str().is_empty() && !parts.contains(&part) {
                 parts.push(part);
             }
         }
-        parts.join(":")
+        std::env::join_paths(parts).unwrap_or(inherited)
     })
 }
 
 pub fn binary(provider: Provider) -> Option<PathBuf> {
     let name = provider.binary_name();
-    login_path()
-        .split(':')
-        .map(|dir| Path::new(dir).join(name))
-        .find(|path| path.is_file())
+    let names = match cfg!(windows) {
+        true => vec![format!("{name}.exe"), format!("{name}.cmd")],
+        false => vec![name.to_string()],
+    };
+    std::env::split_paths(login_path()).find_map(|dir| {
+        names
+            .iter()
+            .map(|name| dir.join(name))
+            .find(|path| path.is_file())
+    })
 }
 
 fn system_prompt(
@@ -329,8 +341,7 @@ pub fn models() -> Value {
         .into_iter()
         .map(|(id, label)| serde_json::json!({ "id": id, "label": label, "efforts": efforts, "defaultEffort": "high" }))
         .collect();
-    let cache: Value = std::env::var_os("HOME")
-        .map(PathBuf::from)
+    let cache: Value = std::env::home_dir()
         .and_then(|home| std::fs::read(home.join(".codex/models_cache.json")).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
@@ -468,7 +479,7 @@ impl Agent {
                     exe: std::env::current_exe()?.display().to_string(),
                     relay: [
                         "--mcp-stdio".to_string(),
-                        crate::mcp::server::socket_path().display().to_string(),
+                        crate::mcp::server::address().to_string(),
                         request.session_id.clone(),
                         token,
                     ],
@@ -531,6 +542,8 @@ async fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    #[cfg(windows)]
+    child.creation_flags(0x0800_0000);
     let prompt = match provider {
         Provider::Claude => claude::configure(&mut child, launch),
         Provider::Codex => codex::configure(&mut child, launch),
@@ -553,6 +566,7 @@ async fn run(
     loop {
         tokio::select! {
             _ = cancel.notified() => {
+                #[cfg(unix)]
                 if let Some(pid) = process.id() {
                     unsafe { libc::kill(pid as libc::pid_t, libc::SIGINT) };
                 }

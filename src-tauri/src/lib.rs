@@ -183,9 +183,15 @@ fn pending_open(pending: State<PendingOpen>) -> Option<ProjectMeta> {
 #[tauri::command]
 fn reveal_project(paths: State<Paths>, id: String) -> CommandResult<()> {
     let dir = Projects::dir(&paths.data, &id).map_err(fail)?;
+    #[cfg(target_os = "macos")]
     std::process::Command::new("open")
         .arg("-R")
         .arg(dir)
+        .status()
+        .map_err(fail)?;
+    #[cfg(windows)]
+    std::process::Command::new("explorer")
+        .arg(format!("/select,{}", dir.display()))
         .status()
         .map_err(fail)?;
     Ok(())
@@ -738,7 +744,8 @@ pub fn run() {
             let settings: Settings = read_json(&data.join("settings.json")).unwrap_or_default();
             app.manage(Paths { data, bundled });
             app.manage(Mutex::new(settings));
-            tauri::async_runtime::spawn(mcp::server::listen(app.handle().clone()));
+            let listener = mcp::server::bind()?;
+            tauri::async_runtime::spawn(mcp::server::listen(app.handle().clone(), listener));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

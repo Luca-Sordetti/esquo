@@ -39,10 +39,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "app",
-      "dmg"
-    ],
+    "targets": "all",
     "resources": {
       "../skills/": "skills/",
       "../styles/": "styles/"
