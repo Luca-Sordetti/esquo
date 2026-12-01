@@ -67,12 +67,24 @@ function build(doc: Document, id: string, context: Context): Element | null {
 	return element;
 }
 
+let captures = Promise.resolve();
+
 export async function capture(id: string, format: "png" | "jpeg" = "png", pixelRatio = 1) {
+	const previous = captures;
+	let release = () => {};
+	captures = new Promise((resolve) => {
+		release = resolve;
+		setTimeout(resolve, 30000);
+	});
+	await previous;
 	const { snapshot, project } = useStore.getState();
 	let rootId = id;
 	while (snapshot.nodes.get(rootId)?.parent) rootId = snapshot.nodes.get(rootId)?.parent ?? "";
 	const root = snapshot.nodes.get(rootId);
-	if (!root?.frame || !project) throw new Error(`No node \`${id}\` on the canvas`);
+	if (!root?.frame || !project) {
+		release();
+		throw new Error(`No node \`${id}\` on the canvas`);
+	}
 	const viewport = root.kind === "screen" ? root.frame.height : 900;
 	const frame = document.createElement("iframe");
 	frame.srcdoc = srcDoc;
@@ -98,21 +110,34 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 			depth: 0,
 		}) as HTMLElement | null;
 		if (!element) throw new Error("The frame is empty");
+		for (const image of element.querySelectorAll("img")) image.loading = "eager";
 		mount.replaceChildren(element);
 		const target = rootId === id ? element : doc.querySelector<HTMLElement>(`[data-node="${id}"], [data-id="${id}"]`);
 		if (!target) throw new Error(`No node \`${id}\` in its frame`);
 		await new Promise((resolve) => setTimeout(resolve, 500));
-		await Promise.all(
-			[...doc.images].map((image) => image.complete || new Promise((resolve) => image.addEventListener("loadend", resolve, { once: true }))),
-		);
+		const pending = [...doc.images].filter((image) => !image.complete);
+		await Promise.race([
+			Promise.all(
+				pending.map(
+					(image) =>
+						new Promise((resolve) => {
+							image.addEventListener("load", resolve, { once: true });
+							image.addEventListener("error", resolve, { once: true });
+						}),
+				),
+			),
+			new Promise((resolve) => setTimeout(resolve, 5000)),
+		]);
 		const width = rootId === id ? root.frame.width : Math.max(target.offsetWidth, 1);
 		let height = Math.max(target.offsetHeight, 1);
 		if (rootId === id && root.kind === "screen") height = root.frame.height;
 		const transparent = format === "png" && (rootId !== id || root.kind === "component");
+		const color = doc.defaultView?.getComputedStyle(element).backgroundColor;
+		const background = !color || color === "rgba(0, 0, 0, 0)" ? "#ffffff" : color;
 		const svg = await toSvg(target, {
 			width,
 			height,
-			backgroundColor: transparent ? undefined : "#ffffff",
+			backgroundColor: transparent ? undefined : background,
 			imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
 		});
 		const image = new Image();
@@ -124,7 +149,7 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 		canvas.height = Math.round(height * scale);
 		const context = canvas.getContext("2d");
 		if (context && !transparent) {
-			context.fillStyle = "#ffffff";
+			context.fillStyle = background;
 			context.fillRect(0, 0, canvas.width, canvas.height);
 		}
 		context?.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -132,6 +157,7 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 		return url.slice(url.indexOf(",") + 1);
 	} finally {
 		frame.remove();
+		release();
 	}
 }
 

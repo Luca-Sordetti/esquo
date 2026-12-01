@@ -21,14 +21,14 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
         ])
         .args([
             "--tools",
-            "",
+            "WebFetch,WebSearch",
             "--strict-mcp-config",
             "--mcp-config",
             &config.to_string(),
         ])
         .args([
             "--allowedTools",
-            "mcp__canvas",
+            "mcp__canvas,WebFetch,WebSearch",
             "--system-prompt",
             &launch.system,
         ])

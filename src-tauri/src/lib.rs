@@ -90,14 +90,14 @@ fn allow_assets(app: &AppHandle, meta: &ProjectMeta) {
     let _ = app.asset_protocol_scope().allow_directory(&meta.path, true);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_projects(app: AppHandle, paths: State<Paths>) -> Vec<ProjectMeta> {
     let projects = Projects::list(&paths.data);
     projects.iter().for_each(|meta| allow_assets(&app, meta));
     projects
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn default_location(app: AppHandle) -> CommandResult<PathBuf> {
     app.path()
         .document_dir()
@@ -105,7 +105,7 @@ fn default_location(app: AppHandle) -> CommandResult<PathBuf> {
         .map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_project(
     app: AppHandle,
     paths: State<Paths>,
@@ -117,7 +117,7 @@ fn create_project(
     Ok(meta)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn import_project(
     app: AppHandle,
     paths: State<Paths>,
@@ -128,7 +128,7 @@ fn import_project(
     Ok(meta)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn report_height(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -141,7 +141,7 @@ fn report_height(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn write_export(path: PathBuf, data: String) -> CommandResult<()> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -157,7 +157,7 @@ pub struct Captures(
     >,
 );
 
-#[tauri::command]
+#[tauri::command(async)]
 fn capture_done(
     captures: State<Captures>,
     request: String,
@@ -175,12 +175,12 @@ fn capture_done(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn pending_open(pending: State<PendingOpen>) -> Option<ProjectMeta> {
     pending.lock().expect("pending poisoned").take()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn reveal_project(paths: State<Paths>, id: String) -> CommandResult<()> {
     let dir = Projects::dir(&paths.data, &id).map_err(fail)?;
     #[cfg(target_os = "macos")]
@@ -197,7 +197,7 @@ fn reveal_project(paths: State<Paths>, id: String) -> CommandResult<()> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_project(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -208,12 +208,12 @@ fn open_project(
     Ok(Response::new(project.subscribe(updates)))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_models() -> Value {
     agent::models()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn move_project(
     app: AppHandle,
     paths: State<Paths>,
@@ -243,7 +243,7 @@ fn chat_dir(paths: &Paths, project_id: &str, id: Option<&str>) -> Result<PathBuf
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_chats(paths: State<Paths>, project_id: String) -> CommandResult<Vec<Value>> {
     let mut chats: Vec<Value> = std::fs::read_dir(chat_dir(&paths, &project_id, None)?)
         .into_iter()
@@ -256,29 +256,29 @@ fn list_chats(paths: State<Paths>, project_id: String) -> CommandResult<Vec<Valu
     Ok(chats)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn load_chat(paths: State<Paths>, project_id: String, id: String) -> CommandResult<Value> {
     read_json(&chat_dir(&paths, &project_id, Some(&id))?)
         .ok_or_else(|| "Chat not found".to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_chat(paths: State<Paths>, project_id: String, chat: Value) -> CommandResult<()> {
     let id = chat["id"].as_str().unwrap_or_default().to_string();
     write_json(&chat_dir(&paths, &project_id, Some(&id))?, &chat).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_chat(paths: State<Paths>, project_id: String, id: String) -> CommandResult<()> {
     std::fs::remove_file(chat_dir(&paths, &project_id, Some(&id))?).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn data_dir(paths: State<Paths>) -> PathBuf {
     paths.data.clone()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn rename_project(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -294,7 +294,7 @@ fn rename_project(
         .map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_project_icon(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -327,12 +327,12 @@ fn set_project_icon(
         .map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_project(paths: State<Paths>, projects: State<Projects>, id: String) -> CommandResult<()> {
     projects.delete(&paths.data, &id).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn attach_path(paths: State<Paths>, project_id: String, path: PathBuf) -> CommandResult<Value> {
     let dir = Projects::dir(&paths.data, &project_id)
         .map_err(fail)?
@@ -352,7 +352,7 @@ fn attach_path(paths: State<Paths>, project_id: String, path: PathBuf) -> Comman
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn attach_bytes(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResult<Value> {
     let header = |key: &str| {
         request
@@ -404,12 +404,12 @@ async fn install_skill(
     skills::install(&paths, &source, &skill).await.map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_design_systems(paths: State<Paths>) -> Vec<systems::DesignSystem> {
     systems::list(&paths.data)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_design_system(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -420,7 +420,7 @@ fn save_design_system(
     systems::save(&paths.data, &project, &project_id, &name).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn apply_design_system(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -431,12 +431,12 @@ fn apply_design_system(
     systems::apply(&paths.data, &project, &id).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_design_system(paths: State<Paths>, id: String) -> CommandResult<()> {
     systems::remove(&paths.data, &id).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn apply_ops(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -482,7 +482,7 @@ fn apply_ops(
     Ok(report)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn undo(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -507,17 +507,17 @@ async fn agent_send(
         .map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_cancel(agent: State<Agent>, session_id: String) {
     agent.cancel(&session_id);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_status() -> Value {
     json!({ "claude": agent::binary(Provider::Claude), "codex": agent::binary(Provider::Codex) })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_skills(paths: State<Paths>, settings: State<SettingsState>) -> Vec<skills::Skill> {
     skills::list(
         &paths,
@@ -525,22 +525,22 @@ fn list_skills(paths: State<Paths>, settings: State<SettingsState>) -> Vec<skill
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn skill_source(paths: State<Paths>, name: String) -> CommandResult<String> {
     skills::source(&paths, &name).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_skill(paths: State<Paths>, name: String, content: String) -> CommandResult<()> {
     skills::save(&paths, &name, &content).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_skill(paths: State<Paths>, name: String) -> CommandResult<()> {
     skills::remove(&paths, &name).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_skill_enabled(
     paths: State<Paths>,
     settings: State<SettingsState>,
@@ -555,12 +555,12 @@ fn set_skill_enabled(
     write_json(&paths.data.join("settings.json"), &*settings).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_memories(paths: State<Paths>, project_id: Option<String>) -> Vec<Memory> {
     memory::list(&paths, project_id.as_deref())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_memory(
     paths: State<Paths>,
     project_id: Option<String>,
@@ -581,7 +581,7 @@ fn save_memory(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_memory(
     paths: State<Paths>,
     project_id: Option<String>,
@@ -591,12 +591,12 @@ fn remove_memory(
     memory::remove(&paths, project_id.as_deref(), scope, &id).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_references(paths: State<Paths>) -> Vec<Reference> {
     memory::references(&paths)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn allow_preview(app: AppHandle, paths: Vec<PathBuf>) {
     for path in paths
         .iter()
@@ -606,7 +606,7 @@ fn allow_preview(app: AppHandle, paths: Vec<PathBuf>) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_reference_files(
     paths: State<Paths>,
     files: Vec<PathBuf>,
@@ -633,7 +633,7 @@ fn add_reference_files(
     .map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_reference_node(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -655,12 +655,12 @@ fn add_reference_node(
     .map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_reference(paths: State<Paths>, id: String) -> CommandResult<()> {
     memory::remove_reference(&paths, &id).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_signal(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -686,17 +686,17 @@ fn add_signal(
     memory::add_signal(&paths, signal).map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_signals(paths: State<Paths>) -> Vec<Signal> {
     memory::signals(&paths)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_settings(settings: State<SettingsState>) -> Settings {
     settings.lock().expect("settings poisoned").clone()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_settings(
     paths: State<Paths>,
     settings: State<SettingsState>,
@@ -707,7 +707,7 @@ fn save_settings(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_secret(name: String, value: String) -> CommandResult<()> {
     let entry = keyring::Entry::new("ui-designer", &name).map_err(fail)?;
     match value.trim().is_empty() {
@@ -720,7 +720,7 @@ fn set_secret(name: String, value: String) -> CommandResult<()> {
     .map_err(fail)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn has_secret(name: String) -> CommandResult<bool> {
     secret(&name).map(|value| value.is_some()).map_err(fail)
 }
@@ -729,6 +729,7 @@ fn has_secret(name: String) -> CommandResult<bool> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(Projects::default())

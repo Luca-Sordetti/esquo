@@ -1,3 +1,4 @@
+import { writeImage } from "@tauri-apps/plugin-clipboard-manager";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { capture } from "@/canvas/frame";
 import { toast } from "@/components/ui/toast";
@@ -57,6 +58,18 @@ export async function exportSelection(format: "png" | "jpeg") {
 		toast.add({ title: files.length === 1 ? `Exported ${files[0].name}` : `Exported ${files.length} images`, type: "success" });
 	} catch (error) {
 		toast.add({ title: "Could not export", description: errorMessage(error), type: "error" });
+	}
+}
+
+export async function copySelection() {
+	const { selection } = useStore.getState();
+	if (selection.length !== 1) return;
+	try {
+		const png = Uint8Array.from(atob(await capture(selection[0], "png", 2)), (char) => char.charCodeAt(0));
+		await writeImage(png);
+		toast.add({ title: "Copied as PNG", type: "success" });
+	} catch (error) {
+		toast.add({ title: "Could not copy", description: errorMessage(error), type: "error" });
 	}
 }
 

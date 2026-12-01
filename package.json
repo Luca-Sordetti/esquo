@@ -15,6 +15,7 @@
 		"@tailwindcss/browser": "4.3.5",
 		"@tailwindcss/vite": "^4.3.5",
 		"@tauri-apps/api": "~2.12.0",
+		"@tauri-apps/plugin-clipboard-manager": "^2",
 		"@tauri-apps/plugin-dialog": "^2",
 		"@tauri-apps/plugin-process": "^2",
 		"@tauri-apps/plugin-updater": "^2",

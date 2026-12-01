@@ -1,6 +1,6 @@
-import { DownloadIcon, LayoutGridIcon, MinusIcon, MousePointer2Icon, PlusIcon, ScanIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, DownloadIcon, LayoutGridIcon, MinusIcon, MousePointer2Icon, PlusIcon, ScanIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { deleteSelection, exportSelection, tidyUp } from "@/canvas/actions";
+import { copySelection, deleteSelection, exportSelection, tidyUp } from "@/canvas/actions";
 import { Frame, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
@@ -398,6 +398,11 @@ export function Canvas() {
 						<>
 							<DropdownMenuGroup>
 								<DropdownMenuLabel>{count === 1 ? "1 selected" : `${count} selected`}</DropdownMenuLabel>
+								<DropdownMenuItem disabled={count !== 1} onClick={copySelection}>
+									<CopyIcon />
+									Copy as PNG
+									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
+								</DropdownMenuItem>
 								<DropdownMenuItem onClick={() => exportSelection("png")}>
 									<DownloadIcon />
 									Export as PNG

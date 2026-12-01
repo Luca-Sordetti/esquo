@@ -20,6 +20,7 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
     let mut config = vec![
         "sandbox_mode=\"read-only\"".to_string(),
         "approval_policy=\"never\"".to_string(),
+        "web_search=\"live\"".to_string(),
         format!("mcp_servers.canvas.command={}", toml(&launch.exe)),
         format!("mcp_servers.canvas.args={}", toml(&launch.relay)),
         "mcp_servers.canvas.tool_timeout_sec=600".to_string(),
@@ -78,6 +79,18 @@ pub fn read(event: &Value, events: &Channel<AgentEvent>, failure: &mut Option<St
                 id: item["id"].as_str().unwrap_or_default().to_string(),
                 name: name.to_string(),
                 detail: super::tool_detail(name, &item["arguments"]),
+            });
+        }
+        "item.completed" if item["type"] == "web_search" => {
+            let url = item["action"]["url"].as_str();
+            let (name, detail) = match url {
+                Some(url) => ("WebFetch", url),
+                None => ("WebSearch", item["query"].as_str().unwrap_or_default()),
+            };
+            let _ = events.send(AgentEvent::Tool {
+                id: item["id"].as_str().unwrap_or_default().to_string(),
+                name: name.to_string(),
+                detail: detail.chars().take(80).collect(),
             });
         }
         "turn.failed" => {

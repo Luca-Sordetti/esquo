@@ -131,20 +131,23 @@ impl Project {
     }
 
     pub fn edit(&self, ops: Vec<Value>, origin: &str) -> EditReport {
-        let mut undo = self.edit.lock().expect("edit poisoned");
         let report = {
-            let mut txn = self.document.doc.transact_mut_with(origin);
-            self.document.apply(&mut txn, ops)
+            let mut undo = self.edit.lock().expect("edit poisoned");
+            let report = {
+                let mut txn = self.document.doc.transact_mut_with(origin);
+                self.document.apply(&mut txn, ops)
+            };
+            undo.reset();
+            report
         };
-        undo.reset();
         self.touch();
         self.compact();
         report
     }
 
     pub fn separate(&self, ids: &[String], origin: &str) -> Vec<String> {
-        let _undo = self.edit.lock().expect("edit poisoned");
         let moved = {
+            let _undo = self.edit.lock().expect("edit poisoned");
             let mut txn = self.document.doc.transact_mut_with(origin);
             self.document.separate(&mut txn, ids)
         };
@@ -156,10 +159,12 @@ impl Project {
     }
 
     pub fn undo(&self, redo: bool) -> bool {
-        let mut undo = self.edit.lock().expect("edit poisoned");
-        let changed = match redo {
-            true => undo.redo_blocking(),
-            false => undo.undo_blocking(),
+        let changed = {
+            let mut undo = self.edit.lock().expect("edit poisoned");
+            match redo {
+                true => undo.redo_blocking(),
+                false => undo.undo_blocking(),
+            }
         };
         self.touch();
         self.compact();
@@ -176,15 +181,15 @@ impl Project {
     }
 
     fn compact(&self) {
+        if self.log.lock().expect("log poisoned").entries < COMPACT_AFTER {
+            return;
+        }
+        let txn = self.document.doc.transact();
         let mut log = self.log.lock().expect("log poisoned");
         if log.entries < COMPACT_AFTER {
             return;
         }
-        let snapshot = self
-            .document
-            .doc
-            .transact()
-            .encode_state_as_update_v1(&StateVector::default());
+        let snapshot = txn.encode_state_as_update_v1(&StateVector::default());
         let temp = self.dir.join("snapshot.bin.tmp");
         if std::fs::write(&temp, snapshot)
             .and_then(|_| std::fs::rename(&temp, self.dir.join("snapshot.bin")))

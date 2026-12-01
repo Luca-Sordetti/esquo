@@ -7,6 +7,7 @@ import {
 	DownloadIcon,
 	FileCodeIcon,
 	FolderTreeIcon,
+	GlobeIcon,
 	LocateFixedIcon,
 	EyeIcon,
 	ImageIcon,
@@ -14,6 +15,7 @@ import {
 	PaletteIcon,
 	PenToolIcon,
 	ScanSearchIcon,
+	SearchIcon,
 	SparklesIcon,
 	WrenchIcon,
 } from "lucide-react";
@@ -39,6 +41,8 @@ const tools: Record<string, { icon: LucideIcon; label: string }> = {
 	codebase_tree: { icon: FolderTreeIcon, label: "Explored the code" },
 	read_code: { icon: FileCodeIcon, label: "Read code" },
 	export: { icon: DownloadIcon, label: "Exported" },
+	WebFetch: { icon: GlobeIcon, label: "Opened a page" },
+	WebSearch: { icon: SearchIcon, label: "Searched the web" },
 };
 
 const suggestions = [
