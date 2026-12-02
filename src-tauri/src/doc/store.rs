@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -69,11 +69,13 @@ impl Project {
                 entries += 1;
             }
         }
-        let file = OpenOptions::new()
+        let mut file = OpenOptions::new()
             .create(true)
-            .append(true)
+            .truncate(false)
+            .write(true)
             .open(&log_path)?;
         file.set_len(cursor as u64)?;
+        file.seek(SeekFrom::End(0))?;
         let log = Arc::new(Mutex::new(Log { file, entries }));
         let subscribers: Arc<Mutex<Vec<Channel>>> = Arc::default();
         let (writer, listeners) = (log.clone(), subscribers.clone());
@@ -195,6 +197,7 @@ impl Project {
             .and_then(|_| std::fs::rename(&temp, self.dir.join("snapshot.bin")))
             .is_ok()
             && log.file.set_len(0).is_ok()
+            && log.file.seek(SeekFrom::Start(0)).is_ok()
         {
             log.entries = 0;
         }
