@@ -1,10 +1,17 @@
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, Manager};
 
-use crate::doc::store::Project;
+use crate::Paths;
+use crate::agent::Agent;
+use crate::doc::store::{Project, Projects};
 use crate::preview;
 
 #[derive(Serialize, Deserialize)]
@@ -13,7 +20,20 @@ struct Share {
     secret: String,
     #[serde(default)]
     url: String,
+    #[serde(default)]
+    live: bool,
+    #[serde(default)]
+    uploaded: HashMap<String, String>,
 }
+
+#[derive(Serialize)]
+pub struct ShareState {
+    url: String,
+    live: bool,
+}
+
+static PUBLISHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static SCHEDULED: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
 
 fn service() -> String {
     std::env::var("UI_DESIGNER_SHARE_URL")
@@ -24,10 +44,56 @@ fn service() -> String {
         .to_string()
 }
 
-pub fn link(dir: &Path) -> Option<String> {
+pub fn state(dir: &Path) -> Option<ShareState> {
     crate::read_json::<Share>(&dir.join("share.json"))
-        .map(|share| share.url)
-        .filter(|url| !url.is_empty())
+        .filter(|share| !share.url.is_empty())
+        .map(|share| ShareState {
+            url: share.url,
+            live: share.live,
+        })
+}
+
+pub fn set_live(dir: &Path, live: bool) -> Result<()> {
+    let mut share: Share = crate::read_json(&dir.join("share.json"))
+        .ok_or_else(|| anyhow!("Publish the project first"))?;
+    share.live = live;
+    crate::write_json(&dir.join("share.json"), &share)
+}
+
+pub fn schedule(app: &AppHandle, project_id: &str) {
+    let data = app.state::<Paths>().data.clone();
+    let Ok(dir) = Projects::dir(&data, project_id) else {
+        return;
+    };
+    if !crate::read_json::<Share>(&dir.join("share.json")).is_some_and(|share| share.live) {
+        return;
+    }
+    let generation = {
+        let mut scheduled = SCHEDULED.lock().expect("schedule poisoned");
+        let generation = scheduled.entry(project_id.to_string()).or_default();
+        *generation += 1;
+        *generation
+    };
+    let (app, project_id) = (app.clone(), project_id.to_string());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let latest = SCHEDULED
+            .lock()
+            .expect("schedule poisoned")
+            .get(&project_id)
+            .copied();
+        if latest != Some(generation) || app.state::<Agent>().busy(&project_id) {
+            return;
+        }
+        let Ok(project) = app.state::<Projects>().get(&data, &project_id) else {
+            return;
+        };
+        let result = publish(&project).await;
+        let _ = app.emit(
+            "share-synced",
+            json!({ "project": project_id, "error": result.err().map(|error| format!("{error:#}")) }),
+        );
+    });
 }
 
 async fn check(response: reqwest::Response) -> Result<reqwest::Response> {
@@ -52,33 +118,23 @@ async fn create(client: &reqwest::Client, base: &str, dir: &Path) -> Result<Shar
 }
 
 pub async fn publish(project: &Project) -> Result<String> {
+    let _publishing = PUBLISHING.lock().await;
     let base = service();
-    let document = &project.document;
-    let pages: Vec<(String, String)> = document
+    let pages: Vec<(String, String, u64)> = project
+        .document
         .roots()
         .into_iter()
-        .filter_map(|(id, _, _)| preview::page(document, &id, false).map(|(html, _)| (id, html)))
+        .filter_map(|(id, _, _)| {
+            preview::page(project, &id, false).map(|(html, version)| (id, html, version))
+        })
         .collect();
     if pages.is_empty() {
         bail!("Nothing to share yet: add a frame first");
     }
     let assets_dir = project.dir.join("assets").canonicalize()?;
     let mut assets: Vec<String> = Vec::new();
-    for (_, html) in &pages {
-        for (index, _) in html.match_indices("assets/") {
-            if !matches!(
-                html[..index].chars().last(),
-                Some('"' | '\'' | '(' | ' ' | ',')
-            ) {
-                continue;
-            }
-            let path: String = html[index..]
-                .chars()
-                .take_while(|c| {
-                    !matches!(c, '"' | '\'' | '(' | ')' | ',' | '&' | '<' | '>')
-                        && !c.is_whitespace()
-                })
-                .collect();
+    for (_, html, _) in &pages {
+        for path in preview::assets(html) {
             let inside = project
                 .dir
                 .join(&path)
@@ -89,28 +145,22 @@ pub async fn publish(project: &Project) -> Result<String> {
             }
         }
     }
-
-    let client = reqwest::Client::new();
-    let mut share = match crate::read_json::<Share>(&project.dir.join("share.json")) {
-        Some(share) => share,
-        None => create(&client, &base, &project.dir).await?,
-    };
+    let (overview, overview_version) = preview::overview(project);
+    let mut versions: HashMap<&str, String> = pages
+        .iter()
+        .map(|(id, _, version)| (id.as_str(), version.to_string()))
+        .collect();
+    versions.insert("index", overview_version.to_string());
+    let versions = serde_json::to_vec(&versions)?;
     let mut files = vec![(
         "tailwind.js".to_string(),
         "text/javascript",
         preview::TAILWIND.as_bytes().to_vec(),
     )];
-    files.extend(
-        pages
-            .into_iter()
-            .map(|(id, html)| (id, "text/html", html.into_bytes())),
-    );
-    let name = project.meta.lock().expect("meta poisoned").name.clone();
-    files.push((
-        "index".to_string(),
-        "text/html",
-        preview::overview(document, &name).into_bytes(),
-    ));
+    for (id, html, _) in &pages {
+        files.push((id.clone(), "text/html", html.clone().into_bytes()));
+    }
+    files.push(("index".to_string(), "text/html", overview.into_bytes()));
     for path in &assets {
         files.push((
             path.clone(),
@@ -118,54 +168,81 @@ pub async fn publish(project: &Project) -> Result<String> {
             std::fs::read(project.dir.join(path))?,
         ));
     }
-    let mut index = 0;
-    while let Some((path, mime, bytes)) = files.get(index) {
-        let encoded: String = path
-            .split('/')
-            .map(|segment| {
-                segment
-                    .bytes()
-                    .map(|byte| match byte {
-                        b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                            (byte as char).to_string()
-                        }
-                        _ => format!("%{byte:02X}"),
-                    })
-                    .collect::<String>()
-            })
-            .collect::<Vec<_>>()
-            .join("/");
-        let response = client
-            .put(format!("{base}/api/shares/{}/files/{encoded}", share.id))
-            .bearer_auth(&share.secret)
-            .header(reqwest::header::CONTENT_TYPE, *mime)
-            .body(bytes.clone())
-            .send()
-            .await?;
-        if response.status() == reqwest::StatusCode::NOT_FOUND && index == 0 {
-            share = create(&client, &base, &project.dir).await?;
-            continue;
+    files.push(("versions.json".to_string(), "application/json", versions));
+
+    let client = reqwest::Client::new();
+    let mut share = match crate::read_json::<Share>(&project.dir.join("share.json")) {
+        Some(share) => share,
+        None => create(&client, &base, &project.dir).await?,
+    };
+    let mut recreated = false;
+    for attempt in 0..2 {
+        let mut index = 0;
+        while let Some((path, mime, bytes)) = files.get(index) {
+            let mut hasher = DefaultHasher::new();
+            bytes.hash(&mut hasher);
+            let hash = hasher.finish().to_string();
+            if share.uploaded.get(path) == Some(&hash) {
+                index += 1;
+                continue;
+            }
+            let encoded: String = path
+                .split('/')
+                .map(|segment| {
+                    segment
+                        .bytes()
+                        .map(|byte| match byte {
+                            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                                (byte as char).to_string()
+                            }
+                            _ => format!("%{byte:02X}"),
+                        })
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("/");
+            let response = client
+                .put(format!("{base}/api/shares/{}/files/{encoded}", share.id))
+                .bearer_auth(&share.secret)
+                .header(reqwest::header::CONTENT_TYPE, *mime)
+                .body(bytes.clone())
+                .send()
+                .await?;
+            if response.status() == reqwest::StatusCode::NOT_FOUND && !recreated {
+                recreated = true;
+                share = Share {
+                    live: share.live,
+                    ..create(&client, &base, &project.dir).await?
+                };
+                index = 0;
+                continue;
+            }
+            check(response).await?;
+            share.uploaded.insert(path.clone(), hash);
+            index += 1;
         }
-        check(response).await?;
-        index += 1;
-    }
-    let committed: Value = check(
-        client
+        let committed = client
             .post(format!("{base}/api/shares/{}/commit", share.id))
             .bearer_auth(&share.secret)
             .json(&json!({ "files": files.iter().map(|(path, _, _)| path).collect::<Vec<_>>(), "start": "index" }))
             .send()
-            .await?,
-    )
-    .await?
-    .json()
-    .await?;
-    share.url = committed["url"]
-        .as_str()
-        .ok_or_else(|| anyhow!("The share service gave no link"))?
-        .to_string();
-    crate::write_json(&project.dir.join("share.json"), &share)?;
-    Ok(share.url)
+            .await?;
+        if committed.status() == reqwest::StatusCode::BAD_REQUEST && attempt == 0 {
+            share.uploaded.clear();
+            continue;
+        }
+        let committed: Value = check(committed).await?.json().await?;
+        share.url = committed["url"]
+            .as_str()
+            .ok_or_else(|| anyhow!("The share service gave no link"))?
+            .to_string();
+        share
+            .uploaded
+            .retain(|path, _| files.iter().any(|(file, _, _)| file == path));
+        crate::write_json(&project.dir.join("share.json"), &share)?;
+        return Ok(share.url);
+    }
+    bail!("The share service rejected the upload")
 }
 
 pub async fn unpublish(project: &Project) -> Result<()> {

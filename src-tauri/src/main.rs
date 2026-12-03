@@ -5,7 +5,14 @@ fn main() {
     if let [_, flag, address, session, token] = args.as_slice()
         && flag == "--mcp-stdio"
     {
-        ui_designer_lib::mcp::relay::serve(address, session, token);
+        let connection = (address.clone(), session.clone(), token.clone());
+        ui_designer_lib::mcp::relay::serve(move || Ok(connection.clone()));
+        return;
+    }
+    if let [_, flag] = args.as_slice()
+        && flag == "--mcp"
+    {
+        ui_designer_lib::mcp::relay::serve(ui_designer_lib::mcp::external::connection);
         return;
     }
     ui_designer_lib::run()

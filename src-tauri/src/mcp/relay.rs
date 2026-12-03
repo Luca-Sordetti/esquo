@@ -3,7 +3,7 @@ use std::net::TcpStream;
 
 use serde_json::{Value, json};
 
-pub fn serve(address: &str, session: &str, token: &str) {
+pub fn serve(connection: impl Fn() -> std::io::Result<(String, String, String)>) {
     let mut stdout = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -13,8 +13,9 @@ pub fn serve(address: &str, session: &str, token: &str) {
         let Some(id) = message.get("id").cloned() else {
             continue;
         };
-        let request = json!({ "session": session, "token": token, "method": message["method"], "params": message["params"] });
         let exchange = || -> std::io::Result<Value> {
+            let (address, session, token) = connection()?;
+            let request = json!({ "session": session, "token": token, "method": message["method"], "params": message["params"] });
             let mut stream = TcpStream::connect(address)?;
             writeln!(stream, "{request}")?;
             let mut reply = String::new();

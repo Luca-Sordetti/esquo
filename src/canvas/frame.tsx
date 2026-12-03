@@ -8,13 +8,25 @@ import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
 import { Truncated } from "@/components/truncated";
 import { api, errorMessage, type Op } from "@/lib/api";
-import { type Override, type Snapshot, useStore } from "@/lib/store";
+import { type Override, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export type WheelInput = { deltaX: number; deltaY: number; zoom: boolean; pinch: boolean; clientX: number; clientY: number };
 export type PanInput = { phase: "start" | "move" | "end"; x: number; y: number };
 
 const svgNamespace = "http://www.w3.org/2000/svg";
+
+export const MOBILE_WIDTH = 390;
+export const MOBILE_HEIGHT = 844;
+export const MOBILE_GAP = 80;
+
+export function isResponsive(node: { kind?: string; frame?: { width: number } } | undefined) {
+	return node?.kind === "screen" && (node.frame?.width ?? 0) >= 1024;
+}
+
+export function canvasWidth(node: { kind?: string; frame?: { width: number } } | undefined) {
+	return (node?.frame?.width ?? 0) + (isResponsive(node) ? MOBILE_GAP + MOBILE_WIDTH : 0);
+}
 
 const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style type="text/tailwindcss" id="theme"></style><script>${tailwind.replaceAll("</script", "<\\/script")}</script></head><body><div id="root"></div></body></html>`;
 
@@ -24,6 +36,7 @@ type Context = {
 	selection: string[];
 	part: string | null;
 	assets: string;
+	versions: Record<string, number>;
 	svg: boolean;
 	depth: number;
 	instance?: string;
@@ -48,7 +61,10 @@ function build(doc: Document, id: string, context: Context): Element | null {
 	for (const [key, value] of Object.entries({ ...node.attrs, ...patch?.attrs })) {
 		if (value === false || value === null || value === undefined || key.toLowerCase().startsWith("on")) continue;
 		const text = value === true ? "" : String(value);
-		element.setAttribute(key, text.startsWith("assets/") ? convertFileSrc(`${context.assets}/${text}`) : text);
+		const version = context.versions[text];
+		let resolved = text;
+		if (text.startsWith("assets/")) resolved = convertFileSrc(`${context.assets}/${text}`) + (version ? `?v=${version}` : "");
+		element.setAttribute(key, resolved);
 	}
 	for (const [key, value] of Object.entries(node.style)) {
 		(element as HTMLElement).style.setProperty(
@@ -67,9 +83,75 @@ function build(doc: Document, id: string, context: Context): Element | null {
 	return element;
 }
 
+type Row = { label: string; value: string; swatch?: string; title?: string };
+
+function readColor(color: string) {
+	const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+	if (!context) return null;
+	context.fillStyle = color;
+	context.fillRect(0, 0, 1, 1);
+	const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+	if (alpha === 0) return null;
+	const hex = `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+	return { hex: alpha < 255 ? `${hex} ${Math.round((alpha / 255) * 100)}%` : hex, swatch: color };
+}
+
+function sides(top: string, right: string, bottom: string, left: string) {
+	const [t, r, b, l] = [top, right, bottom, left].map((value) => String(Math.round(parseFloat(value) * 100) / 100));
+	if (t === r && r === b && b === l) return t;
+	if (t === b && r === l) return `${t} ${r}`;
+	return `${t} ${r} ${b} ${l}`;
+}
+
+export function computedRows(element: HTMLElement) {
+	const style = getComputedStyle(element);
+	const rect = element.getBoundingClientRect();
+	const families = style.fontFamily.split(",").map((family) => family.trim().replace(/^["']|["']$/g, ""));
+	const typography: Row[] = [
+		{ label: "Font", value: families[0] ?? "", title: style.fontFamily },
+		{ label: "Weight", value: style.fontWeight },
+		{ label: "Size", value: `${parseFloat(style.fontSize)} / ${style.lineHeight === "normal" ? "normal" : parseFloat(style.lineHeight)}` },
+	];
+	if (style.letterSpacing !== "normal") typography.push({ label: "Tracking", value: style.letterSpacing });
+	const color = readColor(style.color);
+	if (color) typography.push({ label: "Color", value: color.hex, swatch: color.swatch });
+
+	const layout: Row[] = [
+		{ label: "Size", value: `${Math.round(rect.width * 100) / 100} × ${Math.round(rect.height * 100) / 100}` },
+		{ label: "Display", value: style.display },
+		{ label: "Padding", value: sides(style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft) },
+		{ label: "Margin", value: sides(style.marginTop, style.marginRight, style.marginBottom, style.marginLeft) },
+	];
+	if (style.display.includes("flex") || style.display.includes("grid"))
+		layout.push({ label: "Gap", value: (style.rowGap === style.columnGap ? style.rowGap : `${style.rowGap} ${style.columnGap}`).replace(/px/g, "") });
+
+	const fill: Row[] = [];
+	const background = readColor(style.backgroundColor);
+	if (background) fill.push({ label: "Background", value: background.hex, swatch: background.swatch });
+	if (style.backgroundImage !== "none") fill.push({ label: "Image", value: style.backgroundImage, title: style.backgroundImage });
+	const border = parseFloat(style.borderTopWidth) > 0 ? readColor(style.borderTopColor) : null;
+	if (border) fill.push({ label: "Border", value: `${parseFloat(style.borderTopWidth)} ${style.borderTopStyle} ${border.hex}`, swatch: border.swatch });
+	const radius = sides(style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius);
+	if (radius !== "0") fill.push({ label: "Radius", value: radius });
+	if (style.opacity !== "1") fill.push({ label: "Opacity", value: `${Math.round(parseFloat(style.opacity) * 100)}%` });
+	if (style.boxShadow !== "none") fill.push({ label: "Shadow", value: style.boxShadow, title: style.boxShadow });
+
+	return [
+		{ title: "Typography", rows: typography },
+		{ title: "Layout", rows: layout },
+		{ title: "Fill", rows: fill },
+	].filter((group) => group.rows.length > 0);
+}
+
 let captures = Promise.resolve();
 
-export async function capture(id: string, format: "png" | "jpeg" = "png", pixelRatio = 1) {
+export async function capture(
+	id: string,
+	format: "png" | "jpeg" = "png",
+	pixelRatio = 1,
+	mobile = false,
+	options: { measure?: boolean; project?: string } = {},
+) {
 	const previous = captures;
 	let release = () => {};
 	captures = new Promise((resolve) => {
@@ -77,7 +159,13 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 		setTimeout(resolve, 30000);
 	});
 	await previous;
-	const { snapshot, project } = useStore.getState();
+	const state = useStore.getState();
+	const project = options.project ? state.tabs.find((tab) => tab.id === options.project) : state.project;
+	const snapshot = options.project && options.project !== state.project?.id ? snapshotOf(options.project) : state.snapshot;
+	if (!snapshot) {
+		release();
+		throw new Error("The project is not open");
+	}
 	let rootId = id;
 	while (snapshot.nodes.get(rootId)?.parent) rootId = snapshot.nodes.get(rootId)?.parent ?? "";
 	const root = snapshot.nodes.get(rootId);
@@ -85,10 +173,12 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 		release();
 		throw new Error(`No node \`${id}\` on the canvas`);
 	}
-	const viewport = root.kind === "screen" ? root.frame.height : 900;
+	let viewport = root.kind === "screen" ? root.frame.height : 900;
+	if (mobile) viewport = MOBILE_HEIGHT;
+	const frameWidth = mobile ? MOBILE_WIDTH : root.frame.width;
 	const frame = document.createElement("iframe");
 	frame.srcdoc = srcDoc;
-	Object.assign(frame.style, { position: "fixed", left: "-100000px", top: "0", width: `${root.frame.width}px`, height: `${viewport}px`, border: "0" });
+	Object.assign(frame.style, { position: "fixed", left: "-100000px", top: "0", width: `${frameWidth}px`, height: `${viewport}px`, border: "0" });
 	const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
 	document.body.append(frame);
 	try {
@@ -97,7 +187,7 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 		const mount = doc?.getElementById("root");
 		if (!doc || !mount) throw new Error("Could not render the frame");
 		doc.documentElement.style.setProperty("--screen-h", `${viewport}px`);
-		doc.documentElement.style.setProperty("--screen-w", `${root.frame.width}px`);
+		doc.documentElement.style.setProperty("--screen-w", `${frameWidth}px`);
 		const theme = doc.getElementById("theme");
 		if (theme) theme.textContent = snapshot.theme;
 		const element = build(doc, rootId, {
@@ -106,6 +196,7 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 			selection: [],
 			part: null,
 			assets: project.path,
+			versions: useStore.getState().assetVersions,
 			svg: false,
 			depth: 0,
 		}) as HTMLElement | null;
@@ -128,6 +219,39 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 			),
 			new Promise((resolve) => setTimeout(resolve, 5000)),
 		]);
+		if (options.measure) {
+			const origin = target.getBoundingClientRect();
+			const round = (value: number) => Math.round(value * 100) / 100;
+			const elements = [target, ...target.querySelectorAll<HTMLElement>("*")].filter((element) => !element.parentElement?.closest("svg"));
+			const lines = elements.slice(0, 600).map((element) => {
+				const rect = element.getBoundingClientRect();
+				const own = [...element.childNodes]
+					.filter((child) => child.nodeType === 3)
+					.map((child) => child.textContent ?? "")
+					.join(" ")
+					.replace(/\s+/g, " ")
+					.trim();
+				const rows = computedRows(element)
+					.flatMap((group) => {
+						if (group.title === "Typography")
+							return own ? group.rows.map((row) => (row.label === "Size" ? { ...row, label: "Font size" } : row)) : [];
+						return group.rows.filter((row) => row.label !== "Size");
+					})
+					.map((row) => {
+						if (row.label !== "Shadow") return row;
+						const layers = row.value.split(/,(?![^(]*\))/).filter((layer) => !layer.includes("rgba(0, 0, 0, 0)"));
+						return { ...row, value: layers.join(",").trim() };
+					})
+					.filter((row) => !["", "0", "normal"].includes(row.value) && !(row.label === "Display" && ["block", "inline"].includes(row.value)))
+					.map((row) => `${row.label} ${row.value}`);
+				const node = element.getAttribute("data-node") ?? "";
+				const instance = element.getAttribute("data-id");
+				const head = `${node}${instance && instance !== node ? ` (instance ${instance})` : ""} <${element.tagName.toLowerCase()}> x=${round(rect.left - origin.left)} y=${round(rect.top - origin.top)} w=${round(rect.width)} h=${round(rect.height)}`;
+				return [head, ...rows, ...(own ? [JSON.stringify(own.slice(0, 80))] : [])].join(" · ");
+			});
+			if (elements.length > 600) lines.push(`… ${elements.length - 600} more elements: call get_computed on a deeper id`);
+			return lines.join("\n");
+		}
 		const inlined = new Map<string, Promise<string | null>>();
 		const inline = (src: string) => {
 			if (src.startsWith("data:")) return Promise.resolve(null);
@@ -182,9 +306,9 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 				element.style.backgroundImage = next;
 			}),
 		);
-		const width = rootId === id ? root.frame.width : Math.max(target.offsetWidth, 1);
+		const width = rootId === id ? frameWidth : Math.max(target.offsetWidth, 1);
 		let height = Math.max(target.offsetHeight, 1);
-		if (rootId === id && root.kind === "screen") height = root.frame.height;
+		if (rootId === id && root.kind === "screen") height = mobile ? Math.max(height, viewport) : viewport;
 		const transparent = format === "png" && (rootId !== id || root.kind === "component");
 		const color = doc.defaultView?.getComputedStyle(element).backgroundColor;
 		const background = !color || color === "rgba(0, 0, 0, 0)" ? "#ffffff" : color;
@@ -240,9 +364,11 @@ export const Frame = memo(function Frame({
 	onWheel,
 	onPan,
 	onMenu,
+	mobile = false,
 }: {
 	id: string;
 	zoom: number;
+	mobile?: boolean;
 	onWheel: (input: WheelInput) => void;
 	onPan: (input: PanInput) => void;
 	onMenu: (point: { x: number; y: number }) => void;
@@ -252,6 +378,7 @@ export const Frame = memo(function Frame({
 	const [contentHeight, setContentHeight] = useState(0);
 	const [background, setBackground] = useState("");
 	const snapshot = useStore((state) => state.snapshot);
+	const assetVersions = useStore((state) => state.assetVersions);
 	const selected = useStore((state) => state.selected);
 	const selection = useStore((state) => state.selection);
 	const part = useStore((state) => state.part);
@@ -281,9 +408,11 @@ export const Frame = memo(function Frame({
 	useEffect(() => {
 		const html = ref.current?.contentDocument?.documentElement;
 		if (!ready || !html || !root?.frame) return;
-		html.style.setProperty("--screen-h", `${root.kind === "screen" ? root.frame.height : 900}px`);
-		html.style.setProperty("--screen-w", `${root.frame.width}px`);
-	}, [ready, root?.kind, root?.frame?.width, root?.frame?.height]);
+		let screenHeight = root.kind === "screen" ? root.frame.height : 900;
+		if (mobile) screenHeight = MOBILE_HEIGHT;
+		html.style.setProperty("--screen-h", `${screenHeight}px`);
+		html.style.setProperty("--screen-w", `${mobile ? MOBILE_WIDTH : root.frame.width}px`);
+	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height]);
 
 	useEffect(() => {
 		const theme = ref.current?.contentDocument?.getElementById("theme");
@@ -304,14 +433,16 @@ export const Frame = memo(function Frame({
 		};
 		walk(id);
 		const marks = selection.filter((item) => seen.has(item));
-		return `${parts.join("\n")}#${marks.join()}#${selected && seen.has(selected) ? `${selected}:${part}` : ""}`;
-	}, [snapshot, id, selection, selected, part]);
+		const content = parts.join("\n");
+		const stamps = Object.entries(assetVersions).filter(([path]) => content.includes(path));
+		return `${content}#${marks.join()}#${selected && seen.has(selected) ? `${selected}:${part}` : ""}#${stamps.join()}`;
+	}, [snapshot, id, selection, selected, part, assetVersions]);
 
 	useEffect(() => {
 		const doc = ref.current?.contentDocument;
 		const mount = doc?.getElementById("root");
 		if (!ready || !doc || !mount || typing.current) return;
-		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", svg: false, depth: 0 });
+		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", versions: assetVersions, svg: false, depth: 0 });
 		mount.replaceChildren(...(element ? [element] : []));
 	}, [ready, signature, id, dataDir, project?.path]);
 
@@ -439,11 +570,12 @@ export const Frame = memo(function Frame({
 		setReady(true);
 	}
 
-	const shown = root?.kind === "screen" ? (root.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
+	let shown = root?.kind === "screen" ? (root.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
+	if (mobile) shown = Math.max(contentHeight, MOBILE_HEIGHT);
 
 	useEffect(() => {
-		if (project && shown > 0) api.reportHeight(project.id, id, shown).catch(() => undefined);
-	}, [project, id, shown]);
+		if (project && shown > 0) api.reportHeight(project.id, mobile ? `${id}:mobile` : id, shown).catch(() => undefined);
+	}, [project, id, shown, mobile]);
 
 	if (!root?.frame) return null;
 
@@ -454,17 +586,19 @@ export const Frame = memo(function Frame({
 	let height = Math.max(root.frame.height, contentHeight, 80);
 	if (root.kind === "screen") height = root.frame.height;
 	if (component) height = contentHeight || root.frame.height || 80;
+	if (mobile) height = shown;
+	const width = mobile ? MOBILE_WIDTH : frame.width;
 	const picked = selection.includes(id);
 	let ringColor = component ? "transparent" : "var(--frame-edge)";
 	if (picked) ringColor = "var(--primary)";
 	if (agent) ringColor = agent.css;
 	const ringWidth = (picked || agent ? 2 : 1) / zoom;
-	const left = frame.x + (shift?.x ?? 0);
+	const left = frame.x + (mobile ? frame.width + MOBILE_GAP : 0) + (shift?.x ?? 0);
 	const top = frame.y + (shift?.y ?? 0);
 	const pixels = zoom * devicePixelRatio;
 	const snapX = Math.round(left * pixels);
 	const snapY = Math.round(top * pixels);
-	const snap = `translate(${snapX / pixels - left}px, ${snapY / pixels - top}px) scale(${(Math.round((left + frame.width) * pixels) - snapX) / (frame.width * pixels)}, ${(Math.round((top + height) * pixels) - snapY) / (height * pixels)})`;
+	const snap = `translate(${snapX / pixels - left}px, ${snapY / pixels - top}px) scale(${(Math.round((left + width) * pixels) - snapX) / (width * pixels)}, ${(Math.round((top + height) * pixels) - snapY) / (height * pixels)})`;
 
 	async function saveReference() {
 		if (!project) return;
@@ -517,17 +651,22 @@ export const Frame = memo(function Frame({
 	}
 
 	return (
-		<div data-frame={id} className={cn("group/frame absolute", shift && "z-10")} style={{ left, top, width: frame.width, height }}>
+		<div
+			data-frame={mobile ? undefined : id}
+			data-mobile={mobile ? id : undefined}
+			className={cn("group/frame absolute", shift && "z-10")}
+			style={{ left, top, width, height }}
+		>
 			<div
 				className={cn("absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "invisible")}
-				style={{ transform: `scale(${1 / zoom})`, width: frame.width * zoom }}
+				style={{ transform: `scale(${1 / zoom})`, width: width * zoom }}
 			>
 				<button
 					type="button"
 					onPointerDown={startMove}
 					className={cn("cursor-grab truncate text-xs text-muted-foreground hover:text-foreground active:cursor-grabbing", picked && "text-primary")}
 				>
-					<Truncated text={root.name || root.kind || id} className="block" />
+					<Truncated text={mobile ? `${root.name || id} · Mobile` : root.name || root.kind || id} className="block" />
 				</button>
 				{cursor && agent && (
 					<span
@@ -553,7 +692,7 @@ export const Frame = memo(function Frame({
 			<iframe
 				ref={ref}
 				title={root.name ?? id}
-				data-root={id}
+				data-root={mobile ? undefined : id}
 				srcDoc={srcDoc}
 				onLoad={handleLoad}
 				scrolling="no"

@@ -4,6 +4,8 @@ export type RootKind = "screen" | "section" | "component";
 export type Frame = { x: number; y: number; width: number; height: number };
 export type Provider = "claude" | "codex";
 
+export type ShareState = { url: string; live: boolean };
+
 export type ProjectMeta = { id: string; name: string; created: number; updated: number; icon: string | null; path: string };
 
 export type SkillHit = { id: string; source: string; skillId: string; name: string; installs: number };
@@ -126,9 +128,11 @@ export const api = {
 	openPreview: (projectId: string, root: string) => invoke<string>("open_preview", { projectId, root }),
 	publishShare: (projectId: string) => invoke<string>("publish_share", { projectId }),
 	unpublishShare: (projectId: string) => invoke<void>("unpublish_share", { projectId }),
-	shareLink: (projectId: string) => invoke<string | null>("share_link", { projectId }),
+	shareState: (projectId: string) => invoke<ShareState | null>("share_state", { projectId }),
+	setShareLive: (projectId: string, live: boolean) => invoke<void>("set_share_live", { projectId, live }),
 	openProject: (id: string, updates: Channel<ArrayBuffer>) => invoke<ArrayBuffer>("open_project", { id, updates }),
 	dataDir: () => invoke<string>("data_dir"),
+	executable: () => invoke<string>("executable"),
 	renameProject: (id: string, name: string) => invoke<ProjectMeta>("rename_project", { id, name }),
 	setProjectIcon: (id: string, path: string | null) => invoke<ProjectMeta>("set_project_icon", { id, path }),
 	deleteProject: (id: string) => invoke<void>("delete_project", { id }),
@@ -139,6 +143,7 @@ export const api = {
 	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),
 	installSkill: (source: string, skill: string) => invoke<string>("install_skill", { source, skill }),
 	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),
+	pasteFrames: (sourceId: string, ids: string[], projectId: string, page: string) => invoke<string[]>("paste_frames", { sourceId, ids, projectId, page }),
 	undo: (projectId: string, redo: boolean) => invoke<boolean>("undo", { projectId, redo }),
 	agentSend: (request: TurnRequest, events: Channel<AgentEvent>) => invoke<void>("agent_send", { request, events }),
 	agentCancel: (sessionId: string) => invoke<void>("agent_cancel", { sessionId }),

@@ -9,6 +9,9 @@ use crate::doc::{AGENT, EditReport};
 use crate::memory::{self, Front, Kind, Scope, Status};
 use crate::{Paths, SettingsState, skills};
 
+const PLACEHOLDER: &[u8] = include_bytes!("../placeholder.png");
+static IMAGE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+
 pub fn definitions() -> Value {
     let node = json!({
         "type": "object",
@@ -29,7 +32,7 @@ pub fn definitions() -> Value {
     json!([
         {
             "name": "get_document",
-            "description": "Without `id`: an outline of the root screens, sections and components with their frames. With `id`: the HTML of that subtree, where data-id holds node ids.",
+            "description": "Without `id`: an outline of the root screens, sections and components with their frames. With `id`: the HTML of that subtree, where data-id holds node ids. A large subtree comes back with its deeper elements collapsed: call get_document again with a collapsed element's id to read it, never give up because a screen is large.",
             "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } } },
             "annotations": { "readOnlyHint": true }
         },
@@ -66,7 +69,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "generate_image",
-            "description": "Create image assets. mode ai renders `prompt` with the configured image provider and returns an assets/ path to use as an img src.",
+            "description": "Create image assets. mode ai starts rendering `prompt` with the configured image provider in the background and immediately returns the assets/ path to use as an img src; the image appears on the canvas when ready.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -150,10 +153,6 @@ pub fn definitions() -> Value {
     ])
 }
 
-fn text(value: impl Into<String>) -> Value {
-    json!({ "type": "text", "text": value.into() })
-}
-
 fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
     args[key]
         .as_str()
@@ -219,6 +218,41 @@ pub fn edit(project: &Project, turn: &TurnContext, mut ops: Vec<Value>) -> EditR
     report
 }
 
+pub async fn capture(
+    app: &AppHandle,
+    project_id: &str,
+    id: &str,
+    mobile: bool,
+    mode: &str,
+    scale: f64,
+) -> Result<String> {
+    let request = uuid::Uuid::new_v4().to_string();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.state::<crate::Captures>()
+        .0
+        .lock()
+        .expect("captures poisoned")
+        .insert(request.clone(), sender);
+    app.emit(
+        "capture",
+        json!({ "request": request, "project": project_id, "root": id, "mobile": mobile, "mode": mode, "scale": scale }),
+    )?;
+    let result = tokio::time::timeout(std::time::Duration::from_secs(60), receiver).await;
+    app.state::<crate::Captures>()
+        .0
+        .lock()
+        .expect("captures poisoned")
+        .remove(&request);
+    result
+        .map_err(|_| anyhow!("The app did not answer; is UI Designer running?"))?
+        .map_err(|_| anyhow!("The capture was cancelled"))?
+        .map_err(|error| anyhow!(error))
+}
+
+pub fn text(value: impl Into<String>) -> Value {
+    json!({ "type": "text", "text": value.into() })
+}
+
 pub async fn call(app: &AppHandle, turn: &TurnContext, name: &str, args: Value) -> Value {
     match run(app, turn, name, &args).await {
         Ok(content) => json!({ "content": content }),
@@ -279,30 +313,22 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                 nodes: vec![root.clone()],
                 reading: true,
             });
-            let request = uuid::Uuid::new_v4().to_string();
-            let (sender, receiver) = tokio::sync::oneshot::channel();
-            app.state::<crate::Captures>()
-                .0
-                .lock()
-                .expect("captures poisoned")
-                .insert(request.clone(), sender);
-            app.emit(
-                "capture",
-                json!({ "request": request, "project": turn.project_id, "root": root }),
-            )?;
-            let result = tokio::time::timeout(std::time::Duration::from_secs(30), receiver).await;
-            app.state::<crate::Captures>()
-                .0
-                .lock()
-                .expect("captures poisoned")
-                .remove(&request);
-            let data = result
-                .map_err(|_| anyhow!("The app did not return a screenshot; is the project open?"))?
-                .map_err(|_| anyhow!("The screenshot was cancelled"))?
-                .map_err(|error| anyhow!(error))?;
-            Ok(vec![
-                json!({ "type": "image", "data": data, "mimeType": "image/png" }),
-            ])
+            let widths = match project.document.responsive(&root) {
+                true => vec![None, Some(crate::doc::MOBILE_WIDTH)],
+                false => vec![None],
+            };
+            let mut content = Vec::new();
+            for width in widths {
+                let data =
+                    capture(app, &turn.project_id, &root, width.is_some(), "image", 1.0).await?;
+                if width.is_some() {
+                    content.push(text(
+                        "The same screen at 390 px, as the canvas shows its mobile view:",
+                    ));
+                }
+                content.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
+            }
+            Ok(content)
         }
         "delegate" => {
             let count = turn
@@ -414,19 +440,31 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                 .lock()
                 .expect("settings poisoned")
                 .image_provider;
-            let bytes = provider
-                .generate(
-                    required(args, "prompt")?,
-                    args["size"].as_str().unwrap_or("1024x1024"),
-                )
-                .await?;
+            let prompt = required(args, "prompt")?.to_string();
+            let size = args["size"].as_str().unwrap_or("1024x1024").to_string();
             let file = format!(
                 "assets/{}.png",
                 &uuid::Uuid::new_v4().simple().to_string()[..10]
             );
-            std::fs::write(project()?.dir.join(&file), bytes)?;
+            let dir = project()?.dir.clone();
+            std::fs::write(dir.join(&file), PLACEHOLDER)?;
+            let (app, project_id, path) = (app.clone(), turn.project_id.clone(), file.clone());
+            tauri::async_runtime::spawn(async move {
+                let result = async {
+                    let _slot = IMAGE_SLOTS.acquire().await?;
+                    let bytes = provider.generate(&prompt, &size).await?;
+                    std::fs::write(dir.join(&path), bytes)?;
+                    anyhow::Ok(())
+                }
+                .await;
+                let _ = app.emit(
+                    "asset-ready",
+                    json!({ "project": project_id, "path": path, "error": result.err().map(|error| format!("{error:#}")) }),
+                );
+                crate::share::schedule(&app, &project_id);
+            });
             Ok(vec![text(format!(
-                "Saved {file}. Use it as the src of an img node."
+                "Generating {file} in the background (about a minute). Use it as the img src right away and keep working: the canvas shows a gray placeholder until the image lands, so never wait for it, regenerate it or judge it in view_frame."
             ))])
         }
         "read_skill" => {

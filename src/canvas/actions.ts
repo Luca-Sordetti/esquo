@@ -1,6 +1,6 @@
 import { writeImage, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { capture } from "@/canvas/frame";
+import { canvasWidth, capture, isResponsive, MOBILE_HEIGHT } from "@/canvas/frame";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { pageOf, useStore } from "@/lib/store";
@@ -29,6 +29,31 @@ export async function deleteSelection() {
 		.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
 	for (const failed of report.failed) toast.add({ title: "Could not delete", description: failed.error, type: "error" });
 	select(null);
+}
+
+let copied: { project: string; ids: string[] } | null = null;
+
+export function copyFrames() {
+	const { project, snapshot, selection } = useStore.getState();
+	const ids = selection.filter((id) => snapshot.roots.includes(id));
+	if (!project || ids.length === 0) return false;
+	copied = { project: project.id, ids };
+	toast.add({ title: ids.length === 1 ? "Frame copied" : `${ids.length} frames copied`, type: "success" });
+	return true;
+}
+
+export async function pasteFrames() {
+	const { project, snapshot, page, selectMany } = useStore.getState();
+	if (!project || !copied) return false;
+	try {
+		const target = snapshot.pages.some((item) => item.id === page) ? (page as string) : snapshot.pages[0].id;
+		const ids = await api.pasteFrames(copied.project, copied.ids, project.id, target);
+		selectMany(ids);
+		if (ids[0]) useStore.setState({ reveal: { id: ids[0], at: Date.now() } });
+	} catch (error) {
+		toast.add({ title: "Could not paste", description: errorMessage(error), type: "error" });
+	}
+	return true;
 }
 
 export async function exportSelection(format: "png" | "jpeg") {
@@ -77,9 +102,12 @@ export async function tidyUp(ids: string[]) {
 	const { project, snapshot } = useStore.getState();
 	if (!project || ids.length < 2) return;
 	const boxes = ids.flatMap((id) => {
-		const frame = snapshot.nodes.get(id)?.frame;
+		const node = snapshot.nodes.get(id);
+		const frame = node?.frame;
 		const shown = document.querySelector<HTMLElement>(`[data-frame="${id}"]`)?.offsetHeight;
-		return frame ? [{ id, frame, height: shown || Math.max(frame.height, 400) }] : [];
+		const mobile = document.querySelector<HTMLElement>(`[data-mobile="${id}"]`)?.offsetHeight ?? MOBILE_HEIGHT;
+		const height = Math.max(shown || Math.max(frame?.height ?? 0, 400), isResponsive(node) ? mobile : 0);
+		return frame ? [{ id, frame, width: canvasWidth(node), height }] : [];
 	});
 	const sorted = [...boxes].sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x);
 	const rows: (typeof boxes)[] = [];
@@ -97,7 +125,7 @@ export async function tidyUp(ids: string[]) {
 		let x = left;
 		for (const box of row.sort((a, b) => a.frame.x - b.frame.x)) {
 			ops.push({ op: "update", id: box.id, frame: { ...box.frame, x, y } });
-			x += box.frame.width + 160;
+			x += box.width + 160;
 		}
 		y += Math.max(...row.map((box) => box.height)) + 160;
 	}

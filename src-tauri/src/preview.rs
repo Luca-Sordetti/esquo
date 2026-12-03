@@ -8,7 +8,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use crate::Paths;
-use crate::doc::Document;
+use crate::doc::store::Project;
 use crate::doc::store::Projects;
 
 pub const TAILWIND: &str =
@@ -23,6 +23,84 @@ document.addEventListener("click", (event) => {
 	else location.href = target.dataset.link;
 });
 document.addEventListener("submit", (event) => event.preventDefault());
+document.addEventListener("click", (event) => {
+	const summary = event.target.closest("summary");
+	const details = summary?.parentElement;
+	if (!details || details.tagName !== "DETAILS" || details.dataset.animating || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+	event.preventDefault();
+	const closing = details.open;
+	const start = details.offsetHeight;
+	details.open = !closing;
+	const end = details.offsetHeight;
+	if (closing) details.open = true;
+	details.dataset.animating = "true";
+	details.style.overflow = "hidden";
+	details.animate({ height: [`${start}px`, `${end}px`] }, { duration: 250, easing: "cubic-bezier(0.2, 0, 0, 1)" }).onfinish = () => {
+		if (closing) details.open = false;
+		details.style.overflow = "";
+		delete details.dataset.animating;
+	};
+});
+const carousel = (track) => {
+	const items = [...track.children];
+	const start = items[0]?.offsetLeft ?? 0;
+	let active = 0;
+	items.forEach((item, index) => {
+		if (Math.abs(item.offsetLeft - start - track.scrollLeft) < Math.abs(items[active].offsetLeft - start - track.scrollLeft)) active = index;
+	});
+	const dots = [...(track.closest("[data-carousel]")?.querySelectorAll("[data-carousel-dot]") ?? [])];
+	dots.forEach((dot, index) => (index === active ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current")));
+	return { items, start, active };
+};
+for (const track of document.querySelectorAll("[data-carousel-track]")) carousel(track);
+document.addEventListener("scroll", (event) => event.target.matches?.("[data-carousel-track]") && carousel(event.target), true);
+const closeMenus = (except) => {
+	for (const menu of document.querySelectorAll("[data-menu][data-open]")) {
+		if (menu === except || menu.contains(except)) continue;
+		menu.removeAttribute("data-open");
+		menu.querySelector("[data-menu-content]")?.setAttribute("hidden", "");
+		menu.querySelector("[data-menu-trigger]")?.setAttribute("aria-expanded", "false");
+	}
+};
+document.addEventListener("keydown", (event) => event.key === "Escape" && closeMenus(null));
+document.addEventListener("click", (event) => {
+	const control = event.target.closest("[data-carousel-prev], [data-carousel-next], [data-carousel-dot]");
+	const track = control?.closest("[data-carousel]")?.querySelector("[data-carousel-track]");
+	if (control && track) {
+		event.preventDefault();
+		const { items, start, active } = carousel(track);
+		const dots = [...control.closest("[data-carousel]").querySelectorAll("[data-carousel-dot]")];
+		let target = dots.indexOf(control);
+		if (control.hasAttribute("data-carousel-next")) target = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2 ? 0 : active + 1;
+		if (control.hasAttribute("data-carousel-prev")) target = track.scrollLeft <= 2 ? items.length - 1 : active - 1;
+		const item = items[Math.max(0, Math.min(items.length - 1, target))];
+		if (item) track.scrollTo({ left: item.offsetLeft - start, behavior: "smooth" });
+	}
+	const tab = event.target.closest("[data-tab]");
+	const tabs = tab?.closest("[data-tabs]");
+	if (tab && tabs) {
+		const own = (selector) => [...tabs.querySelectorAll(selector)].filter((element) => element.closest("[data-tabs]") === tabs);
+		const index = own("[data-tab]").indexOf(tab);
+		own("[data-tab]").forEach((item, position) => item.setAttribute("aria-selected", String(position === index)));
+		own("[data-tab-panel]").forEach((panel, position) => (panel.hidden = position !== index));
+	}
+	const trigger = event.target.closest("[data-menu-trigger]");
+	const menu = trigger?.closest("[data-menu]");
+	if (menu) {
+		event.preventDefault();
+		const open = !menu.hasAttribute("data-open");
+		closeMenus(menu);
+		menu.toggleAttribute("data-open", open);
+		menu.querySelector("[data-menu-content]")?.toggleAttribute("hidden", !open);
+		trigger.setAttribute("aria-expanded", String(open));
+	} else {
+		closeMenus(event.target.closest("[data-menu-content]") && !event.target.closest("a, button") ? event.target : null);
+	}
+	const opener = event.target.closest("[data-dialog-open]");
+	if (opener) document.querySelector(`dialog[data-dialog="${CSS.escape(opener.dataset.dialogOpen)}"]`)?.showModal();
+	const dialog = event.target.closest("dialog");
+	if (dialog && (event.target === dialog || event.target.closest("[data-dialog-close]"))) dialog.close();
+});
 if (window.top === window) {
 	const back = document.createElement("a");
 	back.href = "index";
@@ -87,7 +165,9 @@ function zoomAt(factor, x, y) {
 	};
 	easing.frame = requestAnimationFrame(step);
 }
+let current = "";
 function show(page) {
+	current = page.id;
 	history.replaceState(null, "", `#${page.id}`);
 	for (const button of nav.children) button.setAttribute("aria-current", String(button.dataset.id === page.id));
 	world.replaceChildren();
@@ -139,7 +219,41 @@ for (const page of pages) {
 	nav.append(button);
 }
 if (pages.length < 2) nav.hidden = true;
-show(pages.find((page) => `#${page.id}` === location.hash) ?? pages.find((page) => page.frames.length > 0) ?? pages[0]);
+let saved = null;
+try {
+	saved = JSON.parse(sessionStorage.getItem("overview") ?? "null");
+	sessionStorage.removeItem("overview");
+} catch {}
+const initial =
+	pages.find((page) => page.id === saved?.page) ??
+	pages.find((page) => `#${page.id}` === location.hash) ??
+	pages.find((page) => page.frames.length > 0) ??
+	pages[0];
+show(initial);
+if (saved?.page === initial.id && saved.view) {
+	Object.assign(view, saved.view);
+	paint();
+}
+const known = {};
+setInterval(async () => {
+	if (document.hidden) return;
+	const versions = await fetch("versions.json", { cache: "no-store" })
+		.then((response) => (response.ok ? response.json() : null))
+		.catch(() => null);
+	if (!versions) return;
+	if (versions.index && versions.index !== version) {
+		try {
+			sessionStorage.setItem("overview", JSON.stringify({ page: current, view }));
+		} catch {}
+		location.reload();
+		return;
+	}
+	for (const preview of world.querySelectorAll("iframe")) {
+		const id = preview.getAttribute("src");
+		if (known[id] && versions[id] && known[id] !== versions[id]) preview.contentWindow?.location.reload();
+	}
+	Object.assign(known, versions);
+}, 4000);
 canvas.addEventListener(
 	"wheel",
 	(event) => {
@@ -190,6 +304,16 @@ window.addEventListener("pointercancel", release);
 canvas.addEventListener("click", (event) => moved && event.preventDefault(), true);
 canvas.addEventListener("dragstart", (event) => event.preventDefault());"#;
 
+const SHARED: &str = r#"if (window.top === window)
+	setInterval(async () => {
+		if (document.hidden) return;
+		const versions = await fetch("versions.json", { cache: "no-store" })
+			.then((response) => (response.ok ? response.json() : null))
+			.catch(() => null);
+		const current = versions?.[decodeURIComponent(location.pathname.split("/").pop())];
+		if (current && current !== version) location.reload();
+	}, 4000);"#;
+
 const LIVE: &str = r#"setInterval(async () => {
 	if (document.hidden) return;
 	const response = await fetch(location.pathname + "/version").catch(() => null);
@@ -211,8 +335,43 @@ pub fn mime(path: &std::path::Path) -> &'static str {
     }
 }
 
-pub fn page(document: &Document, root: &str, live: bool) -> Option<(String, u64)> {
-    let (name, width, html, theme) = document.render(root)?;
+pub fn assets(html: &str) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for (index, _) in html.match_indices("assets/") {
+        if !matches!(
+            html[..index].chars().last(),
+            Some('"' | '\'' | '(' | ' ' | ',')
+        ) {
+            continue;
+        }
+        let path: String = html[index..]
+            .chars()
+            .take_while(|c| {
+                !matches!(c, '"' | '\'' | '(' | ')' | ',' | '&' | '<' | '>' | '?')
+                    && !c.is_whitespace()
+            })
+            .collect();
+        if !paths.contains(&path) {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+pub fn page(project: &Project, root: &str, live: bool) -> Option<(String, u64)> {
+    let (name, width, mut html, theme) = project.document.render(root)?;
+    for path in assets(&html) {
+        let Ok(modified) =
+            std::fs::metadata(project.dir.join(&path)).and_then(|meta| meta.modified())
+        else {
+            continue;
+        };
+        let stamp = modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis())
+            .unwrap_or_default();
+        html = html.replace(&format!("\"{path}\""), &format!("\"{path}?v={stamp}\""));
+    }
     let page = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><script src=\"tailwind.js\"></script><style type=\"text/tailwindcss\">{theme}</style><style>body{{margin:0}}#screen{{min-height:100vh;background:#fff}}{}[data-link]{{cursor:pointer}}</style></head><body><div id=\"screen\">{html}</div>",
         escape(&name),
@@ -225,12 +384,14 @@ pub fn page(document: &Document, root: &str, live: bool) -> Option<(String, u64)
     let mut hasher = DefaultHasher::new();
     page.hash(&mut hasher);
     let version = hasher.finish();
-    let live = match live {
-        true => format!("const version = \"{version}\";\n{LIVE}"),
-        false => String::new(),
+    let refresh = match live {
+        true => LIVE,
+        false => SHARED,
     };
     Some((
-        format!("{page}<script>{LINKS}\n{live}</script></body></html>"),
+        format!(
+            "{page}<script>{LINKS}\nconst version = \"{version}\";\n{refresh}</script></body></html>"
+        ),
         version,
     ))
 }
@@ -353,7 +514,6 @@ fn route(app: &AppHandle, target: &str) -> (&'static str, &'static str, bool, Ve
     let Ok(project) = app.state::<Projects>().get(&paths.data, project_id) else {
         return not_found;
     };
-    let document = &project.document;
     match rest {
         [file] if file == "tailwind.js" => (
             "200 OK",
@@ -377,7 +537,7 @@ fn route(app: &AppHandle, target: &str) -> (&'static str, &'static str, bool, Ve
             }
         }
         [root, rest @ ..] if !root.is_empty() && (rest.is_empty() || rest == ["version"]) => {
-            let Some((html, version)) = page(document, root, true) else {
+            let Some((html, version)) = page(&project, root, true) else {
                 return not_found;
             };
             match rest.is_empty() {
@@ -395,23 +555,25 @@ fn route(app: &AppHandle, target: &str) -> (&'static str, &'static str, bool, Ve
                 ),
             }
         }
-        _ => {
-            let name = project.meta.lock().expect("meta poisoned").name.clone();
-            (
-                "200 OK",
-                "text/html; charset=utf-8",
-                false,
-                overview(document, &name).into_bytes(),
-            )
-        }
+        _ => (
+            "200 OK",
+            "text/html; charset=utf-8",
+            false,
+            overview(&project).0.into_bytes(),
+        ),
     }
 }
 
-pub fn overview(document: &Document, name: &str) -> String {
-    let pages = document.layout().to_string().replace("</", "<\\/");
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><style>{OVERVIEW_STYLE}</style></head><body><header><h1>{}</h1><nav aria-label=\"Pages\"></nav></header><main id=\"canvas\"><div id=\"world\"></div></main><script>const pages = {pages};\n{OVERVIEW_SCRIPT}</script></body></html>",
-        escape(name),
-        escape(name)
-    )
+pub fn overview(project: &Project) -> (String, u64) {
+    let name = project.meta.lock().expect("meta poisoned").name.clone();
+    let pages = project.document.layout().to_string().replace("</", "<\\/");
+    let mut hasher = DefaultHasher::new();
+    (&name, &pages).hash(&mut hasher);
+    let version = hasher.finish();
+    let html = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><style>{OVERVIEW_STYLE}</style></head><body><header><h1>{}</h1><nav aria-label=\"Pages\"></nav></header><main id=\"canvas\"><div id=\"world\"></div></main><script>const pages = {pages};\nconst version = \"{version}\";\n{OVERVIEW_SCRIPT}</script></body></html>",
+        escape(&name),
+        escape(&name)
+    );
+    (html, version)
 }

@@ -32,7 +32,7 @@ export function pageOf(snapshot: Snapshot, root: string) {
 	return snapshot.pages.some((item) => item.id === page) ? (page as string) : snapshot.pages[0].id;
 }
 
-export type SettingsTab = "general" | "images" | "skills" | "learn";
+export type SettingsTab = "general" | "images" | "skills" | "learn" | "connect";
 
 export type SignalDraft = { nodeId: string; verdict: "like" | "dislike" };
 
@@ -50,6 +50,7 @@ type State = {
 	reveal: { id: string; at: number } | null;
 	chat: Chat;
 	cursors: Record<string, { label: string; slot: number; root: string; node: string; action: "editing" | "reading" }>;
+	assetVersions: Record<string, number>;
 	following: string | null;
 	models: Record<Provider, ModelOption[]> | null;
 	signalDraft: SignalDraft | null;
@@ -98,6 +99,11 @@ export function newChat(previous?: Chat): Chat {
 
 let current: Y.Doc | null = null;
 const docs = new Map<string, Y.Doc>();
+
+export function snapshotOf(projectId: string) {
+	const doc = docs.get(projectId);
+	return doc ? read(doc) : null;
+}
 const parked = new Map<string, { page: string | null; chat: string }>();
 
 function read(doc: Y.Doc): Snapshot {
@@ -154,6 +160,7 @@ export const useStore = create<State>((set, get) => ({
 		turns: [],
 	},
 	cursors: {},
+	assetVersions: {},
 	following: null,
 	models: null,
 	signalDraft: null,

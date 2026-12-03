@@ -280,9 +280,25 @@ async fn unpublish_share(
 }
 
 #[tauri::command(async)]
-fn share_link(paths: State<Paths>, project_id: String) -> CommandResult<Option<String>> {
+fn share_state(
+    paths: State<Paths>,
+    project_id: String,
+) -> CommandResult<Option<share::ShareState>> {
     let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
-    Ok(share::link(&dir))
+    Ok(share::state(&dir))
+}
+
+#[tauri::command(async)]
+fn set_share_live(
+    app: AppHandle,
+    paths: State<Paths>,
+    project_id: String,
+    live: bool,
+) -> CommandResult<()> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    share::set_live(&dir, live).map_err(fail)?;
+    share::schedule(&app, &project_id);
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -364,6 +380,11 @@ fn delete_chat(paths: State<Paths>, project_id: String, id: String) -> CommandRe
 #[tauri::command(async)]
 fn data_dir(paths: State<Paths>) -> PathBuf {
     paths.data.clone()
+}
+
+#[tauri::command(async)]
+fn executable() -> CommandResult<PathBuf> {
+    std::env::current_exe().map_err(fail)
 }
 
 #[tauri::command(async)]
@@ -525,7 +546,67 @@ fn delete_design_system(paths: State<Paths>, id: String) -> CommandResult<()> {
 }
 
 #[tauri::command(async)]
+fn paste_frames(
+    app: AppHandle,
+    paths: State<Paths>,
+    projects: State<Projects>,
+    source_id: String,
+    ids: Vec<String>,
+    project_id: String,
+    page: String,
+) -> CommandResult<Vec<String>> {
+    let source = projects.get(&paths.data, &source_id).map_err(fail)?;
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    let mut ops: Vec<Value> = Vec::new();
+    if source_id != project_id {
+        let existing: Vec<String> = project
+            .document
+            .roots()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
+        let missing: Vec<String> = source
+            .document
+            .components_used(&ids)
+            .into_iter()
+            .filter(|id| !existing.contains(id))
+            .collect();
+        ops.extend(source.document.copy_ops(&missing, false));
+    }
+    let components = ops.len();
+    ops.extend(source.document.copy_ops(&ids, true));
+    if ops.len() == components {
+        return Err("Select frames to copy first".to_string());
+    }
+    let mut previous: Option<String> = None;
+    for (index, op) in ops.iter_mut().enumerate() {
+        op["page"] = Value::String(page.clone());
+        if let Some(previous) = previous.filter(|_| index != components) {
+            op["beside"] = Value::String(previous);
+        }
+        previous = op["node"]["id"].as_str().map(str::to_string);
+    }
+    let roots: Vec<Option<String>> = ops
+        .iter()
+        .map(|op| op["node"]["id"].as_str().map(str::to_string))
+        .collect();
+    let report = project.edit(ops, doc::LOCAL);
+    let pasted: Vec<String> = report
+        .applied
+        .iter()
+        .filter(|applied| applied.index >= components)
+        .filter_map(|applied| roots.get(applied.index).cloned().flatten())
+        .collect();
+    if let (true, Some(failed)) = (pasted.is_empty(), report.failed.first()) {
+        return Err(failed.error.clone());
+    }
+    share::schedule(&app, &project_id);
+    Ok(pasted)
+}
+
+#[tauri::command(async)]
 fn apply_ops(
+    app: AppHandle,
     paths: State<Paths>,
     projects: State<Projects>,
     project_id: String,
@@ -550,6 +631,7 @@ fn apply_ops(
         })
         .collect();
     let report = project.edit(ops, doc::LOCAL);
+    share::schedule(&app, &project_id);
     for (index, id, before) in edits {
         if !report.applied.iter().any(|applied| applied.index == index) {
             continue;
@@ -572,15 +654,18 @@ fn apply_ops(
 
 #[tauri::command(async)]
 fn undo(
+    app: AppHandle,
     paths: State<Paths>,
     projects: State<Projects>,
     project_id: String,
     redo: bool,
 ) -> CommandResult<bool> {
-    Ok(projects
+    let changed = projects
         .get(&paths.data, &project_id)
         .map_err(fail)?
-        .undo(redo))
+        .undo(redo);
+    share::schedule(&app, &project_id);
+    Ok(changed)
 }
 
 #[tauri::command]
@@ -834,6 +919,7 @@ pub fn run() {
             app.manage(Paths { data, bundled });
             app.manage(Mutex::new(settings));
             let listener = mcp::server::bind()?;
+            mcp::external::publish(&app.state::<Paths>().data, mcp::server::address())?;
             tauri::async_runtime::spawn(mcp::server::listen(app.handle().clone(), listener));
             let previews = preview::bind()?;
             tauri::async_runtime::spawn(preview::listen(app.handle().clone(), previews));
@@ -845,7 +931,9 @@ pub fn run() {
             apply_design_system,
             delete_design_system,
             capture_done,
+            executable,
             report_height,
+            paste_frames,
             write_export,
             list_projects,
             default_location,
@@ -856,7 +944,8 @@ pub fn run() {
             open_preview,
             publish_share,
             unpublish_share,
-            share_link,
+            share_state,
+            set_share_live,
             open_project,
             data_dir,
             rename_project,

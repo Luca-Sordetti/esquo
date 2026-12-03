@@ -15,8 +15,13 @@ pub const AGENT: &str = "agent";
 pub const LOAD: &str = "load";
 
 const BLOCKED_TAGS: [&str; 5] = ["script", "iframe", "object", "embed", "base"];
+const HTML_BUDGET: usize = 40_000;
 const VOID_TAGS: [&str; 8] = ["img", "input", "br", "hr", "meta", "link", "source", "wbr"];
 const ROOT_GAP: f64 = 160.0;
+pub const MOBILE_WIDTH: f64 = 390.0;
+pub const MOBILE_HEIGHT: f64 = 844.0;
+pub const MOBILE_GAP: f64 = 80.0;
+const RESPONSIVE_FROM: f64 = 1024.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -294,6 +299,39 @@ impl Document {
         Some(Frame { height, ..frame })
     }
 
+    fn is_responsive<T: ReadTxn>(&self, txn: &T, id: &str) -> bool {
+        self.node(txn, id).is_some_and(|map| {
+            Self::string(&map, txn, "kind").as_deref() == Some("screen")
+                && Self::frame(&map, txn).is_some_and(|frame| frame.width >= RESPONSIVE_FROM)
+        })
+    }
+
+    pub fn responsive(&self, id: &str) -> bool {
+        self.is_responsive(&self.doc.transact(), id)
+    }
+
+    fn mobile_height(&self, id: &str) -> f64 {
+        self.heights
+            .lock()
+            .expect("heights poisoned")
+            .get(&format!("{id}:mobile"))
+            .copied()
+            .unwrap_or(MOBILE_HEIGHT)
+            .max(MOBILE_HEIGHT)
+    }
+
+    fn footprint<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<Frame> {
+        let frame = self.rendered(txn, id)?;
+        match self.is_responsive(txn, id) {
+            true => Some(Frame {
+                width: frame.width + MOBILE_GAP + MOBILE_WIDTH,
+                height: frame.height.max(self.mobile_height(id)),
+                ..frame
+            }),
+            false => Some(frame),
+        }
+    }
+
     fn page_frames<T: ReadTxn>(&self, txn: &T, page: &str) -> Vec<(String, Frame)> {
         Self::ids(&self.root, txn)
             .into_iter()
@@ -301,14 +339,14 @@ impl Document {
                 self.node(txn, id)
                     .is_some_and(|map| self.page_of(txn, &map) == page)
             })
-            .filter_map(|id| self.rendered(txn, &id).map(|frame| (id, frame)))
+            .filter_map(|id| self.footprint(txn, &id).map(|frame| (id, frame)))
             .collect()
     }
 
     pub fn separate(&self, txn: &mut TransactionMut, ids: &[String]) -> Vec<String> {
         let mut moved = Vec::new();
         for id in ids {
-            let (Some(map), Some(frame)) = (self.node(txn, id), self.rendered(txn, id)) else {
+            let (Some(map), Some(frame)) = (self.node(txn, id), self.footprint(txn, id)) else {
                 continue;
             };
             if !self.is_root(txn, id) {
@@ -566,7 +604,7 @@ impl Document {
                     (None, RootKind::Component) => (480.0, 0.0),
                 };
                 let anchor = match below.as_ref().or(beside.as_ref()) {
-                    Some(id) if self.is_root(txn, id) => self.rendered(txn, id),
+                    Some(id) if self.is_root(txn, id) => self.footprint(txn, id),
                     Some(id) => bail!("`{id}` is not a root; beside and below take a root id"),
                     None => None,
                 };
@@ -946,8 +984,16 @@ impl Document {
                         let mut count = Vec::new();
                         self.descendants(&txn, id, &mut count);
                         let frame = self.rendered(&txn, id)?;
+                        let mobile = match self.is_responsive(&txn, id) {
+                            true => format!(
+                                ", plus its {MOBILE_WIDTH}x{} mobile view {MOBILE_GAP} px to the right (keep x+{} free)",
+                                self.mobile_height(id),
+                                frame.width + MOBILE_GAP + MOBILE_WIDTH
+                            ),
+                            false => String::new(),
+                        };
                         Some(format!(
-                            "- {id} {} \"{}\" at {},{} size {}x{} ({} nodes)",
+                            "- {id} {} \"{}\" at {},{} size {}x{}{mobile} ({} nodes)",
                             Self::string(&map, &txn, "kind").unwrap_or_default(),
                             Self::string(&map, &txn, "name").unwrap_or_default(),
                             frame.x,
@@ -1014,7 +1060,7 @@ impl Document {
             .or(roots.first())?;
         let frame = Self::frame(&self.node(&txn, id)?, &txn)?;
         let mut html = String::new();
-        self.write_html(&txn, id, 0, false, None, &mut html);
+        self.write_html(&txn, id, 0, false, None, usize::MAX, &mut html);
         Some(
             serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": self.theme(&txn) }),
         )
@@ -1044,15 +1090,28 @@ impl Document {
                             return None;
                         }
                         let frame = self.rendered(&txn, id)?;
-                        Some(serde_json::json!({
+                        let name = Self::string(&map, &txn, "name").unwrap_or_default();
+                        let mut entries = vec![serde_json::json!({
                             "id": id,
-                            "name": Self::string(&map, &txn, "name").unwrap_or_default(),
+                            "name": name,
                             "x": frame.x,
                             "y": frame.y,
                             "width": frame.width,
                             "height": frame.height,
-                        }))
+                        })];
+                        if self.is_responsive(&txn, id) {
+                            entries.push(serde_json::json!({
+                                "id": id,
+                                "name": format!("{name} · Mobile"),
+                                "x": frame.x + frame.width + MOBILE_GAP,
+                                "y": frame.y,
+                                "width": MOBILE_WIDTH,
+                                "height": self.mobile_height(id),
+                            }));
+                        }
+                        Some(entries)
                     })
+                    .flatten()
                     .collect();
                 serde_json::json!({ "id": page, "name": name, "frames": frames })
             })
@@ -1067,7 +1126,7 @@ impl Document {
         let map = self.node(&txn, id)?;
         let width = Self::frame(&map, &txn).map_or(1440.0, |frame| frame.width);
         let mut html = String::new();
-        self.write_html(&txn, id, 0, false, None, &mut html);
+        self.write_html(&txn, id, 0, false, None, usize::MAX, &mut html);
         Some((
             Self::string(&map, &txn, "name").unwrap_or_default(),
             width,
@@ -1110,6 +1169,54 @@ impl Document {
         }))
     }
 
+    pub fn copy_ops(&self, ids: &[String], renew: bool) -> Vec<Value> {
+        let txn = self.doc.transact();
+        ids.iter()
+            .filter(|id| self.is_root(&txn, id))
+            .filter_map(|id| {
+                let map = self.node(&txn, id)?;
+                let mut node = self.node_json(&txn, id)?;
+                fn fresh(node: &mut Value) {
+                    node["id"] = Value::String(new_id());
+                    if let Some(children) = node["children"].as_array_mut() {
+                        children.iter_mut().for_each(fresh);
+                    }
+                }
+                if renew {
+                    fresh(&mut node);
+                }
+                Some(serde_json::json!({
+                    "op": "add_root",
+                    "kind": Self::string(&map, &txn, "kind").unwrap_or_else(|| "screen".to_string()),
+                    "name": Self::string(&map, &txn, "name").unwrap_or_default(),
+                    "frame": Self::frame(&map, &txn),
+                    "node": node,
+                }))
+            })
+            .collect()
+    }
+
+    pub fn components_used(&self, ids: &[String]) -> Vec<String> {
+        let txn = self.doc.transact();
+        let mut found: Vec<String> = Vec::new();
+        let mut pending: Vec<String> = ids.to_vec();
+        while let Some(id) = pending.pop() {
+            let mut nodes = Vec::new();
+            self.descendants(&txn, &id, &mut nodes);
+            for node in nodes {
+                let component = self
+                    .node(&txn, &node)
+                    .and_then(|map| Self::string(&map, &txn, "component"));
+                if let Some(component) = component.filter(|component| !found.contains(component)) {
+                    found.push(component.clone());
+                    pending.push(component);
+                }
+            }
+        }
+        found.reverse();
+        found
+    }
+
     pub fn design_system(&self) -> Value {
         let txn = self.doc.transact();
         let tokens: JsonMap<String, Value> = self
@@ -1138,7 +1245,16 @@ impl Document {
         let txn = self.doc.transact();
         self.require(&txn, id)?;
         let mut out = String::new();
-        self.write_html(&txn, id, 0, ids, None, &mut out);
+        self.write_html(&txn, id, 0, ids, None, usize::MAX, &mut out);
+        for collapse in (2..=8).rev() {
+            if out.len() <= HTML_BUDGET {
+                break;
+            }
+            out = format!(
+                "<!-- This subtree is too large to show whole, so elements deeper than {collapse} levels are collapsed. Call get_document with a collapsed element's data-id to read its content. -->\n"
+            );
+            self.write_html(&txn, id, 0, ids, None, collapse, &mut out);
+        }
         Ok(out)
     }
 
@@ -1149,6 +1265,7 @@ impl Document {
         depth: usize,
         ids: bool,
         overrides: Option<&JsonMap<String, Value>>,
+        collapse: usize,
         out: &mut String,
     ) {
         let Some(map) = self.node(txn, id).filter(|_| depth < 64) else {
@@ -1168,7 +1285,7 @@ impl Document {
                     escape(&Value::Object(own).to_string())
                 ));
             } else {
-                self.write_html(txn, &component, depth, ids, Some(&own), out);
+                self.write_html(txn, &component, depth, ids, Some(&own), collapse, out);
             }
             return;
         }
@@ -1238,8 +1355,17 @@ impl Document {
                 if let Some(text) = &text {
                     out.push_str(&format!("{indent}  {}\n", escape(text)));
                 }
-                for child in children {
-                    self.write_html(txn, &child, depth + 1, ids, overrides, out);
+                if depth + 1 >= collapse {
+                    let mut inside = Vec::new();
+                    self.descendants(txn, id, &mut inside);
+                    out.push_str(&format!(
+                        "{indent}  <!-- collapsed: {} nodes inside -->\n",
+                        inside.len() - 1
+                    ));
+                } else {
+                    for child in children {
+                        self.write_html(txn, &child, depth + 1, ids, overrides, collapse, out);
+                    }
                 }
                 out.push_str(&format!("{indent}</{tag}>\n"));
             }

@@ -15,7 +15,14 @@ import {
 	UnlinkIcon,
 } from "lucide-react";
 import { importCodebase, isRunning } from "@/agent/chat";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+	DropdownMenu,
+	DropdownMenuCheckboxItem,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useState } from "react";
@@ -26,35 +33,50 @@ import { Sidebar, SidebarInset, SidebarProvider, useSidebar } from "@/components
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
-import { deleteSelection, previewScreen, shareScreens } from "@/canvas/actions";
-import { capture } from "@/canvas/frame";
-import { api, errorMessage, type ProjectMeta } from "@/lib/api";
+import { copyFrames, deleteSelection, pasteFrames, previewScreen, shareScreens } from "@/canvas/actions";
+import { api, errorMessage, type ProjectMeta, type ShareState } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { LayersPanel } from "@/panels/layers";
 import { SidePanel } from "@/panels/side-panel";
 
 function ShareMenu({ project }: { project: ProjectMeta }) {
-	const [link, setLink] = useState<string | null>(null);
+	const [share, setShare] = useState<ShareState | null>(null);
 	const [busy, setBusy] = useState(false);
 
 	useEffect(() => {
-		api.shareLink(project.id)
-			.then(setLink)
-			.catch(() => setLink(null));
+		api.shareState(project.id)
+			.then(setShare)
+			.catch(() => setShare(null));
+		const synced = listen<{ project: string; error: string | null }>("share-synced", ({ payload }) => {
+			if (payload.project === project.id && payload.error)
+				toast.add({ title: "Could not update the shared link", description: payload.error, type: "error" });
+		});
+		return () => {
+			synced.then((stop) => stop());
+		};
 	}, [project.id]);
 
 	async function publish() {
 		setBusy(true);
 		const url = await shareScreens();
-		if (url) setLink(url);
+		if (url) setShare((current) => ({ url, live: current?.live ?? false }));
 		setBusy(false);
+	}
+
+	async function setLive(live: boolean) {
+		if (!share) return;
+		setShare({ ...share, live });
+		await api.setShareLive(project.id, live).catch((error) => {
+			setShare({ ...share, live: !live });
+			toast.add({ title: "Could not change live updates", description: errorMessage(error), type: "error" });
+		});
 	}
 
 	async function unpublish() {
 		setBusy(true);
 		try {
 			await api.unpublishShare(project.id);
-			setLink(null);
+			setShare(null);
 			toast.add({ title: "The link no longer works", type: "success" });
 		} catch (error) {
 			toast.add({ title: "Could not stop sharing", description: errorMessage(error), type: "error" });
@@ -73,16 +95,24 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 				<DropdownMenuItem onClick={publish}>
 					<LinkIcon />
 					<div className="flex flex-col">
-						<span>{link ? "Update and copy link" : "Publish and copy link"}</span>
+						<span>{share ? "Update and copy link" : "Publish and copy link"}</span>
 						<span className="text-xs text-muted-foreground">Anyone with the link can view every screen</span>
 					</div>
 				</DropdownMenuItem>
-				{link && (
+				{share && (
 					<>
-						<DropdownMenuItem onClick={() => writeText(link).then(() => toast.add({ title: "Link copied", description: link, type: "success" }))}>
+						<DropdownMenuItem
+							onClick={() => writeText(share.url).then(() => toast.add({ title: "Link copied", description: share.url, type: "success" }))}
+						>
 							<CopyIcon />
 							Copy link
 						</DropdownMenuItem>
+						<DropdownMenuCheckboxItem checked={share.live} onCheckedChange={setLive}>
+							<div className="flex flex-col">
+								<span>Live updates</span>
+								<span className="text-xs text-muted-foreground">Updates the link after your edits, once agents finish</span>
+							</div>
+						</DropdownMenuCheckboxItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem variant="destructive" onClick={unpublish}>
 							<UnlinkIcon />
@@ -169,20 +199,6 @@ function DesignTitleBar({ project }: { project: ProjectMeta }) {
 
 export function DesignPage({ project }: { project: ProjectMeta }) {
 	useEffect(() => {
-		const unlisten = listen<{ request: string; project: string; root: string }>("capture", async ({ payload }) => {
-			if (payload.project !== project.id) return;
-			try {
-				await api.captureDone(payload.request, await capture(payload.root), null);
-			} catch (error) {
-				await api.captureDone(payload.request, null, errorMessage(error));
-			}
-		});
-		return () => {
-			unlisten.then((stop) => stop());
-		};
-	}, [project.id]);
-
-	useEffect(() => {
 		const listener = (event: KeyboardEvent) => {
 			const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
 			if (typing) return;
@@ -192,6 +208,13 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				return;
 			}
 			if (event.key === "Escape") return useStore.getState().select(null);
+			const key = event.key.toLowerCase();
+			if ((event.metaKey || event.ctrlKey) && key === "c" && copyFrames()) return event.preventDefault();
+			if ((event.metaKey || event.ctrlKey) && key === "v" && !event.shiftKey) {
+				event.preventDefault();
+				pasteFrames();
+				return;
+			}
 			if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
 			event.preventDefault();
 			api.undo(project.id, event.shiftKey);

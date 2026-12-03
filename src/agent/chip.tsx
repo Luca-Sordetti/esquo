@@ -1,4 +1,4 @@
-import { mergeAttributes, Node } from "@tiptap/core";
+import { Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { BookmarkIcon, FileTextIcon, FrameIcon, XIcon } from "lucide-react";
@@ -13,6 +13,7 @@ import { Truncated } from "@/components/truncated";
 const imageTypes = ["png", "jpg", "jpeg", "gif", "webp"];
 
 export function ChipView({ chip }: { chip: Chip }) {
+	if (!["file", "node", "reference"].includes(chip?.kind) || typeof chip.name !== "string") return null;
 	if (chip.kind === "node") {
 		return (
 			<span className="mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-md bg-primary/10 px-1.5 align-middle text-xs font-medium text-primary select-none">
@@ -117,13 +118,35 @@ export const ChipNode = Node.create({
 	atom: true,
 	selectable: true,
 	addAttributes() {
-		return { chip: { default: null }, auto: { default: false } };
+		return {
+			chip: {
+				default: null,
+				parseHTML: (element) => JSON.parse(element.getAttribute("data-chip") ?? "null"),
+				renderHTML: (attributes) => ({ "data-chip": JSON.stringify(attributes.chip) }),
+			},
+			auto: { default: false, parseHTML: () => false, renderHTML: () => ({}) },
+		};
 	},
 	parseHTML() {
-		return [{ tag: "span[data-chip]" }];
+		return [
+			{
+				tag: "span[data-chip]",
+				getAttrs: (element) => {
+					try {
+						const chip = JSON.parse(element.getAttribute("data-chip") ?? "null");
+						return typeof chip?.kind === "string" ? null : false;
+					} catch {
+						return false;
+					}
+				},
+			},
+		];
 	},
-	renderHTML({ HTMLAttributes }) {
-		return ["span", mergeAttributes(HTMLAttributes, { "data-chip": "" })];
+	renderHTML({ node, HTMLAttributes }) {
+		return ["span", HTMLAttributes, (node.attrs.chip as Chip | null)?.name ?? ""];
+	},
+	renderText({ node }) {
+		return (node.attrs.chip as Chip | null)?.name ?? "";
 	},
 	addNodeView() {
 		return ReactNodeViewRenderer(({ node }) => (

@@ -1,5 +1,6 @@
 import { BookmarkPlusIcon, DownloadIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "lucide-react";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
+import { computedRows } from "@/canvas/frame";
 import { useEffect, useState } from "react";
 import { AgentPanel } from "@/agent/agent-panel";
 import { Badge } from "@/components/ui/badge";
@@ -13,73 +14,13 @@ import { api, errorMessage, type Op } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-type Row = { label: string; value: string; swatch?: string; title?: string };
-
-function readColor(color: string) {
-	const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-	if (!context) return null;
-	context.fillStyle = color;
-	context.fillRect(0, 0, 1, 1);
-	const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
-	if (alpha === 0) return null;
-	const hex = `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
-	return { hex: alpha < 255 ? `${hex} ${Math.round((alpha / 255) * 100)}%` : hex, swatch: color };
-}
-
-function sides(top: string, right: string, bottom: string, left: string) {
-	const [t, r, b, l] = [top, right, bottom, left].map((value) => String(Math.round(parseFloat(value) * 100) / 100));
-	if (t === r && r === b && b === l) return t;
-	if (t === b && r === l) return `${t} ${r}`;
-	return `${t} ${r} ${b} ${l}`;
-}
-
-function computedRows(element: HTMLElement) {
-	const style = getComputedStyle(element);
-	const rect = element.getBoundingClientRect();
-	const families = style.fontFamily.split(",").map((family) => family.trim().replace(/^["']|["']$/g, ""));
-	const typography: Row[] = [
-		{ label: "Font", value: families[0] ?? "", title: style.fontFamily },
-		{ label: "Weight", value: style.fontWeight },
-		{ label: "Size", value: `${parseFloat(style.fontSize)} / ${style.lineHeight === "normal" ? "normal" : parseFloat(style.lineHeight)}` },
-	];
-	if (style.letterSpacing !== "normal") typography.push({ label: "Tracking", value: style.letterSpacing });
-	const color = readColor(style.color);
-	if (color) typography.push({ label: "Color", value: color.hex, swatch: color.swatch });
-
-	const layout: Row[] = [
-		{ label: "Size", value: `${Math.round(rect.width * 100) / 100} × ${Math.round(rect.height * 100) / 100}` },
-		{ label: "Display", value: style.display },
-		{ label: "Padding", value: sides(style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft) },
-		{ label: "Margin", value: sides(style.marginTop, style.marginRight, style.marginBottom, style.marginLeft) },
-	];
-	if (style.display.includes("flex") || style.display.includes("grid"))
-		layout.push({ label: "Gap", value: (style.rowGap === style.columnGap ? style.rowGap : `${style.rowGap} ${style.columnGap}`).replace(/px/g, "") });
-
-	const fill: Row[] = [];
-	const background = readColor(style.backgroundColor);
-	if (background) fill.push({ label: "Background", value: background.hex, swatch: background.swatch });
-	if (style.backgroundImage !== "none") fill.push({ label: "Image", value: style.backgroundImage, title: style.backgroundImage });
-	const border = parseFloat(style.borderTopWidth) > 0 ? readColor(style.borderTopColor) : null;
-	if (border) fill.push({ label: "Border", value: `${parseFloat(style.borderTopWidth)} ${style.borderTopStyle} ${border.hex}`, swatch: border.swatch });
-	const radius = sides(style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius);
-	if (radius !== "0") fill.push({ label: "Radius", value: radius });
-	if (style.opacity !== "1") fill.push({ label: "Opacity", value: `${Math.round(parseFloat(style.opacity) * 100)}%` });
-	if (style.boxShadow !== "none") fill.push({ label: "Shadow", value: style.boxShadow, title: style.boxShadow });
-
-	return [
-		{ title: "Typography", rows: typography },
-		{ title: "Layout", rows: layout },
-		{ title: "Fill", rows: fill },
-	].filter((group) => group.rows.length > 0);
-}
-
 function ComputedStyles({ id, part }: { id: string; part: string | null }) {
 	const root = useStore((state) => {
 		let root = id;
 		while (state.snapshot.nodes.get(root)?.parent) root = state.snapshot.nodes.get(root)?.parent ?? "";
 		return root;
 	});
-	const [groups, setGroups] = useState<{ title: string; rows: Row[] }[]>([]);
+	const [groups, setGroups] = useState<ReturnType<typeof computedRows>>([]);
 
 	useEffect(() => {
 		const doc = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${root}"]`)?.contentDocument;

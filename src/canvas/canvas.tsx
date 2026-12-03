@@ -1,7 +1,7 @@
 import { CopyIcon, DownloadIcon, LayoutGridIcon, MinusIcon, MousePointer2Icon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { copySelection, deleteSelection, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
-import { Frame, type PanInput, type WheelInput } from "@/canvas/frame";
+import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
 import {
@@ -126,14 +126,15 @@ export function Canvas() {
 	}, []);
 
 	const near = (id: string, state: View, margin: number) => {
-		const frame = snapshot.nodes.get(id)?.frame;
+		const node = snapshot.nodes.get(id);
+		const frame = node?.frame;
 		if (!frame) return false;
 		const left = frame.x * state.zoom + state.x;
 		const top = frame.y * state.zoom + state.y;
 		const pad = Math.max(size.width, size.height) * margin;
 		return (
 			left < size.width + pad &&
-			left + frame.width * state.zoom > -pad &&
+			left + canvasWidth(node) * state.zoom > -pad &&
 			top < size.height + pad &&
 			top + Math.max(frame.height, 400) * state.zoom > -pad
 		);
@@ -301,7 +302,10 @@ export function Canvas() {
 
 	function fit() {
 		const rect = ref.current?.getBoundingClientRect();
-		const frames = roots.flatMap((id) => snapshot.nodes.get(id)?.frame ?? []);
+		const frames = roots.flatMap((id) => {
+			const node = snapshot.nodes.get(id);
+			return node?.frame ? [{ ...node.frame, width: canvasWidth(node) }] : [];
+		});
 		if (!rect || frames.length === 0) return setView({ x: 80, y: 80, zoom: 0.5 });
 		const left = Math.min(...frames.map((frame) => frame.x));
 		const top = Math.min(...frames.map((frame) => frame.y));
@@ -385,7 +389,16 @@ export function Canvas() {
 				}}
 			>
 				<div className="pointer-events-auto">
-					{roots.map((id) => (mounted.has(id) ? <Frame key={id} id={id} zoom={zoom} {...frameEvents} /> : <Placeholder key={id} id={id} />))}
+					{roots.map((id) =>
+						mounted.has(id) ? (
+							<Fragment key={id}>
+								<Frame id={id} zoom={zoom} {...frameEvents} />
+								{isResponsive(snapshot.nodes.get(id)) && <Frame id={id} zoom={zoom} mobile {...frameEvents} />}
+							</Fragment>
+						) : (
+							<Placeholder key={id} id={id} />
+						),
+					)}
 					<AgentCursors zoom={zoom} page={page} />
 				</div>
 			</div>
@@ -518,7 +531,7 @@ const Placeholder = memo(function Placeholder({ id }: { id: string }) {
 		<div
 			data-frame={id}
 			className="absolute bg-white/5"
-			style={{ left: node.frame.x, top: node.frame.y, width: node.frame.width, height: Math.max(node.frame.height, 400) }}
+			style={{ left: node.frame.x, top: node.frame.y, width: canvasWidth(node), height: Math.max(node.frame.height, 400) }}
 		/>
 	);
 });

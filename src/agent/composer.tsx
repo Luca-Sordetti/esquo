@@ -255,6 +255,7 @@ export function Composer() {
 	const page = useStore((state) => state.page);
 	const chatId = useStore((state) => state.chat.id);
 	const shownPage = useRef(page);
+	const autoChip = useRef<string | null>(null);
 	const [attaching, setAttaching] = useState(false);
 	const [dragging, setDragging] = useState(false);
 	const [empty, setEmpty] = useState(true);
@@ -457,6 +458,8 @@ export function Composer() {
 		state.doc.descendants((node, pos) => {
 			if (node.type.name === "chip" && node.attrs.auto) automatic.push({ pos, size: node.nodeSize, chip: node.attrs.chip });
 		});
+		if (automatic.length === 0 && selected && autoChip.current === selected && shownPage.current === page) return;
+		autoChip.current = selected && selectedNode ? selected : null;
 		const name = selectedNode ? selectedNode.name || selectedNode.text?.slice(0, 32) || `<${selectedNode.tag}>` : "";
 		const chip =
 			selected && selectedNode ? state.schema.nodes.chip.create({ chip: { kind: "node", id: selected, name } satisfies Chip, auto: true }) : null;

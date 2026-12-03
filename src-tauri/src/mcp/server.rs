@@ -64,6 +64,26 @@ async fn serve(app: AppHandle, stream: TcpStream) -> Result<()> {
 }
 
 async fn handle(app: &AppHandle, request: Request) -> Result<Value> {
+    if request.session == super::external::SESSION {
+        super::external::authorize(&request.token)?;
+        return match request.method.as_str() {
+            "initialize" => Ok(json!({
+                "protocolVersion": request.params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "ui-designer", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": "UI Designer is an HTML + Tailwind design canvas. To reproduce a design in code: list_projects, get_document without id (pages, frames, design tokens), get_document with a frame id (its exact HTML and Tailwind classes), get_screenshot (the visual target), get_computed (measured fonts, colors and spacing) and get_assets (its images). The app must be running.",
+            })),
+            "ping" => Ok(json!({})),
+            "tools/list" => Ok(json!({ "tools": super::external::definitions() })),
+            "tools/call" => Ok(super::external::call(
+                app,
+                request.params["name"].as_str().unwrap_or_default(),
+                request.params["arguments"].clone(),
+            )
+            .await),
+            method => bail!("Method not found: {method}"),
+        };
+    }
     let turn = app
         .state::<Agent>()
         .context(&request.session, &request.token)?;

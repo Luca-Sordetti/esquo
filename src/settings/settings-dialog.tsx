@@ -1,4 +1,5 @@
-import { BookOpenIcon, ImageIcon, SlidersHorizontalIcon, SparklesIcon } from "lucide-react";
+import { BookOpenIcon, CopyIcon, ImageIcon, PlugIcon, SlidersHorizontalIcon, SparklesIcon } from "lucide-react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -19,6 +20,7 @@ const tabs: { id: SettingsTab; label: string; icon: React.ComponentType }[] = [
 	{ id: "images", label: "Image generation", icon: ImageIcon },
 	{ id: "skills", label: "Skills", icon: BookOpenIcon },
 	{ id: "learn", label: "Learn design", icon: SparklesIcon },
+	{ id: "connect", label: "Connect agents", icon: PlugIcon },
 ];
 
 const providers: Record<Provider, string> = { claude: "Claude Code", codex: "Codex" };
@@ -80,6 +82,49 @@ function GeneralSettings() {
 						onBlur={(event) => update({ codexModel: event.target.value || null })}
 					/>
 				</Field>
+			</FieldGroup>
+		</SettingsSection>
+	);
+}
+
+function ConnectSettings() {
+	const [executable, setExecutable] = useState("");
+
+	useEffect(() => {
+		api.executable().then(setExecutable);
+	}, []);
+
+	const commands = [
+		{ label: "Claude Code", command: `claude mcp add --scope user ui-designer -- "${executable}" --mcp` },
+		{ label: "Codex", command: `codex mcp add ui-designer -- "${executable}" --mcp` },
+	];
+
+	return (
+		<SettingsSection
+			title="Connect agents"
+			description="Let Claude Code or Codex in your own projects read and edit these designs: exact HTML and Tailwind, screenshots, measured styles and images, to reproduce them pixel-perfect. Keep UI Designer open while they work."
+		>
+			<FieldGroup>
+				{commands.map((item) => (
+					<Field key={item.label}>
+						<FieldLabel>{item.label}</FieldLabel>
+						<div className="flex items-start gap-2">
+							<code className="min-w-0 flex-1 rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all select-text">{item.command}</code>
+							<Button
+								variant="outline"
+								size="icon-sm"
+								aria-label={`Copy the ${item.label} command`}
+								onClick={() => writeText(item.command).then(() => toast.add({ title: "Command copied", type: "success" }))}
+							>
+								<CopyIcon />
+							</Button>
+						</div>
+					</Field>
+				))}
+				<FieldDescription>
+					Run the command once in a terminal. Then ask your agent, for example: "Reproduce the Home frame of my UI Designer project in this codebase,
+					pixel-perfect."
+				</FieldDescription>
 			</FieldGroup>
 		</SettingsSection>
 	);
@@ -176,6 +221,7 @@ export function SettingsDialog() {
 				<div className="min-h-0 overflow-y-auto">
 					<div key={tab} className="p-6 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
 						{tab === "general" && <GeneralSettings />}
+						{tab === "connect" && <ConnectSettings />}
 						{tab === "images" && <ImageSettings />}
 						{tab === "skills" && <SkillsSettings />}
 						{tab === "learn" && <LearnSettings />}
