@@ -3,7 +3,7 @@ import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
@@ -253,6 +253,7 @@ export function Composer() {
 	const selected = useStore((state) => state.selected);
 	const selectedNode = useStore((state) => (state.selected ? state.snapshot.nodes.get(state.selected) : undefined));
 	const page = useStore((state) => state.page);
+	const chatId = useStore((state) => state.chat.id);
 	const shownPage = useRef(page);
 	const [attaching, setAttaching] = useState(false);
 	const [dragging, setDragging] = useState(false);
@@ -310,7 +311,16 @@ export function Composer() {
 				return true;
 			},
 		},
-		onUpdate: ({ editor }) => setEmpty(editor.isEmpty),
+		onUpdate: ({ editor }) => {
+			setEmpty(editor.isEmpty);
+			const key = `draft:${useStore.getState().chat.id}`;
+			try {
+				if (editor.isEmpty) localStorage.removeItem(key);
+				else localStorage.setItem(key, JSON.stringify(editor.getJSON()));
+			} catch {
+				return;
+			}
+		},
 		onTransaction: ({ editor }) => {
 			const { from, empty: collapsed } = editor.state.selection;
 			const before = collapsed ? editor.state.doc.textBetween(Math.max(0, from - 40), from, "\n", "\uFFFC") : "";
@@ -322,6 +332,18 @@ export function Composer() {
 			});
 		},
 	});
+
+	useEffect(() => {
+		if (!editor) return;
+		let draft: JSONContent | null = null;
+		try {
+			draft = JSON.parse(localStorage.getItem(`draft:${chatId}`) ?? "null");
+		} catch {
+			draft = null;
+		}
+		editor.commands.setContent(draft ?? "", { emitUpdate: false });
+		setEmpty(editor.isEmpty);
+	}, [editor, chatId]);
 
 	const mentionOpen = mention !== null;
 	useEffect(() => {

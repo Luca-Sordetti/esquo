@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { DesignPage } from "@/pages/design";
 import { HomePage } from "@/pages/home";
 import { SettingsDialog } from "@/settings/settings-dialog";
+import { ImagePreview } from "@/agent/chip";
 
 let boot: Promise<unknown> | null = null;
 
@@ -61,6 +62,7 @@ export default function App() {
 		<>
 			{project ? <DesignPage key={project.id} project={project} /> : <HomePage />}
 			<SettingsDialog />
+			<ImagePreview />
 		</>
 	);
 }

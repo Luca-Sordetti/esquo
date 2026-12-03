@@ -1,7 +1,23 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ChevronDownIcon, FolderCodeIcon, ImportIcon, PanelLeftIcon, Redo2Icon, SparklesIcon, Undo2Icon } from "lucide-react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import {
+	ChevronDownIcon,
+	CopyIcon,
+	FolderCodeIcon,
+	ImportIcon,
+	LinkIcon,
+	PanelRightIcon,
+	PlayIcon,
+	Redo2Icon,
+	ShareIcon,
+	SparklesIcon,
+	Undo2Icon,
+	UnlinkIcon,
+} from "lucide-react";
 import { importCodebase, isRunning } from "@/agent/chat";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import { useEffect, useState } from "react";
 import { SignalDialog } from "@/components/signal-dialog";
 import { TitleBar, TitleBarButton } from "@/components/title-bar";
@@ -10,12 +26,74 @@ import { Sidebar, SidebarInset, SidebarProvider, useSidebar } from "@/components
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
-import { deleteSelection } from "@/canvas/actions";
+import { deleteSelection, previewScreen, shareScreens } from "@/canvas/actions";
 import { capture } from "@/canvas/frame";
 import { api, errorMessage, type ProjectMeta } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { LayersPanel } from "@/panels/layers";
-import { RightPanel } from "@/panels/right-panel";
+import { SidePanel } from "@/panels/side-panel";
+
+function ShareMenu({ project }: { project: ProjectMeta }) {
+	const [link, setLink] = useState<string | null>(null);
+	const [busy, setBusy] = useState(false);
+
+	useEffect(() => {
+		api.shareLink(project.id)
+			.then(setLink)
+			.catch(() => setLink(null));
+	}, [project.id]);
+
+	async function publish() {
+		setBusy(true);
+		const url = await shareScreens();
+		if (url) setLink(url);
+		setBusy(false);
+	}
+
+	async function unpublish() {
+		setBusy(true);
+		try {
+			await api.unpublishShare(project.id);
+			setLink(null);
+			toast.add({ title: "The link no longer works", type: "success" });
+		} catch (error) {
+			toast.add({ title: "Could not stop sharing", description: errorMessage(error), type: "error" });
+		}
+		setBusy(false);
+	}
+
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" disabled={busy} />}>
+				{busy ? <Spinner /> : <ShareIcon />}
+				Share
+				<ChevronDownIcon />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-64">
+				<DropdownMenuItem onClick={publish}>
+					<LinkIcon />
+					<div className="flex flex-col">
+						<span>{link ? "Update and copy link" : "Publish and copy link"}</span>
+						<span className="text-xs text-muted-foreground">Anyone with the link can view every screen</span>
+					</div>
+				</DropdownMenuItem>
+				{link && (
+					<>
+						<DropdownMenuItem onClick={() => writeText(link).then(() => toast.add({ title: "Link copied", description: link, type: "success" }))}>
+							<CopyIcon />
+							Copy link
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem variant="destructive" onClick={unpublish}>
+							<UnlinkIcon />
+							Stop sharing
+						</DropdownMenuItem>
+					</>
+				)}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
 
 function DesignTitleBar({ project }: { project: ProjectMeta }) {
 	const { toggleSidebar } = useSidebar();
@@ -32,6 +110,14 @@ function DesignTitleBar({ project }: { project: ProjectMeta }) {
 		<TitleBar
 			actions={
 				<>
+					<Tooltip>
+						<TooltipTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" onClick={previewScreen} />}>
+							<PlayIcon />
+							Preview
+						</TooltipTrigger>
+						<TooltipContent side="bottom">Open the selected screen as a clickable prototype in your browser</TooltipContent>
+					</Tooltip>
+					<ShareMenu project={project} />
 					<Tooltip>
 						<TooltipTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => openSettings("learn")} />}>
 							<SparklesIcon />
@@ -69,7 +155,7 @@ function DesignTitleBar({ project }: { project: ProjectMeta }) {
 			}
 		>
 			<TitleBarButton label="Toggle layers" onClick={toggleSidebar}>
-				<PanelLeftIcon />
+				<PanelRightIcon />
 			</TitleBarButton>
 			<TitleBarButton label="Undo (⌘Z)" onClick={() => api.undo(project.id, false)}>
 				<Undo2Icon />
@@ -118,16 +204,16 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 		<SidebarProvider style={{ "--sidebar-width": "15rem" } as React.CSSProperties} className="h-svh min-h-0 flex-col animate-in fade-in-0 duration-300">
 			<DesignTitleBar project={project} />
 
-			<div className="flex min-h-0 flex-1">
-				<Sidebar variant="inset" className="h-auto data-[side=left]:top-(--titlebar-height)">
+			<div className="flex min-h-0 flex-1 [&>[data-slot=sidebar]]:order-last">
+				<Sidebar side="right" variant="inset" className="h-auto data-[side=right]:top-(--titlebar-height)">
 					<LayersPanel />
 				</Sidebar>
 
-				<SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+				<SidePanel />
+
+				<SidebarInset className="min-h-0 min-w-0 overflow-hidden md:peer-data-[variant=inset]:mr-0 md:peer-data-[variant=inset]:ml-2 md:peer-data-[variant=inset]:peer-data-[state=collapsed]:mr-2">
 					<Canvas />
 				</SidebarInset>
-
-				<RightPanel />
 			</div>
 
 			<SignalDialog />

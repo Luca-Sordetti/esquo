@@ -1,5 +1,6 @@
 import { ArrowRightIcon, CheckIcon, CircleIcon, LoaderIcon } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import { memo } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { isRunning, send } from "@/agent/chat";
 import { toast } from "@/components/ui/toast";
@@ -67,45 +68,45 @@ function Plan({ steps }: { steps: PlanStep[] }) {
 	);
 }
 
-export function Markdown({ text }: { text: string }) {
+const plugins = [remarkGfm];
+
+const components: Components = {
+	pre: ({ children }) => <>{children}</>,
+	code: ({ className, children }) => {
+		const language = /language-(\w+)/.exec(className ?? "")?.[1];
+		const source = String(children).replace(/\n$/, "");
+		if (!language && !source.includes("\n")) return <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">{children}</code>;
+		if (language && blocks.includes(language)) {
+			let data: unknown = null;
+			try {
+				data = JSON.parse(source);
+			} catch {
+				return <div className="my-2 h-16 animate-pulse rounded-lg bg-muted" />;
+			}
+			if (!Array.isArray(data)) return null;
+			switch (language) {
+				case "choices":
+					return <Choices items={data.map(String)} />;
+				case "palette":
+					return <Palette swatches={data as Swatch[]} />;
+				default:
+					return <Plan steps={data as PlanStep[]} />;
+			}
+		}
+		return (
+			<pre className="my-2 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">
+				<code>{source}</code>
+			</pre>
+		);
+	},
+};
+
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
 	return (
 		<div className="text-sm leading-relaxed select-text [&_a]:text-primary [&_a]:underline [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:font-medium [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_strong]:font-semibold [&_table]:my-2 [&_table]:w-full [&_table]:text-xs [&_td]:border-t [&_td]:py-1.5 [&_td]:pr-2 [&_th]:pb-1.5 [&_th]:pr-2 [&_th]:text-left [&_th]:font-medium [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-			<ReactMarkdown
-				remarkPlugins={[remarkGfm]}
-				components={{
-					pre: ({ children }) => <>{children}</>,
-					code: ({ className, children }) => {
-						const language = /language-(\w+)/.exec(className ?? "")?.[1];
-						const source = String(children).replace(/\n$/, "");
-						if (!language && !source.includes("\n"))
-							return <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">{children}</code>;
-						if (language && blocks.includes(language)) {
-							let data: unknown = null;
-							try {
-								data = JSON.parse(source);
-							} catch {
-								return <div className="my-2 h-16 animate-pulse rounded-lg bg-muted" />;
-							}
-							if (!Array.isArray(data)) return null;
-							switch (language) {
-								case "choices":
-									return <Choices items={data.map(String)} />;
-								case "palette":
-									return <Palette swatches={data as Swatch[]} />;
-								default:
-									return <Plan steps={data as PlanStep[]} />;
-							}
-						}
-						return (
-							<pre className="my-2 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">
-								<code>{source}</code>
-							</pre>
-						);
-					},
-				}}
-			>
+			<ReactMarkdown remarkPlugins={plugins} components={components}>
 				{text}
 			</ReactMarkdown>
 		</div>
 	);
-}
+});

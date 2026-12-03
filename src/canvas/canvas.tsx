@@ -1,6 +1,6 @@
-import { CopyIcon, DownloadIcon, LayoutGridIcon, MinusIcon, MousePointer2Icon, PlusIcon, ScanIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { copySelection, deleteSelection, exportSelection, tidyUp } from "@/canvas/actions";
+import { CopyIcon, DownloadIcon, LayoutGridIcon, MinusIcon, MousePointer2Icon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { copySelection, deleteSelection, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
 import { Frame, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ type View = { x: number; y: number; zoom: number };
 
 const views = new Map<string, View>();
 
-function AgentCursors({ zoom, page }: { zoom: number; page: string }) {
+const AgentCursors = memo(function AgentCursors({ zoom, page }: { zoom: number; page: string }) {
 	const cursors = useStore((state) => state.cursors);
 	const snapshot = useStore((state) => state.snapshot);
 	const [points, setPoints] = useState<Record<string, { x: number; y: number }>>({});
@@ -65,14 +65,17 @@ function AgentCursors({ zoom, page }: { zoom: number; page: string }) {
 			</div>
 		);
 	});
-}
+});
 
 export function Canvas() {
 	const ref = useRef<HTMLDivElement>(null);
 	const projectId = useStore((state) => state.project?.id ?? "");
 	const restored = useRef(views.has(projectId));
-	const [view, setView] = useState<View>(() => views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
-	const [settled, setSettled] = useState(view);
+	const view = useRef<View>(views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
+	const world = useRef<HTMLDivElement>(null);
+	const [zoom, setZoom] = useState(view.current.zoom);
+	const [settled, setSettled] = useState(view.current);
+	const settling = useRef(0);
 	const [size, setSize] = useState({ width: 0, height: 0 });
 	const [mounted, setMounted] = useState<Set<string>>(new Set());
 	const snapshot = useStore((state) => state.snapshot);
@@ -83,8 +86,6 @@ export function Canvas() {
 	const reveal = useStore((state) => state.reveal);
 	const following = useStore((state) => state.following);
 	const followed = useStore((state) => (state.following ? state.cursors[state.following] : undefined));
-	const current = useRef(view);
-	current.current = view;
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
 	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
 	const drag = useRef<{ x: number; y: number } | null>(null);
@@ -94,10 +95,27 @@ export function Canvas() {
 	const [marquee, setMarquee] = useState<{ x: number; y: number; toX: number; toY: number; additive: boolean } | null>(null);
 	const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
 
-	useEffect(() => {
-		const timer = setTimeout(() => setSettled(view), 150);
-		return () => clearTimeout(timer);
-	}, [view]);
+	const paint = (next: View) => {
+		const ratio = devicePixelRatio;
+		if (world.current)
+			world.current.style.transform = `translate(${Math.round(next.x * ratio) / ratio}px, ${Math.round(next.y * ratio) / ratio}px) scale(${next.zoom})`;
+		if (ref.current) {
+			ref.current.style.backgroundSize = `${24 * next.zoom}px ${24 * next.zoom}px`;
+			ref.current.style.backgroundPosition = `${next.x}px ${next.y}px`;
+		}
+	};
+
+	function setView(change: View | ((current: View) => View)) {
+		const next = typeof change === "function" ? change(view.current) : change;
+		if (next === view.current) return;
+		view.current = next;
+		paint(next);
+		setZoom(next.zoom);
+		clearTimeout(settling.current);
+		settling.current = window.setTimeout(() => setSettled(next), 150);
+	}
+
+	useEffect(() => () => clearTimeout(settling.current), []);
 
 	useEffect(() => {
 		const element = ref.current;
@@ -123,11 +141,25 @@ export function Canvas() {
 
 	useEffect(() => {
 		if (size.width === 0) return;
-		setMounted((current) => {
-			const next = new Set([...current].filter((id) => snapshot.nodes.has(id)));
-			for (const id of roots) if (near(id, settled, 0.5)) next.add(id);
-			return next.size === current.size && [...next].every((id) => current.has(id)) ? current : next;
-		});
+		const frame = requestAnimationFrame(() =>
+			setMounted((current) => {
+				const kept = [...current].filter((id) => snapshot.nodes.has(id));
+				const centerX = (size.width / 2 - settled.x) / settled.zoom;
+				const centerY = (size.height / 2 - settled.y) / settled.zoom;
+				const distance = (id: string) => {
+					const box = snapshot.nodes.get(id)?.frame;
+					if (!box) return Infinity;
+					return Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY);
+				};
+				const waiting = roots
+					.filter((id) => !current.has(id) && near(id, settled, 0.5))
+					.sort((a, b) => distance(a) - distance(b))
+					.slice(0, 4);
+				if (waiting.length === 0 && kept.length === current.size) return current;
+				return new Set([...kept, ...waiting]);
+			}),
+		);
+		return () => cancelAnimationFrame(frame);
 	});
 
 	function handlePan({ phase, x, y }: PanInput) {
@@ -183,6 +215,13 @@ export function Canvas() {
 
 	const wheel = useRef(handleWheel);
 	wheel.current = handleWheel;
+	const pan = useRef(handlePan);
+	pan.current = handlePan;
+	const [frameEvents] = useState(() => ({
+		onWheel: (input: WheelInput) => wheel.current(input),
+		onPan: (input: PanInput) => pan.current(input),
+		onMenu: (point: { x: number; y: number }) => setMenu({ open: true, ...point }),
+	}));
 
 	useEffect(() => {
 		const element = ref.current;
@@ -237,7 +276,7 @@ export function Canvas() {
 		const frame = reveal && useStore.getState().snapshot.nodes.get(reveal.id)?.frame;
 		const rect = ref.current?.getBoundingClientRect();
 		if (!frame || !rect) return;
-		const from = current.current;
+		const from = view.current;
 		const zoom = Math.max(0.05, Math.min(from.zoom, (rect.width - 160) / frame.width, (rect.height - 160) / Math.max(frame.height, 400)));
 		const to = { zoom, x: rect.width / 2 - (frame.x + frame.width / 2) * zoom, y: rect.height / 2 - (frame.y + Math.max(frame.height, 400) / 2) * zoom };
 		const start = performance.now();
@@ -305,8 +344,8 @@ export function Canvas() {
 			className={cn("relative min-h-0 flex-1 cursor-default overflow-hidden bg-background", space && "cursor-grab")}
 			style={{
 				backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px)",
-				backgroundSize: `${24 * view.zoom}px ${24 * view.zoom}px`,
-				backgroundPosition: `${view.x}px ${view.y}px`,
+				backgroundSize: `${24 * view.current.zoom}px ${24 * view.current.zoom}px`,
+				backgroundPosition: `${view.current.x}px ${view.current.y}px`,
 			}}
 			onContextMenu={(event) => {
 				event.preventDefault();
@@ -339,27 +378,15 @@ export function Canvas() {
 			}}
 		>
 			<div
+				ref={world}
 				className="pointer-events-none absolute top-0 left-0 origin-top-left"
 				style={{
-					transform: `translate(${Math.round(view.x * devicePixelRatio) / devicePixelRatio}px, ${Math.round(view.y * devicePixelRatio) / devicePixelRatio}px) scale(${view.zoom})`,
+					transform: `translate(${Math.round(view.current.x * devicePixelRatio) / devicePixelRatio}px, ${Math.round(view.current.y * devicePixelRatio) / devicePixelRatio}px) scale(${view.current.zoom})`,
 				}}
 			>
 				<div className="pointer-events-auto">
-					{roots.map((id) =>
-						mounted.has(id) ? (
-							<Frame
-								key={id}
-								id={id}
-								zoom={view.zoom}
-								onWheel={handleWheel}
-								onPan={handlePan}
-								onMenu={(point) => setMenu({ open: true, ...point })}
-							/>
-						) : (
-							<Placeholder key={id} id={id} />
-						),
-					)}
-					<AgentCursors zoom={view.zoom} page={page} />
+					{roots.map((id) => (mounted.has(id) ? <Frame key={id} id={id} zoom={zoom} {...frameEvents} /> : <Placeholder key={id} id={id} />))}
+					<AgentCursors zoom={zoom} page={page} />
 				</div>
 			</div>
 
@@ -398,6 +425,10 @@ export function Canvas() {
 						<>
 							<DropdownMenuGroup>
 								<DropdownMenuLabel>{count === 1 ? "1 selected" : `${count} selected`}</DropdownMenuLabel>
+								<DropdownMenuItem disabled={count !== 1} onClick={previewScreen}>
+									<PlayIcon />
+									Preview
+								</DropdownMenuItem>
 								<DropdownMenuItem disabled={count !== 1} onClick={copySelection}>
 									<CopyIcon />
 									Copy as PNG
@@ -468,7 +499,7 @@ export function Canvas() {
 				<Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
 					<MinusIcon />
 				</Button>
-				<span className="w-11 text-center text-xs text-muted-foreground tabular-nums">{Math.round(view.zoom * 100)}%</span>
+				<span className="w-11 text-center text-xs text-muted-foreground tabular-nums">{Math.round(zoom * 100)}%</span>
 				<Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>
 					<PlusIcon />
 				</Button>
@@ -480,7 +511,7 @@ export function Canvas() {
 	);
 }
 
-function Placeholder({ id }: { id: string }) {
+const Placeholder = memo(function Placeholder({ id }: { id: string }) {
 	const node = useStore((state) => state.snapshot.nodes.get(id));
 	if (!node?.frame) return null;
 	return (
@@ -490,4 +521,4 @@ function Placeholder({ id }: { id: string }) {
 			style={{ left: node.frame.x, top: node.frame.y, width: node.frame.width, height: Math.max(node.frame.height, 400) }}
 		/>
 	);
-}
+});

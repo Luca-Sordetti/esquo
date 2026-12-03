@@ -4,6 +4,8 @@ pub mod doc;
 pub mod image;
 pub mod mcp;
 pub mod memory;
+pub mod preview;
+pub mod share;
 pub mod skills;
 pub mod systems;
 
@@ -88,6 +90,50 @@ fn fail(error: impl std::fmt::Display) -> String {
 
 fn allow_assets(app: &AppHandle, meta: &ProjectMeta) {
     let _ = app.asset_protocol_scope().allow_directory(&meta.path, true);
+}
+
+#[tauri::command]
+async fn image_data(
+    paths: State<'_, Paths>,
+    project_id: String,
+    src: String,
+) -> CommandResult<String> {
+    use base64::Engine;
+    let (bytes, mime) = if src.starts_with("http://") || src.starts_with("https://") {
+        let response = reqwest::get(&src)
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(fail)?;
+        let mime = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .filter(|value| value.starts_with("image/"))
+            .unwrap_or("image/png")
+            .to_string();
+        (response.bytes().await.map_err(fail)?.to_vec(), mime)
+    } else {
+        let dir = Projects::dir(&paths.data, &project_id)
+            .and_then(|dir| Ok(dir.canonicalize()?))
+            .map_err(fail)?;
+        let path = PathBuf::from(&src).canonicalize().map_err(fail)?;
+        if !path.starts_with(&dir) {
+            return Err("Images must be inside the project".to_string());
+        }
+        let mime = match agent::extension(&path).as_str() {
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "svg" => "image/svg+xml",
+            "avif" => "image/avif",
+            _ => "image/png",
+        };
+        (std::fs::read(&path).map_err(fail)?, mime.to_string())
+    };
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
 }
 
 #[tauri::command(async)]
@@ -195,6 +241,48 @@ fn reveal_project(paths: State<Paths>, id: String) -> CommandResult<()> {
         .status()
         .map_err(fail)?;
     Ok(())
+}
+
+#[tauri::command(async)]
+fn open_preview(project_id: String, root: String) -> CommandResult<String> {
+    let url = preview::url(&project_id, &root);
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open")
+        .arg(&url)
+        .status()
+        .map_err(fail)?;
+    #[cfg(windows)]
+    std::process::Command::new("explorer")
+        .arg(&url)
+        .status()
+        .map_err(fail)?;
+    Ok(url)
+}
+
+#[tauri::command]
+async fn publish_share(
+    paths: State<'_, Paths>,
+    projects: State<'_, Projects>,
+    project_id: String,
+) -> CommandResult<String> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    share::publish(&project).await.map_err(fail)
+}
+
+#[tauri::command]
+async fn unpublish_share(
+    paths: State<'_, Paths>,
+    projects: State<'_, Projects>,
+    project_id: String,
+) -> CommandResult<()> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    share::unpublish(&project).await.map_err(fail)
+}
+
+#[tauri::command(async)]
+fn share_link(paths: State<Paths>, project_id: String) -> CommandResult<Option<String>> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    Ok(share::link(&dir))
 }
 
 #[tauri::command(async)]
@@ -747,6 +835,8 @@ pub fn run() {
             app.manage(Mutex::new(settings));
             let listener = mcp::server::bind()?;
             tauri::async_runtime::spawn(mcp::server::listen(app.handle().clone(), listener));
+            let previews = preview::bind()?;
+            tauri::async_runtime::spawn(preview::listen(app.handle().clone(), previews));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -763,6 +853,10 @@ pub fn run() {
             import_project,
             pending_open,
             reveal_project,
+            open_preview,
+            publish_share,
+            unpublish_share,
+            share_link,
             open_project,
             data_dir,
             rename_project,
@@ -776,6 +870,7 @@ pub fn run() {
             delete_project,
             attach_path,
             attach_bytes,
+            image_data,
             search_skills,
             install_skill,
             apply_ops,

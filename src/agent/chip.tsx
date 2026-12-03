@@ -1,9 +1,12 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { BookmarkIcon, FileTextIcon, FrameIcon } from "lucide-react";
+import { BookmarkIcon, FileTextIcon, FrameIcon, XIcon } from "lucide-react";
+import { useEffect } from "react";
 import type { Chip } from "@/agent/chat";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { create } from "zustand";
+import { Button } from "@/components/ui/button";
+import { useRetained } from "@/hooks/use-retained";
 import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 
@@ -47,16 +50,63 @@ export function ChipView({ chip }: { chip: Chip }) {
 		);
 	}
 	if (!preview) return <span className={className}>{content}</span>;
+	const image = { src: preview, name: chip.name };
 	return (
-		<Dialog>
-			<DialogTrigger render={<button type="button" className={cn(className, "cursor-zoom-in transition-opacity hover:opacity-80")} />}>
-				{content}
-			</DialogTrigger>
-			<DialogContent className="grid-rows-[auto_minmax(0,1fr)] gap-3 p-3 h-[min(56rem,calc(100dvh-4rem))] w-[min(64rem,calc(100vw-4rem))] max-w-none sm:max-w-none">
-				<DialogTitle className="truncate pr-8 text-sm">{chip.name}</DialogTitle>
-				<img src={preview} alt={chip.name} className="size-full min-h-0 rounded-lg object-contain" />
-			</DialogContent>
-		</Dialog>
+		<button
+			type="button"
+			className={cn(className, "cursor-zoom-in transition-opacity hover:opacity-80")}
+			onMouseDown={(event) => event.preventDefault()}
+			onClick={(event) => {
+				event.stopPropagation();
+				usePreview.setState({ image });
+			}}
+		>
+			{content}
+		</button>
+	);
+}
+
+const usePreview = create<{ image: { src: string; name: string } | null }>(() => ({ image: null }));
+
+export function ImagePreview() {
+	const image = usePreview((state) => state.image);
+	const shown = useRetained(image);
+	const open = image !== null;
+
+	useEffect(() => {
+		if (!open) return;
+		const close = (event: KeyboardEvent) => event.key === "Escape" && usePreview.setState({ image: null });
+		window.addEventListener("keydown", close);
+		return () => window.removeEventListener("keydown", close);
+	}, [open]);
+
+	return (
+		<div
+			role="dialog"
+			aria-modal="true"
+			aria-hidden={!open}
+			aria-label={shown?.name}
+			onClick={() => usePreview.setState({ image: null })}
+			className={cn(
+				"fixed inset-0 z-50 flex items-center justify-center bg-black/60 transition-opacity duration-200 ease-out",
+				open ? "opacity-100" : "pointer-events-none opacity-0",
+			)}
+		>
+			{shown && (
+				<div
+					onClick={(event) => event.stopPropagation()}
+					className="grid h-[min(56rem,calc(100dvh-4rem))] w-[min(64rem,calc(100vw-4rem))] grid-rows-[auto_minmax(0,1fr)] gap-3 rounded-xl bg-popover p-3 text-sm ring-1 ring-foreground/10"
+				>
+					<div className="flex items-center gap-2">
+						<span className="min-w-0 flex-1 truncate font-medium">{shown.name}</span>
+						<Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => usePreview.setState({ image: null })}>
+							<XIcon />
+						</Button>
+					</div>
+					<img src={shown.src} alt={shown.name} className="size-full min-h-0 rounded-lg object-contain" />
+				</div>
+			)}
+		</div>
 	);
 }
 

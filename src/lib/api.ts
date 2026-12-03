@@ -55,6 +55,7 @@ export type TurnRequest = {
 	learn: Learn | null;
 	codebase?: string | null;
 	page?: string | null;
+	lead?: number | null;
 };
 
 export type AgentEvent =
@@ -63,7 +64,10 @@ export type AgentEvent =
 	| { type: "thinking"; id: string; text: string }
 	| { type: "delta"; thinking: boolean; text: string }
 	| { type: "tool"; id: string; name: string; detail: string }
-	| { type: "editing"; roots: string[]; nodes: string[]; reading: boolean };
+	| { type: "editing"; roots: string[]; nodes: string[]; reading: boolean }
+	| { type: "delegate"; agents: Brief[] };
+
+export type Brief = { name: string; brief: string };
 
 export type ModelOption = { id: string; label: string; efforts: string[]; defaultEffort: string };
 
@@ -119,12 +123,17 @@ export const api = {
 	saveChat: (projectId: string, chat: unknown) => invoke<void>("save_chat", { projectId, chat }),
 	deleteChat: (projectId: string, id: string) => invoke<void>("delete_chat", { projectId, id }),
 	revealProject: (id: string) => invoke<void>("reveal_project", { id }),
+	openPreview: (projectId: string, root: string) => invoke<string>("open_preview", { projectId, root }),
+	publishShare: (projectId: string) => invoke<string>("publish_share", { projectId }),
+	unpublishShare: (projectId: string) => invoke<void>("unpublish_share", { projectId }),
+	shareLink: (projectId: string) => invoke<string | null>("share_link", { projectId }),
 	openProject: (id: string, updates: Channel<ArrayBuffer>) => invoke<ArrayBuffer>("open_project", { id, updates }),
 	dataDir: () => invoke<string>("data_dir"),
 	renameProject: (id: string, name: string) => invoke<ProjectMeta>("rename_project", { id, name }),
 	setProjectIcon: (id: string, path: string | null) => invoke<ProjectMeta>("set_project_icon", { id, path }),
 	deleteProject: (id: string) => invoke<void>("delete_project", { id }),
 	attachPath: (projectId: string, path: string) => invoke<Attached>("attach_path", { projectId, path }),
+	imageData: (projectId: string, src: string) => invoke<string>("image_data", { projectId, src }),
 	attachBytes: (projectId: string, extension: string, bytes: Uint8Array) =>
 		invoke<Attached>("attach_bytes", bytes, { headers: { project: projectId, extension } }),
 	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),

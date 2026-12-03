@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::agent::{Learn, TurnContext};
-use crate::doc::AGENT;
-use crate::doc::store::Projects;
+use crate::doc::store::{Project, Projects};
+use crate::doc::{AGENT, EditReport};
 use crate::memory::{self, Front, Kind, Scope, Status};
 use crate::{Paths, SettingsState, skills};
 
@@ -18,7 +18,7 @@ pub fn definitions() -> Value {
             "tag": { "type": "string" },
             "class": { "type": "string", "description": "Tailwind classes" },
             "text": { "type": "string" },
-            "attrs": { "type": "object" },
+            "attrs": { "type": "object", "description": "HTML attributes. `data-link`: a screen root id (or \"back\") this element navigates to in the preview" },
             "style": { "type": "object", "description": "Inline CSS only when Tailwind cannot express it" },
             "children": { "type": "array", "items": { "type": "object" } },
             "component": { "type": "string" },
@@ -42,6 +42,27 @@ pub fn definitions() -> Value {
                 {op:\"add_page\", name} · {op:\"rename_page\", id, name} · {op:\"delete_page\", id} (empty pages only). Pages group roots like Figma pages: one flow or area per page. \
                 {op:\"set_tokens\", tokens:{\"--color-primary\":\"#0B5CFF\", \"--font-display\":\"'Inter', sans-serif\", \"--radius-card\":\"12px\", old:null}}: the design system as Tailwind theme variables (color, font, text, font-weight, radius, shadow, tracking, leading, spacing); every frame gets them, so classes like bg-primary or rounded-card follow the theme.",
             "inputSchema": { "type": "object", "properties": { "ops": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string" }, "node": node } } } }, "required": ["ops"] }
+        },
+        {
+            "name": "delegate",
+            "description": "Only when your instructions say you lead parallel agents: hand the work to them. One self-contained brief per agent; they start right away and build in parallel.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "agents": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string", "description": "2-4 words naming this agent's share, shown on its cursor" },
+                                "brief": { "type": "string", "description": "Everything this agent needs: its exact share or direction, the facts, copy, decisions and asset paths you gathered, root names, what to leave to the others" }
+                            },
+                            "required": ["name", "brief"]
+                        }
+                    }
+                },
+                "required": ["agents"]
+            }
         },
         {
             "name": "generate_image",
@@ -140,6 +161,64 @@ fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or_else(|| anyhow!("`{key}` is required"))
 }
 
+pub fn edit(project: &Project, turn: &TurnContext, mut ops: Vec<Value>) -> EditReport {
+    if let Some(page) = &turn.page {
+        for op in &mut ops {
+            if op["op"] == "add_root" && op.get("page").is_none_or(Value::is_null) {
+                op["page"] = Value::String(page.clone());
+            }
+        }
+    }
+    let pages: Vec<Option<String>> = {
+        let placed = turn.placed.lock().expect("placed poisoned");
+        ops.iter_mut()
+            .map(|op| {
+                let page = match op["op"].as_str() {
+                    Some("add_root") => op["page"].as_str().map(str::to_string),
+                    Some("duplicate") => op["id"]
+                        .as_str()
+                        .and_then(|id| project.document.root_page(id)),
+                    _ => None,
+                };
+                let free = op.get("beside").is_none_or(Value::is_null)
+                    && op.get("below").is_none_or(Value::is_null);
+                let last = page
+                    .as_ref()
+                    .and_then(|page| placed.get(page))
+                    .filter(|last| project.document.root_page(last).is_some());
+                if let (true, Some(last)) = (free, last) {
+                    op["beside"] = Value::String(last.clone());
+                }
+                page
+            })
+            .collect()
+    };
+    let report = project.edit(ops, AGENT);
+    {
+        let mut placed = turn.placed.lock().expect("placed poisoned");
+        for applied in &report.applied {
+            if let (Some(Some(page)), Some(id)) = (pages.get(applied.index), applied.ids.last()) {
+                placed.insert(page.clone(), id.clone());
+            }
+        }
+    }
+    let touched: Vec<String> = report
+        .applied
+        .iter()
+        .flat_map(|applied| applied.ids.clone())
+        .collect();
+    let _ = turn.events.send(crate::agent::AgentEvent::Editing {
+        roots: project.document.roots_of(&touched),
+        nodes: report
+            .applied
+            .iter()
+            .filter_map(|applied| applied.ids.last().cloned())
+            .collect(),
+        reading: false,
+    });
+    report
+}
+
 pub async fn call(app: &AppHandle, turn: &TurnContext, name: &str, args: Value) -> Value {
     match run(app, turn, name, &args).await {
         Ok(content) => json!({ "content": content }),
@@ -225,82 +304,93 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                 json!({ "type": "image", "data": data, "mimeType": "image/png" }),
             ])
         }
+        "delegate" => {
+            let count = turn
+                .lead
+                .ok_or_else(|| anyhow!("Only a lead agent can delegate"))?;
+            let agents: Vec<crate::agent::Brief> = serde_json::from_value(args["agents"].clone())
+                .map_err(|error| {
+                anyhow!("`agents` must be a list of {{name, brief}}: {error}")
+            })?;
+            if agents.is_empty() || agents.len() > count {
+                bail!("Send between 1 and {count} briefs");
+            }
+            let names: Vec<String> = agents.iter().map(|agent| agent.name.clone()).collect();
+            let _ = turn
+                .events
+                .send(crate::agent::AgentEvent::Delegate { agents });
+            Ok(vec![text(format!(
+                "Started {}. They build now; do not edit the design yourself. End your turn with one short sentence.",
+                names.join(", ")
+            ))])
+        }
         "edit_document" => {
             if turn.learn.is_some() {
                 bail!("Learning sessions do not edit the document");
             }
-            let mut ops = args["ops"]
+            let ops = args["ops"]
                 .as_array()
                 .cloned()
                 .ok_or_else(|| anyhow!("`ops` must be an array"))?;
-            if let Some(page) = &turn.page {
-                for op in &mut ops {
-                    if op["op"] == "add_root" && op.get("page").is_none_or(Value::is_null) {
-                        op["page"] = Value::String(page.clone());
-                    }
-                }
-            }
             let total = ops.len();
             let project = project()?;
-            let pages: Vec<Option<String>> = {
-                let placed = turn.placed.lock().expect("placed poisoned");
-                ops.iter_mut()
-                    .map(|op| {
-                        let page = match op["op"].as_str() {
-                            Some("add_root") => op["page"].as_str().map(str::to_string),
-                            Some("duplicate") => op["id"]
-                                .as_str()
-                                .and_then(|id| project.document.root_page(id)),
-                            _ => None,
-                        };
-                        let free = op.get("beside").is_none_or(Value::is_null)
-                            && op.get("below").is_none_or(Value::is_null);
-                        let last = page
-                            .as_ref()
-                            .and_then(|page| placed.get(page))
-                            .filter(|last| project.document.root_page(last).is_some());
-                        if let (true, Some(last)) = (free, last) {
-                            op["beside"] = Value::String(last.clone());
-                        }
-                        page
-                    })
-                    .collect()
+            let streamed = match &turn.stream {
+                Some(stream) => crate::agent::stream::take(stream).await,
+                None => Vec::new(),
             };
-            let report = project.edit(ops, AGENT);
-            {
-                let mut placed = turn.placed.lock().expect("placed poisoned");
-                for applied in &report.applied {
-                    if let (Some(Some(page)), Some(id)) =
-                        (pages.get(applied.index), applied.ids.last())
-                    {
-                        placed.insert(page.clone(), id.clone());
+            let positional = streamed.len() == total;
+            let mut streamed = streamed.into_iter().peekable();
+            let mut outcomes: Vec<Option<crate::agent::stream::Outcome>> =
+                Vec::with_capacity(total);
+            let mut fresh = Vec::new();
+            let mut fresh_index = Vec::new();
+            for (index, op) in ops.into_iter().enumerate() {
+                match streamed.next_if(|(raw, _)| positional || raw == &op) {
+                    Some((_, outcome)) => outcomes.push(Some(outcome)),
+                    None => {
+                        outcomes.push(None);
+                        fresh_index.push(index);
+                        fresh.push(op);
                     }
                 }
             }
-            let touched: Vec<String> = report
-                .applied
-                .iter()
-                .flat_map(|applied| applied.ids.clone())
-                .collect();
-            let _ = turn.events.send(crate::agent::AgentEvent::Editing {
-                roots: project.document.roots_of(&touched),
-                nodes: report
-                    .applied
-                    .iter()
-                    .filter_map(|applied| applied.ids.last().cloned())
-                    .collect(),
-                reading: false,
-            });
-            let mut lines = vec![format!("Applied {} of {total} ops.", report.applied.len())];
-            for applied in &report.applied {
-                if let Some(id) = applied.ids.last() {
-                    lines.push(format!("op {}: {id}", applied.index));
+            if !fresh.is_empty() {
+                let report = edit(&project, turn, fresh);
+                for applied in report.applied {
+                    outcomes[fresh_index[applied.index]] = Some(Ok(applied.ids));
+                }
+                for failed in report.failed {
+                    outcomes[fresh_index[failed.index]] = Some(Err(failed.error));
                 }
             }
-            for failed in &report.failed {
-                lines.push(format!("op {} failed: {}", failed.index, failed.error));
+            let applied = outcomes
+                .iter()
+                .filter(|outcome| matches!(outcome, Some(Ok(_))))
+                .count();
+            let touched: Vec<String> = outcomes
+                .iter()
+                .flatten()
+                .filter_map(|outcome| outcome.as_ref().ok())
+                .flatten()
+                .cloned()
+                .collect();
+            let mut lines = vec![format!("Applied {applied} of {total} ops.")];
+            let mut failures = false;
+            for (index, outcome) in outcomes.iter().enumerate() {
+                match outcome {
+                    Some(Ok(ids)) => {
+                        if let Some(id) = ids.last() {
+                            lines.push(format!("op {index}: {id}"));
+                        }
+                    }
+                    Some(Err(error)) => {
+                        failures = true;
+                        lines.push(format!("op {index} failed: {error}"));
+                    }
+                    None => {}
+                }
             }
-            if !report.failed.is_empty() {
+            if failures {
                 lines.push("Fix and resend only the failed ops.".to_string());
             }
             let moved = project.separate(&project.document.roots_of(&touched), AGENT);

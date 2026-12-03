@@ -2,7 +2,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import tailwind from "@tailwindcss/browser?raw";
 import { toSvg } from "html-to-image";
 import { BookmarkPlusIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
@@ -128,6 +128,60 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 			),
 			new Promise((resolve) => setTimeout(resolve, 5000)),
 		]);
+		const inlined = new Map<string, Promise<string | null>>();
+		const inline = (src: string) => {
+			if (src.startsWith("data:")) return Promise.resolve(null);
+			let data = inlined.get(src);
+			if (!data) {
+				const url = URL.parse(src);
+				const local = url?.protocol === "asset:" || url?.hostname === "asset.localhost";
+				data = url ? api.imageData(project.id, local ? decodeURIComponent(url.pathname.slice(1)) : src).catch(() => null) : Promise.resolve(null);
+				inlined.set(src, data);
+			}
+			return data;
+		};
+		const elements = [target, ...target.querySelectorAll<HTMLElement>("*")];
+		await Promise.all(
+			elements.map(async (element) => {
+				if (element instanceof (doc.defaultView?.HTMLImageElement ?? HTMLImageElement) && element.currentSrc) {
+					const data = await inline(element.currentSrc);
+					if (!data) return;
+					const source = new Image();
+					source.src = data;
+					await source.decode().catch(() => undefined);
+					const fit = Math.min(
+						1,
+						Math.max(
+							(element.offsetWidth * pixelRatio) / (source.naturalWidth || 1),
+							(element.offsetHeight * pixelRatio) / (source.naturalHeight || 1),
+						),
+					);
+					const scaled = document.createElement("canvas");
+					scaled.width = Math.max(1, Math.round(source.naturalWidth * fit));
+					scaled.height = Math.max(1, Math.round(source.naturalHeight * fit));
+					const context = scaled.getContext("2d", { willReadFrequently: true });
+					context?.drawImage(source, 0, 0, scaled.width, scaled.height);
+					const pixels = context?.getImageData(0, 0, scaled.width, scaled.height).data ?? [];
+					let opaque = true;
+					for (let index = 3; index < pixels.length; index += 4) {
+						if (pixels[index] === 255) continue;
+						opaque = false;
+						break;
+					}
+					element.removeAttribute("srcset");
+					element.src = scaled.toDataURL(opaque ? "image/jpeg" : "image/png", 0.92);
+					await element.decode().catch(() => undefined);
+				}
+				const background = doc.defaultView?.getComputedStyle(element).backgroundImage ?? "none";
+				if (!background.includes("url(")) return;
+				let next = background;
+				for (const [, src] of background.matchAll(/url\("?([^")]+)"?\)/g)) {
+					const data = await inline(src);
+					if (data) next = next.replace(src, data);
+				}
+				element.style.backgroundImage = next;
+			}),
+		);
 		const width = rootId === id ? root.frame.width : Math.max(target.offsetWidth, 1);
 		let height = Math.max(target.offsetHeight, 1);
 		if (rootId === id && root.kind === "screen") height = root.frame.height;
@@ -148,11 +202,30 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 		canvas.width = Math.round(width * scale);
 		canvas.height = Math.round(height * scale);
 		const context = canvas.getContext("2d");
-		if (context && !transparent) {
-			context.fillStyle = background;
-			context.fillRect(0, 0, canvas.width, canvas.height);
+		const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+		const draw = () => {
+			if (!context) return "";
+			context.clearRect(0, 0, canvas.width, canvas.height);
+			if (!transparent) {
+				context.fillStyle = background;
+				context.fillRect(0, 0, canvas.width, canvas.height);
+			}
+			context.drawImage(image, 0, 0, canvas.width, canvas.height);
+			if (!probe) return "";
+			probe.canvas.width = 64;
+			probe.canvas.height = Math.max(1, Math.round((64 * canvas.height) / canvas.width));
+			probe.drawImage(canvas, 0, 0, probe.canvas.width, probe.canvas.height);
+			return probe.getImageData(0, 0, probe.canvas.width, probe.canvas.height).data.join();
+		};
+		const first = draw();
+		let previous = first;
+		let stable = 0;
+		for (let attempt = 0; inlined.size > 0 && attempt < 50 && stable < 2; attempt++) {
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			const current = draw();
+			stable = current !== first && current === previous ? stable + 1 : 0;
+			previous = current;
 		}
-		context?.drawImage(image, 0, 0, canvas.width, canvas.height);
 		const url = canvas.toDataURL(`image/${format}`, 0.92);
 		return url.slice(url.indexOf(",") + 1);
 	} finally {
@@ -161,7 +234,7 @@ export async function capture(id: string, format: "png" | "jpeg" = "png", pixelR
 	}
 }
 
-export function Frame({
+export const Frame = memo(function Frame({
 	id,
 	zoom,
 	onWheel,
@@ -489,4 +562,4 @@ export function Frame({
 			/>
 		</div>
 	);
-}
+});

@@ -1,5 +1,6 @@
 mod claude;
 mod codex;
+pub mod stream;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -63,6 +64,8 @@ pub struct TurnRequest {
     pub codebase: Option<PathBuf>,
     #[serde(default)]
     pub page: Option<String>,
+    #[serde(default)]
+    pub lead: Option<usize>,
 }
 
 #[derive(Clone, Serialize)]
@@ -97,6 +100,15 @@ pub enum AgentEvent {
         nodes: Vec<String>,
         reading: bool,
     },
+    Delegate {
+        agents: Vec<Brief>,
+    },
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Brief {
+    pub name: String,
+    pub brief: String,
 }
 
 pub fn tool_detail(name: &str, input: &Value) -> String {
@@ -113,6 +125,10 @@ pub fn tool_detail(name: &str, input: &Value) -> String {
             Some(guide) => format!("{} › {guide}", text("name")),
             None => text("name"),
         },
+        "delegate" => format!(
+            "{} agents",
+            input["agents"].as_array().map(Vec::len).unwrap_or_default()
+        ),
         "edit_document" => format!(
             "{} changes",
             input["ops"].as_array().map(Vec::len).unwrap_or_default()
@@ -133,7 +149,9 @@ pub struct TurnContext {
     pub learn: Option<Learn>,
     pub codebase: Option<PathBuf>,
     pub page: Option<String>,
+    pub lead: Option<usize>,
     pub placed: Arc<Mutex<HashMap<String, String>>>,
+    pub stream: Option<Arc<stream::Stream>>,
     pub events: Channel<AgentEvent>,
 }
 
@@ -181,9 +199,10 @@ Tools (canvas MCP server):
 - read_memory: the full text of a taste memory from the index below.
 - remember: propose a lasting taste memory when the user states a preference or corrects your style. It goes to the user's inbox for approval.
 - export: write a root to an HTML file.
+- delegate: hand the work to parallel agents, only when the request says you lead them.
 
-Rules: only do what is requested. Finish the whole request in this turn: a message without a tool call ends your turn and the user cannot answer mid-task, so never stop after a plan or a progress note (\"next I will…\"); keep calling tools until everything is built, and ask a question only when you truly cannot continue. Show progress fast: create the root, then fill it section by section. Write semantic HTML that a developer could ship (header, nav, main, section, aside, footer, one h1 then ordered headings, real buttons, links, labels and lists); read the web-design-guidelines skill before building. Build repeated UI as a component root once, then place instances. When the document has design tokens (listed first by get_document), style with their classes (bg-primary, text-muted, rounded-card, font-display) instead of raw values, so a theme change reaches every frame. A component root is the component itself (the card, the button): no page wrapper, padding or background around it, and its frame width is the component's width. \
-In the user's words a \"page\" usually means a canvas page (a group of frames listed in the left panel, as in Figma): \"organise/arrange/tidy the page\" means arranging its frames, not editing a design; change a frame's content only when they speak about the screen or design itself, and ask with a ```choices block when it is ambiguous. To move, align or rearrange frames, only update their `frame` (x, y) with one batch of update ops; never delete and recreate a root to move it. New roots are placed by the canvas: use `beside`/`below` on add_root to choose next to which root. Verify each section right after finishing it (layout not collapsed, content not clipped, contrast ok, aligned and evenly spaced) and fix it in place; never delete and rebuild. \
+Rules: only do what is requested. Finish the whole request in this turn: a message without a tool call ends your turn and the user cannot answer mid-task, so never stop after a plan or a progress note (\"next I will…\"); keep calling tools until everything is built, and ask a question only when you truly cannot continue. Show progress fast: the canvas applies each edit_document op the moment you finish writing it, so create the root with an id on its node, then add every section as its own insert op (several per call is fine), never one giant node. Write semantic HTML that a developer could ship (header, nav, main, section, aside, footer, one h1 then ordered headings, real buttons, links, labels and lists); read the web-design-guidelines skill before building. Build repeated UI as a component root once, then place instances. Screens form a clickable prototype the user opens in the browser with Preview: on every link or button that leads to another screen, set attrs `data-link` to that screen's root id (or \"back\"), and when you add a screen, link the existing screens that lead to it. When the document has design tokens (listed first by get_document), style with their classes (bg-primary, text-muted, rounded-card, font-display) instead of raw values, so a theme change reaches every frame. A component root is the component itself (the card, the button): no page wrapper, padding or background around it, and its frame width is the component's width. \
+In the user's words a \"page\" usually means a canvas page (a group of frames listed in the layers panel, as in Figma): \"organise/arrange/tidy the page\" means arranging its frames, not editing a design; change a frame's content only when they speak about the screen or design itself, and ask with a ```choices block when it is ambiguous. To move, align or rearrange frames, only update their `frame` (x, y) with one batch of update ops; never delete and recreate a root to move it. New roots are placed by the canvas: use `beside`/`below` on add_root to choose next to which root. Verify each section right after finishing it (layout not collapsed, content not clipped, contrast ok, aligned and evenly spaced) and fix it in place; never delete and rebuild. \
 Before you finish, call view_frame on every root you created or changed, look at it critically and fix what is wrong; you are done only when the screenshots look right. \
 When the request is about an existing design (a selected layer, \"this page\", \"this design\"), that design is the base: keep its look and content (colors, type, navigation and sidebar, components, copy and data) and change only what was asked; \"try another layout\" changes the arrangement of the same content, not the style, and never swaps the base's navigation or shell for another component. For versions or variations of a base, start each with a `duplicate` op of the base root and edit the copy, never rebuild it from scratch. \
 Follow the user's taste memories unless the request says otherwise; taste memories and references guide new designs and never override a base the user is iterating on. \
@@ -393,6 +412,7 @@ impl Agent {
         };
         let token = uuid::Uuid::new_v4().to_string();
         let cancel = Arc::new(Notify::new());
+        let streamer;
         {
             let mut turns = self.turns.lock().expect("agent poisoned");
             if turns.contains_key(&request.session_id) {
@@ -403,9 +423,13 @@ impl Agent {
                 learn: request.learn.clone(),
                 codebase: codebase.clone(),
                 page: request.page.clone(),
+                lead: request.lead.filter(|count| *count > 1),
                 placed: Arc::default(),
+                stream: (request.provider == Provider::Claude && request.learn.is_none())
+                    .then(Arc::default),
                 events: events.clone(),
             };
+            streamer = stream::Streamer::new(app.clone(), context.clone());
             turns.insert(
                 request.session_id.clone(),
                 Turn {
@@ -488,6 +512,7 @@ impl Agent {
                     request.provider,
                     launch,
                     &events,
+                    streamer,
                     &cancel,
                 )
                 .await
@@ -514,6 +539,7 @@ async fn run(
     provider: Provider,
     launch: Launch<'_>,
     events: &Channel<AgentEvent>,
+    mut streamer: Option<stream::Streamer>,
     cancel: &Notify,
 ) -> Result<()> {
     std::fs::create_dir_all(workspace)?;
@@ -562,7 +588,7 @@ async fn run(
                 let Some(line) = line? else { break };
                 let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
                 match provider {
-                    Provider::Claude => claude::read(&event, events, &mut failure),
+                    Provider::Claude => claude::read(&event, events, streamer.as_mut(), &mut failure),
                     Provider::Codex => codex::read(&event, events, &mut failure),
                 }
             }

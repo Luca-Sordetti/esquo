@@ -1,5 +1,5 @@
 import { Channel } from "@tauri-apps/api/core";
-import { type AgentEvent, api, errorMessage, type Provider } from "@/lib/api";
+import { type AgentEvent, api, type Brief, errorMessage, type Provider } from "@/lib/api";
 import { liveChats, newChat, useStore } from "@/lib/store";
 
 export { newChat };
@@ -90,18 +90,31 @@ async function runAgent(
 	attachments: string[],
 	selection: string[],
 	page: string,
+	onDelegate?: (agents: Brief[]) => void,
 ) {
 	const key = `${chat.provider}:${slot}`;
 	const events = new Channel<AgentEvent>();
+	let pending = { live: "", thinking: "" };
+	let frame = 0;
+	const flush = () => {
+		cancelAnimationFrame(frame);
+		frame = 0;
+		if (!pending.live && !pending.thinking) return;
+		const { live, thinking } = pending;
+		pending = { live: "", thinking: "" };
+		patchRun(chat.id, turnId, run.id, (current) => ({ live: current.live + live, liveThinking: current.liveThinking + thinking }));
+	};
 	events.onmessage = (event) => {
+		if (event.type === "delta") {
+			if (event.thinking) pending.thinking += event.text;
+			else pending.live += event.text;
+			if (!frame) frame = requestAnimationFrame(flush);
+			return;
+		}
+		flush();
 		switch (event.type) {
 			case "started":
 				update(chat.id, (current) => ({ ...current, resume: { ...current.resume, [key]: event.providerSession } }));
-				break;
-			case "delta":
-				patchRun(chat.id, turnId, run.id, (current) =>
-					event.thinking ? { liveThinking: current.liveThinking + event.text } : { live: current.live + event.text },
-				);
 				break;
 			case "thinking":
 				patchRun(chat.id, turnId, run.id, (current) => ({
@@ -121,6 +134,9 @@ async function runAgent(
 					liveThinking: "",
 					steps: withThinking(current, { kind: "tool", id: event.id, name: event.name, text: event.detail, at: Date.now() }),
 				}));
+				break;
+			case "delegate":
+				onDelegate?.(event.agents);
 				break;
 			case "editing": {
 				const node = event.nodes.at(-1);
@@ -148,6 +164,7 @@ async function runAgent(
 				learn: null,
 				codebase: chat.codebase ?? null,
 				page,
+				lead: onDelegate ? chat.agents.count : null,
 			},
 			events,
 		);
@@ -156,6 +173,7 @@ async function runAgent(
 			steps: [...current.steps, { kind: "error", id: crypto.randomUUID(), text: errorMessage(error), at: Date.now() }],
 		}));
 	} finally {
+		flush();
 		patchRun(chat.id, turnId, run.id, (current) => ({
 			running: false,
 			ended: Date.now(),
@@ -189,16 +207,18 @@ export async function send(parts: Part[]) {
 	const selection = parts.flatMap((part) => (part.type === "chip" && part.kind === "node" ? [part.id] : []));
 	const { count, mode, explore, focus } = chat.agents;
 	const modelLabel = models?.[chat.provider].find((model) => model.id === chat.model)?.label ?? chat.provider;
-	const runs: Run[] = Array.from({ length: count }, (_, index) => ({
+	const newRun = (label: string, slot: number): Run => ({
 		id: crypto.randomUUID(),
-		label: count > 1 ? `Agent ${index + 1}` : modelLabel,
-		slot: index,
+		label,
+		slot,
 		steps: [],
 		live: "",
 		liveThinking: "",
 		running: true,
 		started: Date.now(),
-	}));
+	});
+	const leading = count > 1;
+	const runs = [newRun(leading ? "Lead" : modelLabel, 0)];
 	const turn: Turn = { id: crypto.randomUUID(), parts, runs };
 	const next: Chat = {
 		...chat,
@@ -218,25 +238,37 @@ export async function send(parts: Part[]) {
 	liveChats.set(next.id, entry);
 	useStore.setState({ chat: next });
 	await api.saveChat(project.id, next).catch(() => undefined);
-	await Promise.all(
-		runs.map((run, index) => {
-			let extra = "";
-			if (count > 1 && mode === "divide") {
-				extra += `\n\nYou are agent ${index + 1} of ${count}, working on the same canvas at the same time as the others. List the screens or sections this request needs, take only items ${index + 1}, ${index + 1 + count}, ${index + 1 + 2 * count}… of that list, and leave the rest to the other agents.`;
-			}
-			const base =
-				selection.length > 0
-					? " Start it with a `duplicate` of the selected root and edit that copy, keeping everything the request does not ask to change."
-					: "";
-			if (count > 1 && mode === "versions") {
-				extra += `\n\nYou are agent ${index + 1} of ${count}, each building a separate version in parallel. Build your own complete version as new roots whose names start with "Version ${index + 1}", and never edit another version.${base}`;
-			}
-			if (explore > 1) {
-				extra += `\n\nExplore ${explore} variations one after another, each as separate roots named "Variation N", varying only the ${focusLabels[focus]} and keeping the rest of the design as it is. Finish one before starting the next.${base}`;
-			}
-			return runAgent(next, project.id, turn.id, run, index, prompt + context + extra, attachments, selection, page.id);
-		}),
-	);
+	const base =
+		selection.length > 0
+			? " Start it with a `duplicate` of the selected root and edit that copy, keeping everything the request does not ask to change."
+			: "";
+	const variations =
+		explore > 1
+			? `\n\nExplore ${explore} variations one after another, each as separate roots named "Variation N", varying only the ${focusLabels[focus]} and keeping the rest of the design as it is. Finish one before starting the next.${base}`
+			: "";
+	if (!leading) {
+		await runAgent(next, project.id, turn.id, runs[0], 0, prompt + context + variations, attachments, selection, page.id);
+	} else {
+		const split =
+			mode === "divide"
+				? "Split the work into distinct screens or sections with no overlap, and give each agent the root names it owns."
+				: `Each agent builds one complete version whose roots are named "Version N"; give every version a clearly different direction (layout, type scale, palette, imagery, tone) so no two look alike.${selection.length > 0 ? " Each one starts from a duplicate of the selected root." : ""}`;
+		const lead = `\n\nYou lead ${count} agents that will build this in parallel on the same canvas. Do the shared groundwork once: read the canvas, the skills and references that matter, search the web when useful, and decide the direction. Do not build screens yourself; you may set shared design tokens or add pages first. Then call delegate once with up to ${count} briefs. ${split} Each brief is self-contained: the request, the facts and copy you found, the references and style decisions to follow, image ideas, and what to leave to the others. Then end your turn with one short sentence.`;
+		const workers: Promise<void>[] = [];
+		const delegate = (agents: Brief[]) => {
+			const spawned = agents.slice(0, count).map((agent, index) => newRun(agent.name.trim().slice(0, 28) || `Agent ${index + 1}`, index + 1));
+			update(next.id, (current) => ({
+				...current,
+				turns: current.turns.map((item) => (item.id !== turn.id ? item : { ...item, runs: [...item.runs, ...spawned] })),
+			}));
+			spawned.forEach((run, index) => {
+				const brief = `\n\nYou are "${run.label}", agent ${index + 1} of ${spawned.length} building in parallel on the same canvas. A lead agent already gathered the context and split the work: follow its brief, build only your share, never edit another agent's roots, and do not repeat its research unless you need a detail it left out.${mode === "versions" ? base : ""}${variations}\n\n<brief>\n${agents[index].brief}\n</brief>`;
+				workers.push(runAgent(next, project.id, turn.id, run, run.slot ?? index + 1, prompt + context + brief, attachments, selection, page.id));
+			});
+		};
+		await runAgent(next, project.id, turn.id, runs[0], 0, prompt + context + lead, attachments, selection, page.id, delegate);
+		await Promise.all(workers);
+	}
 	update(next.id, (current) => ({ ...current, updated: Date.now() }));
 	clearTimeout(saving.get(next.id));
 	const current = useStore.getState().chat;

@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use tauri::ipc::Channel;
 use tokio::process::Command;
 
+use super::stream::Streamer;
 use super::{AgentEvent, Launch, emit_text};
 
 pub fn configure(command: &mut Command, launch: Launch) -> String {
@@ -66,7 +67,30 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
     )
 }
 
-pub fn read(event: &Value, events: &Channel<AgentEvent>, failure: &mut Option<String>) {
+pub fn read(
+    event: &Value,
+    events: &Channel<AgentEvent>,
+    streamer: Option<&mut Streamer>,
+    failure: &mut Option<String>,
+) {
+    if let Some(streamer) = streamer.filter(|_| event["type"] == "stream_event") {
+        let inner = &event["event"];
+        let index = inner["index"].as_u64().unwrap_or_default();
+        match inner["type"].as_str() {
+            Some("content_block_start")
+                if inner["content_block"]["name"] == "mcp__canvas__edit_document" =>
+            {
+                streamer.start(index)
+            }
+            Some("content_block_delta") if inner["delta"]["type"] == "input_json_delta" => streamer
+                .delta(
+                    index,
+                    inner["delta"]["partial_json"].as_str().unwrap_or_default(),
+                ),
+            Some("content_block_stop") => streamer.stop(index),
+            _ => {}
+        }
+    }
     match event["type"].as_str().unwrap_or_default() {
         "system" if event["subtype"] == "init" => {
             if let Some(id) = event["session_id"].as_str() {

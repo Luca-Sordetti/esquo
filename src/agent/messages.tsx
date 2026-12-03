@@ -17,9 +17,10 @@ import {
 	ScanSearchIcon,
 	SearchIcon,
 	SparklesIcon,
+	UsersIcon,
 	WrenchIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentColors, type Run, send, type Turn } from "@/agent/chat";
 import { ChipView } from "@/agent/chip";
 import { Markdown } from "@/agent/markdown";
@@ -41,6 +42,7 @@ const tools: Record<string, { icon: LucideIcon; label: string }> = {
 	codebase_tree: { icon: FolderTreeIcon, label: "Explored the code" },
 	read_code: { icon: FileCodeIcon, label: "Read code" },
 	export: { icon: DownloadIcon, label: "Exported" },
+	delegate: { icon: UsersIcon, label: "Briefed the agents" },
 	WebFetch: { icon: GlobeIcon, label: "Opened a page" },
 	WebSearch: { icon: SearchIcon, label: "Searched the web" },
 };
@@ -51,7 +53,7 @@ const suggestions = [
 	"Build an analytics dashboard for a SaaS",
 ];
 
-function TurnView({ turn }: { turn: Turn }) {
+const TurnView = memo(function TurnView({ turn, distant }: { turn: Turn; distant: boolean }) {
 	const [open, setOpen] = useState(false);
 	const [now, setNow] = useState(Date.now());
 	const running = turn.runs.some((run) => run.running);
@@ -80,7 +82,7 @@ function TurnView({ turn }: { turn: Turn }) {
 		multiple && <span className={cn("shrink-0 font-medium", agentColors[(run.slot ?? 0) % agentColors.length].text)}>{run.label}</span>;
 
 	return (
-		<div className="flex flex-col gap-3">
+		<div className={cn("flex flex-col gap-3", distant && "[contain-intrinsic-size:auto_10rem] [content-visibility:auto]")}>
 			<div className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end rounded-xl bg-secondary px-3 py-2 text-sm break-words leading-relaxed whitespace-pre-wrap select-text animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
 				{turn.parts.map((part, index) => (part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />))}
 			</div>
@@ -206,7 +208,7 @@ function TurnView({ turn }: { turn: Turn }) {
 			</div>
 		</div>
 	);
-}
+});
 
 export function Messages() {
 	const turns = useStore((state) => state.chat.turns);
@@ -255,10 +257,10 @@ export function Messages() {
 				const element = event.currentTarget;
 				pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
 			}}
-			className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4 [scrollbar-width:none]"
+			className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4 contain-content [scrollbar-width:none]"
 		>
-			{turns.map((turn) => (
-				<TurnView key={turn.id} turn={turn} />
+			{turns.map((turn, index) => (
+				<TurnView key={turn.id} turn={turn} distant={index < turns.length - 3} />
 			))}
 		</div>
 	);

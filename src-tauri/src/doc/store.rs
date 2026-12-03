@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -40,6 +42,8 @@ pub struct Project {
     edit: Mutex<UndoManager>,
     log: Arc<Mutex<Log>>,
     subscribers: Arc<Mutex<Vec<Channel>>>,
+    this: OnceLock<Weak<Project>>,
+    preview_queued: AtomicBool,
 }
 
 impl Project {
@@ -117,6 +121,8 @@ impl Project {
             edit: Mutex::new(undo),
             log,
             subscribers,
+            this: OnceLock::new(),
+            preview_queued: AtomicBool::new(false),
         })
     }
 
@@ -177,9 +183,24 @@ impl Project {
         let mut meta = self.meta.lock().expect("meta poisoned");
         meta.updated = crate::now();
         let _ = crate::write_json(&self.dir.join("project.json"), &*meta);
-        if let Some(preview) = self.document.preview() {
-            let _ = crate::write_json(&self.dir.join("preview.json"), &preview);
+        drop(meta);
+        if self.preview_queued.swap(true, Ordering::AcqRel) {
+            return;
         }
+        let Some(project) = self.this.get().and_then(Weak::upgrade) else {
+            self.preview_queued.store(false, Ordering::Release);
+            return;
+        };
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(1));
+            project.preview_queued.store(false, Ordering::Release);
+            if let Some(preview) = project.document.preview() {
+                let _ = crate::write_json(&project.dir.join("preview.json"), &preview);
+            }
+            let mut meta = project.meta.lock().expect("meta poisoned");
+            meta.updated = crate::now();
+            let _ = crate::write_json(&project.dir.join("project.json"), &*meta);
+        });
     }
 
     fn compact(&self) {
@@ -357,6 +378,7 @@ impl Projects {
             return Ok(project.clone());
         }
         let project = Arc::new(Project::open(dir)?);
+        let _ = project.this.set(Arc::downgrade(&project));
         open.insert(id.to_string(), project.clone());
         Ok(project)
     }

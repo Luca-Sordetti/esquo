@@ -1015,15 +1015,65 @@ impl Document {
         let frame = Self::frame(&self.node(&txn, id)?, &txn)?;
         let mut html = String::new();
         self.write_html(&txn, id, 0, false, None, &mut html);
+        Some(
+            serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": self.theme(&txn) }),
+        )
+    }
+
+    fn theme<T: ReadTxn>(&self, txn: &T) -> String {
         let theme = self
-            .tokens(&txn)
+            .tokens(txn)
             .iter()
             .map(|(name, value)| format!("{name}: {value};"))
             .collect::<Vec<_>>()
             .join(" ");
-        Some(
-            serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": format!("@theme {{ {theme} }}") }),
-        )
+        format!("@theme {{ {theme} }}")
+    }
+
+    pub fn layout(&self) -> Value {
+        let txn = self.doc.transact();
+        let roots = Self::ids(&self.root, &txn);
+        self.pages(&txn)
+            .into_iter()
+            .map(|(page, name)| {
+                let frames: Vec<Value> = roots
+                    .iter()
+                    .filter_map(|id| {
+                        let map = self.node(&txn, id)?;
+                        if self.page_of(&txn, &map) != page {
+                            return None;
+                        }
+                        let frame = self.rendered(&txn, id)?;
+                        Some(serde_json::json!({
+                            "id": id,
+                            "name": Self::string(&map, &txn, "name").unwrap_or_default(),
+                            "x": frame.x,
+                            "y": frame.y,
+                            "width": frame.width,
+                            "height": frame.height,
+                        }))
+                    })
+                    .collect();
+                serde_json::json!({ "id": page, "name": name, "frames": frames })
+            })
+            .collect()
+    }
+
+    pub fn render(&self, id: &str) -> Option<(String, f64, String, String)> {
+        let txn = self.doc.transact();
+        if !self.is_root(&txn, id) {
+            return None;
+        }
+        let map = self.node(&txn, id)?;
+        let width = Self::frame(&map, &txn).map_or(1440.0, |frame| frame.width);
+        let mut html = String::new();
+        self.write_html(&txn, id, 0, false, None, &mut html);
+        Some((
+            Self::string(&map, &txn, "name").unwrap_or_default(),
+            width,
+            html,
+            self.theme(&txn),
+        ))
     }
 
     pub fn root_page(&self, id: &str) -> Option<String> {
@@ -1165,6 +1215,9 @@ impl Document {
             out.push_str(&format!(" style=\"{}\"", escape(&css)));
         }
         for (key, value) in &attrs {
+            if key.to_ascii_lowercase().starts_with("on") {
+                continue;
+            }
             match value {
                 Value::Bool(true) => out.push_str(&format!(" {key}")),
                 Value::Bool(false) | Value::Null => {}

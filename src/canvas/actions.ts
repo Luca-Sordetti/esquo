@@ -1,9 +1,9 @@
-import { writeImage } from "@tauri-apps/plugin-clipboard-manager";
+import { writeImage, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { capture } from "@/canvas/frame";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Op } from "@/lib/api";
-import { useStore } from "@/lib/store";
+import { pageOf, useStore } from "@/lib/store";
 
 export async function deleteSelection() {
 	const { project, snapshot, selection, part, select } = useStore.getState();
@@ -103,4 +103,37 @@ export async function tidyUp(ids: string[]) {
 	}
 	const report = await api.applyOps(project.id, ops).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
 	for (const failed of report.failed) toast.add({ title: "Could not tidy up", description: failed.error, type: "error" });
+}
+
+export async function previewScreen() {
+	const { project, snapshot, selected, page } = useStore.getState();
+	if (!project) return;
+	let root = selected ?? "";
+	while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
+	if (!snapshot.roots.includes(root)) {
+		const current = page ?? snapshot.pages[0].id;
+		const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === current);
+		root = roots.find((id) => snapshot.nodes.get(id)?.kind === "screen") ?? roots[0] ?? "";
+	}
+	if (!root) {
+		toast.add({ title: "Nothing to preview", description: "Add a screen to this page first.", type: "error" });
+		return;
+	}
+	await api
+		.openPreview(project.id, root)
+		.catch((error) => toast.add({ title: "Could not open the preview", description: errorMessage(error), type: "error" }));
+}
+
+export async function shareScreens() {
+	const { project } = useStore.getState();
+	if (!project) return null;
+	try {
+		const url = await api.publishShare(project.id);
+		await writeText(url);
+		toast.add({ title: "Link copied", description: url, type: "success" });
+		return url;
+	} catch (error) {
+		toast.add({ title: "Could not share", description: errorMessage(error), type: "error" });
+		return null;
+	}
 }
