@@ -1,6 +1,7 @@
 import { Channel, convertFileSrc } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { CheckIcon, FileCodeIcon, ImagePlusIcon, PlusIcon, XIcon } from "lucide-react";
+import { FileCodeIcon, ImagePlusIcon } from "@/components/icons";
+import { CheckIcon, PlusIcon, XIcon } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,9 +24,9 @@ const blank: Memory = { id: "", scope: "global", name: "", description: "", kind
 
 function Group({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
 	return (
-		<section className="flex flex-col gap-2">
-			<div className="flex h-7 items-center justify-between">
-				<h3 className="text-sm font-medium">{title}</h3>
+		<section className="flex flex-col gap-3">
+			<div className="flex h-9 items-center justify-between">
+				<h3 className="text-[15px] font-medium">{title}</h3>
 				{action}
 			</div>
 			{children}
@@ -153,15 +154,15 @@ export function LearnSettings() {
 					<button
 						type="button"
 						onClick={() => setEditing(memory)}
-						className="rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60 data-popup-open:bg-muted/60"
+						className="rounded-xl px-3 py-2.5 text-left transition-colors duration-150 ease-out hover:bg-muted data-popup-open:bg-muted"
 					/>
 				}
 			>
 				<div className="flex items-center gap-1.5">
-					<span className="truncate text-sm">{memory.name}</span>
+					<span className="truncate text-[14px] font-medium">{memory.name}</span>
 					{memory.kind !== "preference" && <Badge variant="outline">{kinds[memory.kind]}</Badge>}
 				</div>
-				<p className="line-clamp-2 text-xs text-muted-foreground">{memory.description}</p>
+				<p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">{memory.description}</p>
 			</ContextMenuTrigger>
 			<ContextMenuContent className="w-40">
 				<ContextMenuItem onClick={() => setEditing(memory)}>Edit</ContextMenuItem>
@@ -186,21 +187,21 @@ export function LearnSettings() {
 			}
 			actions={
 				<>
-					<Button variant="outline" size="sm" onClick={() => setAdding({ paths: [], note: "" })}>
+					<Button variant="outline" className="h-9 rounded-full px-3.5 text-[13px] font-medium" onClick={() => setAdding({ paths: [], note: "" })}>
 						<ImagePlusIcon />
 						Add reference
 					</Button>
-					<Button variant="outline" size="sm" onClick={() => setEditing({ ...blank, scope })}>
+					<Button variant="outline" className="h-9 rounded-full px-3.5 text-[13px] font-medium" onClick={() => setEditing({ ...blank, scope })}>
 						<PlusIcon />
 						New memory
 					</Button>
 				</>
 			}
 		>
-			<div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5">
+			<div className="flex items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3.5">
 				<div className="min-w-0">
-					<div className="text-sm font-medium">{target ? targetName : "Your taste"}</div>
-					<p className="text-xs text-muted-foreground">
+					<div className="text-[15px] font-medium">{target ? targetName : "Your taste"}</div>
+					<p className="mt-0.5 text-[13px] text-muted-foreground">
 						{target ? "Inspiration for this project only, such as a client's brand. It adds to your taste." : "Applies to every project."}
 					</p>
 				</div>
@@ -221,15 +222,15 @@ export function LearnSettings() {
 
 			{pending.length > 0 && (
 				<Group title={`Suggestions · ${pending.length}`}>
-					<div className="grid grid-cols-2 gap-2">
+					<div className="grid grid-cols-2 gap-3">
 						{pending.map((memory) => (
 							<div
 								key={`${memory.scope}-${memory.id}`}
-								className="flex flex-col gap-2 rounded-lg border bg-card p-3 animate-in fade-in-0 duration-200"
+								className="flex flex-col gap-3 rounded-xl border bg-card p-4 animate-in fade-in-0 duration-200"
 							>
 								<button type="button" className="text-left" onClick={() => setEditing(memory)}>
-									<div className="text-sm font-medium">{memory.name}</div>
-									<p className="text-xs text-muted-foreground">{memory.description}</p>
+									<div className="text-[14px] font-medium">{memory.name}</div>
+									<p className="mt-0.5 text-[13px] text-muted-foreground">{memory.description}</p>
 								</button>
 								<div className="mt-auto flex items-center gap-1">
 									<Badge variant="outline">{kinds[memory.kind]}</Badge>
@@ -252,7 +253,7 @@ export function LearnSettings() {
 					action={
 						<Button
 							variant="outline"
-							size="sm"
+							className="h-9 rounded-full px-3.5 text-[13px] font-medium"
 							disabled={fresh.length === 0 || "distill" in learning}
 							onClick={() => learn("distill", { kind: "distill", signals: fresh.map((signal) => signal.id) })}
 						>
@@ -261,7 +262,7 @@ export function LearnSettings() {
 						</Button>
 					}
 				>
-					<p className="text-sm text-muted-foreground">
+					<p className="text-[13px] text-muted-foreground">
 						{fresh.length === 0
 							? "Like or dislike a design on the canvas, or edit its classes, to collect reactions."
 							: `${fresh.length} new reactions to turn into suggestions.`}
@@ -271,14 +272,14 @@ export function LearnSettings() {
 
 			<Group title="References">
 				{visibleReferences.length === 0 && (
-					<p className="text-sm text-muted-foreground">
+					<p className="text-[13px] text-muted-foreground">
 						{target ? "Add screenshots of this client's brand, sites or apps." : "Add screenshots, or bookmark designs you like on the canvas."}
 					</p>
 				)}
-				<div className="grid grid-cols-3 gap-2">
+				<div className="grid grid-cols-3 gap-3">
 					{visibleReferences.map((reference) => (
 						<ContextMenu key={reference.id}>
-							<ContextMenuTrigger render={<div className="group/reference overflow-hidden rounded-lg border bg-card" />}>
+							<ContextMenuTrigger render={<div className="group/reference overflow-hidden rounded-xl border bg-card" />}>
 								<div className="relative">
 									{reference.files[0]?.endsWith(".html") ? (
 										<div className="flex aspect-4/3 items-center justify-center text-muted-foreground">
@@ -314,7 +315,7 @@ export function LearnSettings() {
 			</Group>
 
 			<Group title={target ? "Memories" : "General taste"}>
-				{general.length === 0 && <p className="text-sm text-muted-foreground">Memories from reactions, edits and conversations land here.</p>}
+				{general.length === 0 && <p className="text-[13px] text-muted-foreground">Memories from reactions, edits and conversations land here.</p>}
 				<div className="flex flex-col gap-0.5">{general.map(memoryRow)}</div>
 			</Group>
 

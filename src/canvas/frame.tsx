@@ -1,7 +1,8 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import tailwind from "@tailwindcss/browser?raw";
 import { toSvg } from "html-to-image";
-import { BookmarkPlusIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { BookmarkPlusIcon } from "@/components/icons";
+import { ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";

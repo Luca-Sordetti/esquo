@@ -1,7 +1,5 @@
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import {
-	ArrowUpIcon,
-	ChevronDownIcon,
 	FolderCodeIcon,
 	FolderOpenIcon,
 	FolderSearchIcon,
@@ -12,17 +10,15 @@ import {
 	LibraryIcon,
 	MonitorIcon,
 	PencilIcon,
-	PlusIcon,
 	PresentationIcon,
-	ScanIcon,
 	SmartphoneIcon,
-	Trash2Icon,
-} from "lucide-react";
+} from "@/components/icons";
+import { ArrowUpIcon, ChevronDownIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { type Chat, importCodebase, type Part, send } from "@/agent/chat";
 import { Logo } from "@/components/logo";
-import { ProjectIcon } from "@/components/project-icon";
 import { ProjectPreview } from "@/components/project-preview";
+import { Rail } from "@/components/rail";
 import { TitleBar } from "@/components/title-bar";
 import {
 	AlertDialog,
@@ -41,6 +37,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { useRetained } from "@/hooks/use-retained";
 import { api, type DesignSystem, errorMessage, type ProjectMeta } from "@/lib/api";
@@ -209,310 +206,333 @@ export function HomePage() {
 		if (path) run(async () => openProject(await api.importProject(path)), "Could not open the project");
 	}
 
+	const pill =
+		"inline-flex items-center gap-1.5 rounded-full transition-colors duration-150 ease-out outline-none focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
+	const card =
+		"group flex flex-col text-left outline-none focus-visible:[&>div:first-child]:shadow-[0_0_0_2px_var(--primary)] data-popup-open:[&>div:first-child]:shadow-[0_0_0_2px_var(--primary)]";
+	const thumbnail = "overflow-hidden rounded-2xl bg-stage transition-[box-shadow] duration-200 group-hover:shadow-[0_0_0_2px_var(--primary)]";
+
 	return (
-		<div className="flex h-svh flex-col bg-sidebar">
+		<div className="flex h-svh flex-col bg-background">
 			<TitleBar>
-				<div className="flex items-center gap-2 px-1.5 text-sm font-medium">
+				<div className="flex items-center gap-2 px-1.5 text-[15px] font-medium">
 					<Logo className="size-5" />
 					UI Designer
 				</div>
 			</TitleBar>
 
-			<main className="mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl bg-background ring-1 ring-border animate-in fade-in-0 duration-300">
-				<section aria-label="Start a design" className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4 px-6 pt-16 pb-12">
-					<div className="flex flex-wrap justify-center gap-1.5">
-						{kinds.map((item) => (
-							<Button
-								key={item.id}
-								variant="outline"
-								size="sm"
-								aria-pressed={kind === item.id}
-								onClick={() => {
-									setKind(kind === item.id ? null : item.id);
-									promptRef.current?.focus();
-								}}
-								className={cn("rounded-full text-muted-foreground", kind === item.id && "border-foreground/30 bg-muted text-foreground")}
-							>
-								<item.icon />
-								{item.id}
-							</Button>
-						))}
-					</div>
-					<form
-						onSubmit={(event) => {
-							event.preventDefault();
-							submitPrompt();
-						}}
-						className="flex w-full flex-col rounded-2xl border bg-card p-3 shadow-xs transition-colors focus-within:border-foreground/20"
-					>
-						<label htmlFor="home-prompt" className="sr-only">
-							Describe what to design
-						</label>
-						<textarea
-							id="home-prompt"
-							ref={promptRef}
-							rows={2}
-							value={prompt}
-							spellCheck={false}
-							autoCorrect="off"
-							autoCapitalize="off"
-							onChange={(event) => setPrompt(event.target.value)}
-							onKeyDown={(event) => {
-								if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+			<div className="flex min-h-0 flex-1">
+				<Rail />
+				<main className="flex min-w-0 flex-1 flex-col overflow-hidden px-10 animate-in fade-in-0 duration-300">
+					<section aria-labelledby="home-title" className="mx-auto w-full max-w-3xl shrink-0 pt-12 text-center">
+						<h1 id="home-title" className="text-[32px] font-semibold tracking-tight text-balance">
+							What should we design?
+						</h1>
+						<p className="mt-2 text-[15px] text-muted-foreground">
+							Describe it and the agent builds it live on the canvas. It starts a new project.
+						</p>
+						<div className="mt-7 flex flex-wrap justify-center gap-2">
+							{kinds.map((item) => (
+								<button
+									key={item.id}
+									type="button"
+									aria-pressed={kind === item.id}
+									onClick={() => {
+										setKind(kind === item.id ? null : item.id);
+										promptRef.current?.focus();
+									}}
+									className={cn(
+										pill,
+										"h-9 border px-3.5 text-[14px]",
+										kind === item.id ? "border-transparent bg-bubble text-foreground" : "hover:bg-muted [&_svg]:text-muted-foreground",
+									)}
+								>
+									<item.icon filled={kind === item.id} />
+									{item.id}
+								</button>
+							))}
+						</div>
+						<form
+							onSubmit={(event) => {
 								event.preventDefault();
 								submitPrompt();
 							}}
-							placeholder={kind ? `Describe the ${kind.toLowerCase()}…` : "Describe what to design. It starts a new project."}
-							className="max-h-48 min-h-12 resize-none bg-transparent px-1 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
-						/>
-						<div className="flex items-center justify-between gap-2">
-							<DropdownMenu>
-								<DropdownMenuTrigger
-									render={<Button type="button" variant="ghost" size="sm" className="min-w-0 shrink text-muted-foreground" />}
-								>
-									<LibraryIcon />
-									<span className="truncate">{system ? system.name : "No design system"}</span>
-									<ChevronDownIcon />
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="start" className="w-64">
-									<DropdownMenuGroup>
-										<DropdownMenuLabel>Design system for the new project</DropdownMenuLabel>
-										<DropdownMenuItem onClick={() => setSystem(null)}>None</DropdownMenuItem>
-										{systems.map((item) => (
-											<DropdownMenuItem key={item.id} onClick={() => setSystem(item)}>
-												<span className="flex shrink-0 -space-x-1">
-													{Object.entries(item.tokens)
-														.filter(([name]) => name.startsWith("--color-"))
-														.slice(0, 4)
-														.map(([name, value]) => (
-															<span
-																key={name}
-																className="size-3 rounded-full ring-1 ring-black/20"
-																style={{ background: value }}
-															/>
-														))}
-												</span>
-												<span className="truncate">{item.name}</span>
-											</DropdownMenuItem>
-										))}
-									</DropdownMenuGroup>
-								</DropdownMenuContent>
-							</DropdownMenu>
-							<Button type="submit" size="icon-sm" className="rounded-full" disabled={!prompt.trim() || starting} aria-label="Start">
-								{starting ? <Spinner /> : <ArrowUpIcon />}
-							</Button>
-						</div>
-					</form>
-					<div className="flex flex-wrap justify-center gap-2">
-						<Button variant="outline" disabled={starting} onClick={importFolder}>
-							<FolderCodeIcon />
-							Import from codebase
-						</Button>
-						<Button variant="outline" disabled={starting} onClick={recreateScreenshot}>
-							<ScanIcon />
-							Recreate a screenshot
-						</Button>
-						<Button variant="outline" onClick={openExisting}>
-							<FolderOpenIcon />
-							Open project…
-						</Button>
-					</div>
-				</section>
-
-				<div className="mx-auto grid w-full max-w-6xl gap-8 px-6 pb-10 md:grid-cols-[15rem_1fr]">
-					<section aria-labelledby="history-title" className="flex min-w-0 flex-col gap-1">
-						<div className="flex h-8 items-center justify-between">
-							<h2 id="history-title" className="text-sm font-semibold">
-								Chat history
-							</h2>
-						</div>
-						{history.length === 0 && <p className="text-sm text-muted-foreground">Your conversations appear here.</p>}
-						<ul className="flex flex-col">
-							{history.map((item) => (
-								<li key={`${item.project.id}:${item.id}`}>
-									<button
-										type="button"
-										onClick={() => openChat(item)}
-										className="flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
+							className="mt-5 flex flex-col rounded-composer border bg-background p-4 text-left shadow-sm transition-colors duration-150 ease-out focus-within:border-foreground/20 dark:bg-card"
+						>
+							<label htmlFor="home-prompt" className="sr-only">
+								Describe what to design
+							</label>
+							<textarea
+								id="home-prompt"
+								ref={promptRef}
+								rows={3}
+								value={prompt}
+								spellCheck={false}
+								autoCorrect="off"
+								autoCapitalize="off"
+								onChange={(event) => setPrompt(event.target.value)}
+								onKeyDown={(event) => {
+									if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+									event.preventDefault();
+									submitPrompt();
+								}}
+								placeholder={kind ? `Describe the ${kind.toLowerCase()}…` : "Describe what to design. It starts a new project."}
+								className="max-h-48 resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
+							/>
+							<div className="mt-2 flex items-center gap-1">
+								<DropdownMenu>
+									<DropdownMenuTrigger
+										render={
+											<button
+												type="button"
+												className={cn(
+													pill,
+													"h-8 min-w-0 shrink px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground data-popup-open:bg-muted",
+												)}
+											/>
+										}
 									>
-										<span className="truncate text-sm">{item.title}</span>
-										<span className="truncate text-xs text-muted-foreground">{item.project.name}</span>
-									</button>
-								</li>
-							))}
-						</ul>
-					</section>
-
-					<section aria-labelledby="projects-title" className="flex min-w-0 flex-col gap-3">
-						<div className="flex h-8 items-center justify-between">
-							<div className="flex items-center gap-1">
-								<h2 id="projects-title" className="sr-only">
-									Files
-								</h2>
-								{(["projects", "systems"] as const).map((tab) => (
-									<Button
-										key={tab}
-										variant="ghost"
-										size="sm"
-										aria-pressed={files === tab}
-										onClick={() => setFiles(tab)}
-										className={cn("text-muted-foreground", files === tab && "bg-muted text-foreground")}
-									>
-										{tab === "projects" ? "Projects" : "Design systems"}
-									</Button>
-								))}
-							</div>
-							<Button variant="ghost" size="sm" className="text-muted-foreground" onClick={create}>
-								<PlusIcon />
-								New project
-							</Button>
-						</div>
-						{files === "systems" && systems.length === 0 && (
-							<Empty className="border border-dashed">
-								<EmptyHeader>
-									<EmptyTitle>No saved design systems</EmptyTitle>
-									<EmptyDescription>
-										Open a project, generate its design system in the Design system tab, then save it to the library to reuse it anywhere.
-									</EmptyDescription>
-								</EmptyHeader>
-							</Empty>
-						)}
-						{files === "systems" && systems.length > 0 && (
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
-								{systems.map((item) => {
-									const source = projects.find((project) => project.id === item.project);
-									const colors = Object.keys(item.tokens).filter((name) => name.startsWith("--color-")).length;
-									return (
-										<DropdownMenu key={item.id}>
-											<DropdownMenuTrigger
-												render={
-													<button
-														type="button"
-														className="flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors outline-none hover:border-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-foreground/20"
-													/>
-												}
-											>
-												<DesignSystemPreview system={item} className="aspect-16/10" />
-												<div className="flex flex-col border-t p-3">
-													<span className="truncate text-sm font-medium">{item.name}</span>
-													<span className="text-xs text-muted-foreground">
-														{colors} colors · {item.components.length} components
+										<LibraryIcon />
+										<span className="truncate">{system ? system.name : "No design system"}</span>
+										<ChevronDownIcon />
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="start" className="w-64">
+										<DropdownMenuGroup>
+											<DropdownMenuLabel>Design system for the new project</DropdownMenuLabel>
+											<DropdownMenuItem onClick={() => setSystem(null)}>None</DropdownMenuItem>
+											{systems.map((item) => (
+												<DropdownMenuItem key={item.id} onClick={() => setSystem(item)}>
+													<span className="flex shrink-0 -space-x-1">
+														{Object.entries(item.tokens)
+															.filter(([name]) => name.startsWith("--color-"))
+															.slice(0, 4)
+															.map(([name, value]) => (
+																<span
+																	key={name}
+																	className="size-3 rounded-full ring-1 ring-black/20"
+																	style={{ background: value }}
+																/>
+															))}
 													</span>
-												</div>
-											</DropdownMenuTrigger>
-											<DropdownMenuContent align="start" className="w-56">
-												<DropdownMenuItem
-													disabled={starting}
-													onClick={() => start(item.name, (project) => api.applyDesignSystem(project.id, item.id))}
-												>
-													<PlusIcon />
-													New project with it
+													<span className="truncate">{item.name}</span>
 												</DropdownMenuItem>
-												{source && (
-													<DropdownMenuItem onClick={() => openProject(source)}>
-														<FolderOpenIcon />
-														Open {source.name}
-													</DropdownMenuItem>
-												)}
-												<DropdownMenuSeparator />
-												<DropdownMenuItem
-													variant="destructive"
-													onClick={() =>
-														api
-															.deleteDesignSystem(item.id)
-															.then(() => setSystems((current) => current.filter((other) => other.id !== item.id)))
-													}
-												>
-													<Trash2Icon />
-													Delete
-												</DropdownMenuItem>
-											</DropdownMenuContent>
-										</DropdownMenu>
-									);
-								})}
+											))}
+										</DropdownMenuGroup>
+									</DropdownMenuContent>
+								</DropdownMenu>
+								<span className="flex-1" />
+								<button
+									type="submit"
+									disabled={!prompt.trim() || starting}
+									aria-label="Start"
+									className={cn(pill, "size-8 justify-center bg-primary text-white hover:bg-primary-hover active:scale-[0.96]")}
+								>
+									{starting ? <Spinner /> : <ArrowUpIcon />}
+								</button>
 							</div>
-						)}
-						{files === "projects" && projects.length === 0 && (
-							<Empty className="border border-dashed">
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<Logo />
-									</EmptyMedia>
-									<EmptyTitle>No projects yet</EmptyTitle>
-									<EmptyDescription>Describe a design above, or create an empty project.</EmptyDescription>
-								</EmptyHeader>
-								<EmptyContent>
-									<Button variant="outline" onClick={create}>
-										New project
-									</Button>
-								</EmptyContent>
-							</Empty>
-						)}
-						{files === "projects" && projects.length > 0 && (
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
-								{projects.map((project) => {
-									const hours = (project.updated - Date.now() / 1000) / 3600;
-									const edited =
-										Math.abs(hours) < 24 ? relative.format(Math.round(hours), "hour") : relative.format(Math.round(hours / 24), "day");
-									return (
-										<ContextMenu key={project.id}>
-											<ContextMenuTrigger
-												render={
-													<button
-														type="button"
-														onClick={() => openProject(project)}
-														className="group/project flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors outline-none hover:border-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-foreground/20"
-													/>
-												}
-											>
-												<ProjectPreview project={project} />
-												<div className="flex items-center gap-2.5 border-t p-3">
-													<ProjectIcon project={project} className="size-7 rounded-md text-xs" />
-													<div className="min-w-0">
-														<div className="truncate text-sm font-medium">{project.name}</div>
-														<div className="text-xs text-muted-foreground">Edited {edited}</div>
-													</div>
-												</div>
-											</ContextMenuTrigger>
-											<ContextMenuContent className="w-48">
-												<ContextMenuItem
-													onClick={() =>
-														setEdit({ kind: "edit", project, location: project.path.slice(0, project.path.lastIndexOf("/")) })
-													}
-												>
-													<PencilIcon />
-													Edit
-												</ContextMenuItem>
-												<ContextMenuItem onClick={() => changeIcon(project)}>
-													<ImageIcon />
-													Change icon…
-												</ContextMenuItem>
-												{project.icon && (
-													<ContextMenuItem
-														onClick={() => run(() => api.setProjectIcon(project.id, null), "Could not remove the icon")}
-													>
-														<ImageOffIcon />
-														Remove icon
-													</ContextMenuItem>
-												)}
-												<ContextMenuItem onClick={() => api.revealProject(project.id)}>
-													<FolderSearchIcon />
-													Show in Finder
-												</ContextMenuItem>
-												<ContextMenuSeparator />
-												<ContextMenuItem variant="destructive" onClick={() => setEdit({ kind: "delete", project })}>
-													<Trash2Icon />
-													Delete
-												</ContextMenuItem>
-											</ContextMenuContent>
-										</ContextMenu>
-									);
-								})}
-							</div>
-						)}
+						</form>
+						<div className="mt-4 flex flex-wrap justify-center gap-2">
+							{[
+								{ label: "Import from codebase", icon: FolderCodeIcon, onClick: importFolder, disabled: starting },
+								{ label: "Recreate a screenshot", icon: ScanIcon, onClick: recreateScreenshot, disabled: starting },
+								{ label: "Open project…", icon: FolderOpenIcon, onClick: openExisting, disabled: false },
+							].map((action) => (
+								<button
+									key={action.label}
+									type="button"
+									disabled={action.disabled}
+									onClick={action.onClick}
+									className={cn(pill, "h-8 px-3 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground")}
+								>
+									<action.icon />
+									{action.label}
+								</button>
+							))}
+						</div>
 					</section>
-				</div>
-			</main>
+
+					<div className="mx-auto mt-10 flex min-h-0 w-full max-w-6xl flex-1 gap-12">
+						<section aria-labelledby="history-title" className="flex min-h-0 w-[260px] shrink-0 flex-col">
+							<h2 id="history-title" className="flex h-9 items-center px-3 text-[15px] font-semibold">
+								Recent chats
+							</h2>
+							{history.length === 0 && <p className="px-3 text-[13px] text-muted-foreground">Your conversations appear here.</p>}
+							<ul className="mt-1 flex min-h-0 flex-col overflow-y-auto pb-10 [scrollbar-width:none]">
+								{history.map((item) => (
+									<li key={`${item.project.id}:${item.id}`}>
+										<button
+											type="button"
+											onClick={() => openChat(item)}
+											className="flex w-full min-w-0 flex-col rounded-xl px-3 py-2 text-left transition-colors duration-150 ease-out outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+										>
+											<span className="truncate text-[14px]">{item.title}</span>
+											<span className="truncate text-[12px] text-muted-foreground">{item.project.name}</span>
+										</button>
+									</li>
+								))}
+							</ul>
+						</section>
+
+						<Tabs
+							value={files}
+							onValueChange={(value: "projects" | "systems") => setFiles(value)}
+							render={<section aria-label="Files" />}
+							className="min-h-0 min-w-0 flex-1 gap-0"
+						>
+							<div className="flex items-center justify-between gap-3">
+								<TabsList>
+									<TabsTrigger value="projects" className="h-7 px-3.5">
+										Projects
+									</TabsTrigger>
+									<TabsTrigger value="systems" className="h-7 px-3.5">
+										Design systems
+									</TabsTrigger>
+								</TabsList>
+								<button type="button" onClick={create} className={cn(pill, "h-9 border px-3.5 text-[13px] font-medium hover:bg-muted")}>
+									<PlusIcon />
+									New project
+								</button>
+							</div>
+							<TabsContent value="projects" className="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-10 [scrollbar-width:none]">
+								{projects.length === 0 && (
+									<Empty className="border border-dashed">
+										<EmptyHeader>
+											<EmptyMedia variant="icon">
+												<Logo />
+											</EmptyMedia>
+											<EmptyTitle>No projects yet</EmptyTitle>
+											<EmptyDescription>Describe a design above, or create an empty project.</EmptyDescription>
+										</EmptyHeader>
+										<EmptyContent>
+											<Button variant="outline" onClick={create}>
+												New project
+											</Button>
+										</EmptyContent>
+									</Empty>
+								)}
+								{projects.length > 0 && (
+									<div className="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+										{projects.map((project) => {
+											const hours = (project.updated - Date.now() / 1000) / 3600;
+											const edited =
+												Math.abs(hours) < 24
+													? relative.format(Math.round(hours), "hour")
+													: relative.format(Math.round(hours / 24), "day");
+											return (
+												<ContextMenu key={project.id}>
+													<ContextMenuTrigger render={<button type="button" onClick={() => openProject(project)} className={card} />}>
+														<div className={thumbnail}>
+															<ProjectPreview project={project} />
+														</div>
+														<h3 className="mt-3 truncate px-1 text-[14px] font-medium">{project.name}</h3>
+														<p className="px-1 text-[12px] text-muted-foreground">Edited {edited}</p>
+													</ContextMenuTrigger>
+													<ContextMenuContent className="w-48">
+														<ContextMenuItem
+															onClick={() =>
+																setEdit({
+																	kind: "edit",
+																	project,
+																	location: project.path.slice(0, project.path.lastIndexOf("/")),
+																})
+															}
+														>
+															<PencilIcon />
+															Edit
+														</ContextMenuItem>
+														<ContextMenuItem onClick={() => changeIcon(project)}>
+															<ImageIcon />
+															Change icon…
+														</ContextMenuItem>
+														{project.icon && (
+															<ContextMenuItem
+																onClick={() => run(() => api.setProjectIcon(project.id, null), "Could not remove the icon")}
+															>
+																<ImageOffIcon />
+																Remove icon
+															</ContextMenuItem>
+														)}
+														<ContextMenuItem onClick={() => api.revealProject(project.id)}>
+															<FolderSearchIcon />
+															Show in Finder
+														</ContextMenuItem>
+														<ContextMenuSeparator />
+														<ContextMenuItem variant="destructive" onClick={() => setEdit({ kind: "delete", project })}>
+															<Trash2Icon />
+															Delete
+														</ContextMenuItem>
+													</ContextMenuContent>
+												</ContextMenu>
+											);
+										})}
+									</div>
+								)}
+							</TabsContent>
+							<TabsContent value="systems" className="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-10 [scrollbar-width:none]">
+								{systems.length === 0 && (
+									<Empty className="border border-dashed">
+										<EmptyHeader>
+											<EmptyTitle>No saved design systems</EmptyTitle>
+											<EmptyDescription>
+												Open a project, generate its design system in the Design system tab, then save it to the library to reuse it
+												anywhere.
+											</EmptyDescription>
+										</EmptyHeader>
+									</Empty>
+								)}
+								{systems.length > 0 && (
+									<div className="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+										{systems.map((item) => {
+											const source = projects.find((project) => project.id === item.project);
+											const colors = Object.keys(item.tokens).filter((name) => name.startsWith("--color-")).length;
+											return (
+												<DropdownMenu key={item.id}>
+													<DropdownMenuTrigger render={<button type="button" className={card} />}>
+														<div className={thumbnail}>
+															<DesignSystemPreview system={item} className="aspect-16/10" />
+														</div>
+														<h3 className="mt-3 truncate px-1 text-[14px] font-medium">{item.name}</h3>
+														<p className="px-1 text-[12px] text-muted-foreground">
+															{colors} colors · {item.components.length} components
+														</p>
+													</DropdownMenuTrigger>
+													<DropdownMenuContent align="start" className="w-56">
+														<DropdownMenuItem
+															disabled={starting}
+															onClick={() => start(item.name, (project) => api.applyDesignSystem(project.id, item.id))}
+														>
+															<PlusIcon />
+															New project with it
+														</DropdownMenuItem>
+														{source && (
+															<DropdownMenuItem onClick={() => openProject(source)}>
+																<FolderOpenIcon />
+																Open {source.name}
+															</DropdownMenuItem>
+														)}
+														<DropdownMenuSeparator />
+														<DropdownMenuItem
+															variant="destructive"
+															onClick={() =>
+																api
+																	.deleteDesignSystem(item.id)
+																	.then(() => setSystems((current) => current.filter((other) => other.id !== item.id)))
+															}
+														>
+															<Trash2Icon />
+															Delete
+														</DropdownMenuItem>
+													</DropdownMenuContent>
+												</DropdownMenu>
+											);
+										})}
+									</div>
+								)}
+							</TabsContent>
+						</Tabs>
+					</div>
+				</main>
+			</div>
 
 			<Dialog open={edit !== null && edit.kind !== "delete"} onOpenChange={(open) => !open && setEdit(null)}>
 				<DialogContent className="sm:max-w-sm">

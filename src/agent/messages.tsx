@@ -1,9 +1,5 @@
 import {
-	BookOpenIcon,
-	BookmarkIcon,
-	BrainIcon,
 	CameraIcon,
-	ChevronRightIcon,
 	DownloadIcon,
 	FileCodeIcon,
 	FolderTreeIcon,
@@ -11,16 +7,13 @@ import {
 	LocateFixedIcon,
 	EyeIcon,
 	ImageIcon,
-	type LucideIcon,
 	PaletteIcon,
 	PenToolIcon,
 	ScanSearchIcon,
-	SearchIcon,
-	SparklesIcon,
-	UsersIcon,
 	WrenchIcon,
-} from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+} from "@/components/icons";
+import { BookOpenIcon, BookmarkIcon, BrainIcon, ChevronRightIcon, SearchIcon, SparklesIcon, UsersIcon } from "@/components/icons";
+import { type ComponentType, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentColors, type Run, send, type Turn } from "@/agent/chat";
 import { ChipView } from "@/agent/chip";
 import { Markdown } from "@/agent/markdown";
@@ -29,7 +22,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const tools: Record<string, { icon: LucideIcon; label: string }> = {
+const tools: Record<string, { icon: ComponentType<{ className?: string }>; label: string }> = {
 	get_document: { icon: ScanSearchIcon, label: "Read the canvas" },
 	edit_document: { icon: PenToolIcon, label: "Edited the design" },
 	generate_image: { icon: ImageIcon, label: "Generated an image" },
@@ -83,7 +76,7 @@ const TurnView = memo(function TurnView({ turn, distant }: { turn: Turn; distant
 
 	return (
 		<div className={cn("flex flex-col gap-3", distant && "[contain-intrinsic-size:auto_10rem] [content-visibility:auto]")}>
-			<div className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end rounded-xl bg-secondary px-3 py-2 text-sm break-words leading-relaxed whitespace-pre-wrap select-text animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
+			<div className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end rounded-2xl bg-bubble px-4 py-2.5 text-[15px] break-words leading-relaxed whitespace-pre-wrap select-text animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
 				{turn.parts.map((part, index) => (part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />))}
 			</div>
 			<div className="flex flex-col gap-2 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
@@ -112,7 +105,7 @@ const TurnView = memo(function TurnView({ turn, distant }: { turn: Turn; distant
 								type="button"
 								aria-expanded={open}
 								onClick={() => setOpen(!open)}
-								className="flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
+								className="flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
 							>
 								{multiple && (
 									<span className="flex -space-x-1">
@@ -161,7 +154,7 @@ const TurnView = memo(function TurnView({ turn, distant }: { turn: Turn; distant
 													/>
 												}
 											>
-												<LocateFixedIcon className="size-3" />
+												<LocateFixedIcon filled={active} className="size-3" />
 											</TooltipTrigger>
 											<TooltipContent>{active ? "Stop following" : `Follow ${run.label} on the canvas`}</TooltipContent>
 										</Tooltip>
@@ -228,10 +221,10 @@ export function Messages() {
 
 	if (turns.length === 0) {
 		return (
-			<div className="flex flex-1 flex-col justify-end gap-3 px-4 pb-4 animate-in fade-in-0 duration-300">
+			<div className="flex flex-1 flex-col justify-end gap-3 px-6 pb-4 animate-in fade-in-0 duration-300">
 				<Logo className="size-6 text-muted-foreground" />
 				<div>
-					<div className="text-sm font-medium">What should we design?</div>
+					<div className="text-[15px] font-medium">What should we design?</div>
 					<p className="text-sm text-muted-foreground">The canvas updates live while the agent works.</p>
 				</div>
 				<div className="flex flex-col gap-1.5">
@@ -240,7 +233,7 @@ export function Messages() {
 							key={suggestion}
 							type="button"
 							onClick={() => send([{ type: "text", text: suggestion }])}
-							className="rounded-lg border bg-card px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+							className="rounded-xl border px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 						>
 							{suggestion}
 						</button>
@@ -257,7 +250,7 @@ export function Messages() {
 				const element = event.currentTarget;
 				pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
 			}}
-			className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4 contain-content [scrollbar-width:none]"
+			className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-6 pb-4 contain-content [scrollbar-width:none]"
 		>
 			{turns.map((turn, index) => (
 				<TurnView key={turn.id} turn={turn} distant={index < turns.length - 3} />

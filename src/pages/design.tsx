@@ -1,19 +1,10 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import {
-	ChevronDownIcon,
-	CopyIcon,
-	FolderCodeIcon,
-	ImportIcon,
-	LinkIcon,
-	PanelRightIcon,
-	PlayIcon,
-	Redo2Icon,
-	ShareIcon,
-	SparklesIcon,
-	Undo2Icon,
-	UnlinkIcon,
-} from "lucide-react";
+import { FolderCodeIcon, UnlinkIcon } from "@/components/icons";
+import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, Undo2Icon } from "@/components/icons";
+import { AgentPanel } from "@/agent/agent-panel";
+import { Rail } from "@/components/rail";
+import { cn } from "@/lib/utils";
 import { importCodebase, isRunning } from "@/agent/chat";
 import {
 	DropdownMenu,
@@ -29,14 +20,12 @@ import { useEffect, useState } from "react";
 import { SignalDialog } from "@/components/signal-dialog";
 import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
-import { Sidebar, SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
 import { copyFrames, deleteSelection, pasteFrames, previewScreen, shareScreens } from "@/canvas/actions";
 import { api, errorMessage, type ProjectMeta, type ShareState } from "@/lib/api";
 import { useStore } from "@/lib/store";
-import { LayersPanel } from "@/panels/layers";
 import { SidePanel } from "@/panels/side-panel";
 
 function ShareMenu({ project }: { project: ProjectMeta }) {
@@ -86,10 +75,9 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" disabled={busy} />}>
+			<DropdownMenuTrigger render={<Button variant="ghost" disabled={busy} />}>
 				{busy ? <Spinner /> : <ShareIcon />}
 				Share
-				<ChevronDownIcon />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-64">
 				<DropdownMenuItem onClick={publish}>
@@ -125,67 +113,57 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 	);
 }
 
-function DesignTitleBar({ project }: { project: ProjectMeta }) {
-	const { toggleSidebar } = useSidebar();
-	const openSettings = useStore((state) => state.openSettings);
-	const tasteVersion = useStore((state) => state.tasteVersion);
-	const [pending, setPending] = useState(0);
+function DesignTitleBar({
+	project,
+	chat,
+	panel,
+	onToggleChat,
+	onTogglePanel,
+}: {
+	project: ProjectMeta;
+	chat: boolean;
+	panel: boolean;
+	onToggleChat: () => void;
+	onTogglePanel: () => void;
+}) {
 	const running = useStore((state) => isRunning(state.chat));
-
-	useEffect(() => {
-		api.listMemories(project.id).then((memories) => setPending(memories.filter((memory) => memory.status === "pending").length));
-	}, [project.id, tasteVersion]);
 
 	return (
 		<TitleBar
+			leadingClassName={cn("transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none", chat ? "w-104" : "w-50")}
+			projectMenu={
+				<DropdownMenuItem
+					disabled={running}
+					onClick={async () => {
+						const folder = await openDialog({ directory: true, title: "Choose the project folder to import" });
+						if (typeof folder === "string") importCodebase(folder);
+					}}
+				>
+					<FolderCodeIcon />
+					<div className="flex flex-col">
+						<span>Import from codebase…</span>
+						<span className="text-xs text-muted-foreground">Rebuild every page from its source code</span>
+					</div>
+				</DropdownMenuItem>
+			}
 			actions={
 				<>
 					<Tooltip>
-						<TooltipTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" onClick={previewScreen} />}>
+						<TooltipTrigger render={<Button variant="ghost" onClick={previewScreen} />}>
 							<PlayIcon />
 							Preview
 						</TooltipTrigger>
 						<TooltipContent side="bottom">Open the selected screen as a clickable prototype in your browser</TooltipContent>
 					</Tooltip>
 					<ShareMenu project={project} />
-					<Tooltip>
-						<TooltipTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => openSettings("learn")} />}>
-							<SparklesIcon />
-							Taste
-							{pending > 0 && (
-								<span className="rounded-full bg-primary px-1.5 text-[0.65rem] font-medium text-primary-foreground tabular-nums">
-									{pending}
-								</span>
-							)}
-						</TooltipTrigger>
-						<TooltipContent side="bottom">What the agent learned about your taste</TooltipContent>
-					</Tooltip>
-					<DropdownMenu>
-						<DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" disabled={running} />}>
-							<ImportIcon />
-							Import
-							<ChevronDownIcon />
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" className="w-64">
-							<DropdownMenuItem
-								onClick={async () => {
-									const folder = await openDialog({ directory: true, title: "Choose the project folder to import" });
-									if (typeof folder === "string") importCodebase(folder);
-								}}
-							>
-								<FolderCodeIcon />
-								<div className="flex flex-col">
-									<span>From codebase…</span>
-									<span className="text-xs text-muted-foreground">Rebuild every page from its source code</span>
-								</div>
-							</DropdownMenuItem>
-						</DropdownMenuContent>
-					</DropdownMenu>
+					<TitleBarButton label="Toggle panel" active={panel} onClick={onTogglePanel}>
+						<SidebarIcon side="right" filled={panel} />
+					</TitleBarButton>
 				</>
 			}
 		>
-			<TitleBarButton label="Toggle layers" onClick={toggleSidebar}>
-				<PanelRightIcon />
+			<TitleBarButton label="Toggle agent" onClick={onToggleChat}>
+				<SidebarIcon side="left" filled={chat} />
 			</TitleBarButton>
 			<TitleBarButton label="Undo (⌘Z)" onClick={() => api.undo(project.id, false)}>
 				<Undo2Icon />
@@ -197,7 +175,25 @@ function DesignTitleBar({ project }: { project: ProjectMeta }) {
 	);
 }
 
+function stored(key: string) {
+	try {
+		return localStorage.getItem(key) !== "false";
+	} catch {
+		return true;
+	}
+}
+
 export function DesignPage({ project }: { project: ProjectMeta }) {
+	const [chat, setChat] = useState(() => stored("pane:chat"));
+	const [panel, setPanel] = useState(() => stored("pane:panel"));
+
+	useEffect(() => {
+		try {
+			localStorage.setItem("pane:chat", String(chat));
+			localStorage.setItem("pane:panel", String(panel));
+		} catch {}
+	}, [chat, panel]);
+
 	useEffect(() => {
 		const listener = (event: KeyboardEvent) => {
 			const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
@@ -224,22 +220,28 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 	}, [project.id]);
 
 	return (
-		<SidebarProvider style={{ "--sidebar-width": "15rem" } as React.CSSProperties} className="h-svh min-h-0 flex-col animate-in fade-in-0 duration-300">
-			<DesignTitleBar project={project} />
-
-			<div className="flex min-h-0 flex-1 [&>[data-slot=sidebar]]:order-last">
-				<Sidebar side="right" variant="inset" className="h-auto data-[side=right]:top-(--titlebar-height)">
-					<LayersPanel />
-				</Sidebar>
-
-				<SidePanel />
-
-				<SidebarInset className="min-h-0 min-w-0 overflow-hidden md:peer-data-[variant=inset]:mr-0 md:peer-data-[variant=inset]:ml-2 md:peer-data-[variant=inset]:peer-data-[state=collapsed]:mr-2">
+		<div className="flex h-svh min-h-0 flex-col animate-in fade-in-0 duration-300">
+			<DesignTitleBar project={project} chat={chat} panel={panel} onToggleChat={() => setChat(!chat)} onTogglePanel={() => setPanel(!panel)} />
+			<div className="flex min-h-0 flex-1">
+				<Rail onAgent={() => setChat(true)} />
+				<section
+					aria-label="Agent"
+					inert={!chat}
+					className={cn(
+						"flex shrink-0 justify-end overflow-hidden transition-[width,border-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+						chat ? "w-90 border-r" : "w-0 border-r border-transparent",
+					)}
+				>
+					<div className="flex w-90 shrink-0 flex-col">
+						<AgentPanel />
+					</div>
+				</section>
+				<main className="flex min-w-0 flex-1 flex-col">
 					<Canvas />
-				</SidebarInset>
+				</main>
+				<SidePanel open={panel} />
 			</div>
-
 			<SignalDialog />
-		</SidebarProvider>
+		</div>
 	);
 }

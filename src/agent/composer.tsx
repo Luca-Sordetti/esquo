@@ -7,18 +7,8 @@ import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import {
-	ArrowUpIcon,
-	BookmarkIcon,
-	BrainIcon,
-	CheckIcon,
-	ChevronDownIcon,
-	LayoutGridIcon,
-	LockIcon,
-	PaperclipIcon,
-	RocketIcon,
-	SquareIcon,
-} from "lucide-react";
+import { LockIcon, RocketIcon, SquareIcon } from "@/components/icons";
+import { ArrowUpIcon, BookmarkIcon, BrainIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, PlusIcon, UsersIcon } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { type AgentOptions, type Chip, isRunning, type Part, send, stop } from "@/agent/chat";
 import { ChipNode } from "@/agent/chip";
@@ -74,11 +64,14 @@ function AgentsPicker() {
 					<Button
 						variant="ghost"
 						size="sm"
-						className={cn("gap-1.5 px-2 text-muted-foreground", (agents.count > 1 || agents.explore > 1) && "text-amber-400")}
+						className={cn(
+							"h-8 gap-1.5 rounded-full px-2 text-muted-foreground",
+							(agents.count > 1 || agents.explore > 1) && "text-amber-600 dark:text-amber-400",
+						)}
 					/>
 				}
 			>
-				<RocketIcon />
+				<UsersIcon />
 				{agents.count > 1 && <span className="tabular-nums">{agents.count}</span>}
 				{agents.explore > 1 && (
 					<>
@@ -191,7 +184,9 @@ function ModelPicker() {
 	return (
 		<>
 			<DropdownMenu>
-				<DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="min-w-0 shrink gap-1 px-2 text-muted-foreground" />}>
+				<DropdownMenuTrigger
+					render={<Button variant="ghost" size="sm" className="h-8 min-w-0 shrink gap-1 rounded-full px-2.5 text-muted-foreground" />}
+				>
 					<span className="truncate">{current?.label ?? `${providers[chat.provider]} default`}</span>
 					<ChevronDownIcon />
 				</DropdownMenuTrigger>
@@ -219,7 +214,7 @@ function ModelPicker() {
 			</DropdownMenu>
 			{current && current.efforts.length > 0 && (
 				<DropdownMenu>
-					<DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="gap-1 px-2 text-muted-foreground" />}>
+					<DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="h-8 gap-1 rounded-full px-2.5 text-muted-foreground" />}>
 						<BrainIcon />
 						<span className="capitalize">{chat.effort || current.defaultEffort}</span>
 					</DropdownMenuTrigger>
@@ -303,7 +298,7 @@ export function Composer() {
 				spellcheck: "false",
 				autocorrect: "off",
 				autocapitalize: "off",
-				class: "max-h-48 min-h-14 overflow-x-hidden overflow-y-auto px-2 py-1.5 text-sm leading-relaxed break-words outline-none select-text [scrollbar-width:none]",
+				class: "max-h-48 min-h-14 overflow-x-hidden overflow-y-auto px-1 py-1 text-[15px] leading-relaxed break-words outline-none select-text [scrollbar-width:none]",
 			},
 			handlePaste: (_view, event) => {
 				const images = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/"));
@@ -487,7 +482,7 @@ export function Composer() {
 	}, [editor, selected, selectedNode, page]);
 
 	return (
-		<div className="relative p-3 pt-0">
+		<div className="relative p-4 pt-0">
 			{mention && (
 				<div className="absolute right-3 bottom-full left-3 mb-2 flex flex-col gap-0.5 rounded-xl border bg-popover p-1 shadow-lg animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
 					<div className="flex justify-between px-2 pt-1 pb-0.5 text-xs text-muted-foreground">
@@ -574,34 +569,40 @@ export function Composer() {
 			</Dialog>
 			<div
 				className={cn(
-					"flex flex-col gap-1 rounded-xl border bg-background p-1.5 transition-colors focus-within:border-ring/60",
+					"flex flex-col gap-2 rounded-composer border bg-background p-3 shadow-sm transition-colors focus-within:border-ring/40 dark:bg-card dark:shadow-black/40",
 					dragging && "border-primary/60 bg-primary/5",
 				)}
 			>
 				<EditorContent editor={editor} />
-				<div className="flex min-w-0 items-center gap-0.5">
-					<AgentsPicker />
-					<ModelPicker />
-					<div className="min-w-0 flex-1" />
+				<div className="flex min-w-0 items-center gap-1">
 					<Button
 						variant="ghost"
-						size="icon-sm"
+						size="icon"
 						aria-label="Attach files"
-						className="text-muted-foreground"
+						className="rounded-full"
 						disabled={attaching}
 						onClick={async () => {
 							const paths = await openFile({ multiple: true });
 							if (paths) attachPaths.current(paths);
 						}}
 					>
-						{attaching ? <Spinner /> : <PaperclipIcon />}
+						{attaching ? <Spinner /> : <PlusIcon className="size-4.5" />}
 					</Button>
+					<AgentsPicker />
+					<div className="min-w-0 flex-1" />
+					<ModelPicker />
 					{running ? (
-						<Button size="icon-sm" variant="secondary" aria-label="Stop" onClick={stop}>
+						<Button size="icon" variant="secondary" className="rounded-full" aria-label="Stop" onClick={stop}>
 							<SquareIcon />
 						</Button>
 					) : (
-						<Button size="icon-sm" aria-label="Send" disabled={empty || attaching} onClick={() => submit.current()}>
+						<Button
+							size="icon"
+							className="rounded-full active:scale-[0.96]"
+							aria-label="Send"
+							disabled={empty || attaching}
+							onClick={() => submit.current()}
+						>
 							<ArrowUpIcon />
 						</Button>
 					)}

@@ -1,7 +1,8 @@
 import { Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { BookmarkIcon, FileTextIcon, FrameIcon, XIcon } from "lucide-react";
+import { FileTextIcon } from "@/components/icons";
+import { BookmarkIcon, FrameIcon, XIcon } from "@/components/icons";
 import { useEffect } from "react";
 import type { Chip } from "@/agent/chat";
 import { create } from "zustand";
@@ -16,7 +17,7 @@ export function ChipView({ chip }: { chip: Chip }) {
 	if (!["file", "node", "reference"].includes(chip?.kind) || typeof chip.name !== "string") return null;
 	if (chip.kind === "node") {
 		return (
-			<span className="mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-md bg-primary/10 px-1.5 align-middle text-xs font-medium text-primary select-none">
+			<span className="mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-full bg-bubble px-2 align-middle text-xs font-medium text-foreground select-none [&>svg]:text-primary">
 				<FrameIcon className="size-3 shrink-0" />
 				<Truncated text={chip.name} />
 			</span>
@@ -28,7 +29,7 @@ export function ChipView({ chip }: { chip: Chip }) {
 	if (chip.kind === "reference") {
 		preview = chip.image && convertFileSrc(chip.image);
 		className =
-			"mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-md bg-violet-400/10 px-1 align-middle text-xs font-medium text-violet-400 select-none";
+			"mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-md bg-violet-500/10 px-1 align-middle text-xs font-medium text-violet-600 select-none dark:text-violet-400";
 		content = (
 			<>
 				{preview ? <img src={preview} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" /> : <BookmarkIcon className="size-3 shrink-0" />}
@@ -45,7 +46,7 @@ export function ChipView({ chip }: { chip: Chip }) {
 				) : (
 					<FileTextIcon className="size-3 shrink-0 text-muted-foreground" />
 				)}
-				<Truncated text={chip.name} className="text-sky-400" />
+				<Truncated text={chip.name} className="text-sky-600 dark:text-sky-400" />
 				<span className="shrink-0 text-muted-foreground">{size}</span>
 			</>
 		);

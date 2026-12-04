@@ -1,6 +1,6 @@
-import { DownloadIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { DownloadIcon } from "@/components/icons";
+import { PlusIcon, SearchIcon } from "@/components/icons";
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -77,7 +77,11 @@ export function SkillsSettings() {
 			title="Skills"
 			description="Design guides the agent reads on demand. Its prompt only lists each skill's one-line description."
 			actions={
-				<Button variant="outline" size="sm" onClick={() => setEditing({ name: "", content: template, skill: null })}>
+				<Button
+					variant="outline"
+					className="h-9 rounded-full px-3.5 text-[13px] font-medium"
+					onClick={() => setEditing({ name: "", content: template, skill: null })}
+				>
 					<PlusIcon />
 					New skill
 				</Button>
@@ -89,21 +93,29 @@ export function SkillsSettings() {
 					<TabsTrigger value="browse">Browse skills.sh</TabsTrigger>
 				</TabsList>
 
-				<TabsContent value="installed" className="flex flex-col gap-1 pt-2 animate-in fade-in-0 duration-200">
+				<TabsContent value="installed" className="flex flex-col pt-2 animate-in fade-in-0 duration-200">
 					{skills.map((skill) => (
-						<div key={skill.name} className="flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted/60">
+						<div key={skill.name} className="flex items-start gap-6 border-b py-4">
 							<button
 								type="button"
 								className="min-w-0 flex-1 text-left"
 								onClick={async () => setEditing({ name: skill.name, content: await api.skillSource(skill.name), skill })}
 							>
-								<div className="flex items-center gap-1.5">
-									<span className="truncate text-sm font-medium">{skill.name}</span>
-									{skill.customized && <Badge variant="secondary">{skill.builtin ? "Edited" : "Added"}</Badge>}
+								<div className="flex items-center gap-2">
+									<span className="truncate text-[15px] font-medium">{skill.name}</span>
+									{skill.customized && skill.builtin && (
+										<span className="inline-flex h-5 items-center rounded-full bg-bubble px-2 text-[11px] font-medium">Edited</span>
+									)}
+									{skill.customized && !skill.builtin && (
+										<span className="inline-flex h-5 items-center rounded-full bg-lime px-2 text-[11px] font-medium text-[#18181b]">
+											Added
+										</span>
+									)}
 								</div>
-								<p className="line-clamp-2 text-xs text-muted-foreground">{skill.description}</p>
+								<p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">{skill.description}</p>
 							</button>
 							<Switch
+								className="mt-0.5"
 								checked={skill.enabled}
 								aria-label={`Use ${skill.name}`}
 								onCheckedChange={(enabled) => api.setSkillEnabled(skill.name, enabled).then(load)}
@@ -112,7 +124,7 @@ export function SkillsSettings() {
 					))}
 				</TabsContent>
 
-				<TabsContent value="browse" className="flex flex-col gap-3 pt-2 animate-in fade-in-0 duration-200">
+				<TabsContent value="browse" className="flex flex-col gap-3 pt-4 animate-in fade-in-0 duration-200">
 					<form onSubmit={search} className="flex gap-2">
 						<Input name="query" required placeholder="Search skills, e.g. frontend design, brand, accessibility" />
 						<Button type="submit" variant="outline" disabled={searching}>
@@ -121,21 +133,23 @@ export function SkillsSettings() {
 						</Button>
 					</form>
 					{hits?.length === 0 && <p className="text-sm text-muted-foreground">No skills found.</p>}
-					<div className="flex flex-col gap-1">
+					<div className="flex flex-col">
 						{hits?.map((hit) => {
 							const installed = skills.some((skill) => skill.name === hit.skillId && skill.customized);
 							return (
-								<div
-									key={hit.id}
-									className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted/60 animate-in fade-in-0 duration-200"
-								>
+								<div key={hit.id} className="flex items-center gap-6 border-b py-4 animate-in fade-in-0 duration-200">
 									<div className="min-w-0 flex-1">
-										<div className="truncate text-sm font-medium">{hit.name}</div>
-										<p className="truncate text-xs text-muted-foreground">
+										<div className="truncate text-[15px] font-medium">{hit.name}</div>
+										<p className="mt-0.5 truncate text-[13px] text-muted-foreground">
 											{hit.source} · {installs.format(hit.installs)} installs
 										</p>
 									</div>
-									<Button variant="outline" size="sm" disabled={installing !== null} onClick={() => install(hit)}>
+									<Button
+										variant="outline"
+										disabled={installing !== null}
+										className="h-9 rounded-full px-3.5 text-[13px] font-medium"
+										onClick={() => install(hit)}
+									>
 										{installing === hit.id ? <Spinner /> : <DownloadIcon />}
 										{installed ? "Update" : "Install"}
 									</Button>

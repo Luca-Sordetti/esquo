@@ -1,4 +1,5 @@
-import { CopyIcon, DownloadIcon, LayoutGridIcon, MinusIcon, MousePointer2Icon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "lucide-react";
+import { DownloadIcon, MousePointer2Icon } from "@/components/icons";
+import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIcon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { copySelection, deleteSelection, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
@@ -12,6 +13,7 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
+	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { pageOf, useStore } from "@/lib/store";
@@ -88,6 +90,8 @@ export function Canvas() {
 	const followed = useStore((state) => (state.following ? state.cursors[state.following] : undefined));
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
 	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
+	const currentPage = snapshot.pages.find((item) => item.id === page) ?? snapshot.pages[0];
+	const setPage = useStore((state) => state.setPage);
 	const drag = useRef<{ x: number; y: number } | null>(null);
 	const easing = useRef({ pending: 0, x: 0, y: 0, frame: 0 });
 	const [panning, setPanning] = useState(false);
@@ -120,9 +124,17 @@ export function Canvas() {
 	useEffect(() => {
 		const element = ref.current;
 		if (!element) return;
-		const observer = new ResizeObserver(() => setSize({ width: element.clientWidth, height: element.clientHeight }));
+		setSize({ width: element.clientWidth, height: element.clientHeight });
+		let timer = 0;
+		const observer = new ResizeObserver(() => {
+			clearTimeout(timer);
+			timer = window.setTimeout(() => setSize({ width: element.clientWidth, height: element.clientHeight }), 150);
+		});
 		observer.observe(element);
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			clearTimeout(timer);
+		};
 	}, []);
 
 	const near = (id: string, state: View, margin: number) => {
@@ -345,9 +357,9 @@ export function Canvas() {
 	return (
 		<div
 			ref={ref}
-			className={cn("relative min-h-0 flex-1 cursor-default overflow-hidden bg-background", space && "cursor-grab")}
+			className={cn("relative min-h-0 flex-1 cursor-default overflow-hidden bg-stage [contain:layout_paint]", space && "cursor-grab")}
 			style={{
-				backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px)",
+				backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 1px)",
 				backgroundSize: `${24 * view.current.zoom}px ${24 * view.current.zoom}px`,
 				backgroundPosition: `${view.current.x}px ${view.current.y}px`,
 			}}
@@ -383,7 +395,7 @@ export function Canvas() {
 		>
 			<div
 				ref={world}
-				className="pointer-events-none absolute top-0 left-0 origin-top-left"
+				className="pointer-events-none absolute top-0 left-0 z-0 origin-top-left"
 				style={{
 					transform: `translate(${Math.round(view.current.x * devicePixelRatio) / devicePixelRatio}px, ${Math.round(view.current.y * devicePixelRatio) / devicePixelRatio}px) scale(${view.current.zoom})`,
 				}}
@@ -508,15 +520,40 @@ export function Canvas() {
 				</Empty>
 			)}
 
-			<div className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 shadow-sm">
-				<Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					aria-label={`Current page: ${currentPage.name}`}
+					className="absolute top-3 left-4 z-10 flex h-9 transform-gpu max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border bg-background pr-2.5 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
+				>
+					<FileIcon className="size-4 shrink-0 text-muted-foreground" />
+					<span className="truncate font-medium">{currentPage.name}</span>
+					<span className="shrink-0 text-muted-foreground">{roots.length === 1 ? "1 frame" : `${roots.length} frames`}</span>
+					<ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="start" className="w-56">
+					<DropdownMenuGroup>
+						<DropdownMenuLabel>Pages</DropdownMenuLabel>
+						{snapshot.pages.map((item) => (
+							<DropdownMenuItem key={item.id} onClick={() => setPage(item.id)}>
+								<FileIcon />
+								<span className="min-w-0 flex-1 truncate">{item.name}</span>
+								{item.id === page && <CheckIcon />}
+							</DropdownMenuItem>
+						))}
+					</DropdownMenuGroup>
+				</DropdownMenuContent>
+			</DropdownMenu>
+
+			<div className="absolute right-4 bottom-4 z-10 flex h-9 transform-gpu items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
+				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
 					<MinusIcon />
 				</Button>
-				<span className="w-11 text-center text-xs text-muted-foreground tabular-nums">{Math.round(zoom * 100)}%</span>
-				<Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>
+				<span className="w-11 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
+				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>
 					<PlusIcon />
 				</Button>
-				<Button variant="ghost" size="icon-sm" aria-label="Zoom to fit" onClick={fit}>
+				<span className="mx-0.5 h-4 w-px bg-border" />
+				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom to fit" onClick={fit}>
 					<ScanIcon />
 				</Button>
 			</div>
@@ -530,7 +567,7 @@ const Placeholder = memo(function Placeholder({ id }: { id: string }) {
 	return (
 		<div
 			data-frame={id}
-			className="absolute bg-white/5"
+			className="absolute bg-foreground/5"
 			style={{ left: node.frame.x, top: node.frame.y, width: canvasWidth(node), height: Math.max(node.frame.height, 400) }}
 		/>
 	);

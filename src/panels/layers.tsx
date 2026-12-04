@@ -1,16 +1,15 @@
+import { BookmarkPlusIcon, LibraryIcon, SquareDashedIcon, TypeIcon } from "@/components/icons";
 import {
-	BookmarkPlusIcon,
 	ChevronRightIcon,
-	LibraryIcon,
 	ComponentIcon,
 	FileIcon,
 	FrameIcon,
+	LayoutGridIcon,
 	PlusIcon,
 	RectangleHorizontalIcon,
+	SearchIcon,
 	SparklesIcon,
-	SquareDashedIcon,
-	TypeIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,8 +22,6 @@ import {
 	ContextMenuSubTrigger,
 	ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { api, type DesignSystem, errorMessage, type Op } from "@/lib/api";
 import { DesignSystemPreview } from "@/components/design-system-preview";
@@ -58,6 +55,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 	let Icon = node.kind ? rootIcons[node.kind] : SquareDashedIcon;
 	if (node.tag === "instance") Icon = ComponentIcon;
 	if (!node.kind && node.text && node.children.length === 0) Icon = TypeIcon;
+	const component = node.tag === "instance" || node.kind === "component";
 	const label = node.name || (node.tag === "instance" ? `instance of ${node.component}` : node.text?.slice(0, 40) || node.tag);
 	let ancestor = selected === id ? null : selected;
 	while (ancestor && ancestor !== id) ancestor = nodes.get(ancestor)?.parent || null;
@@ -66,18 +64,22 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 
 	const row = (
 		<div
-			style={{ paddingLeft: 4 + depth * 12 }}
+			style={{ paddingLeft: 4 + depth * 16 }}
 			className={cn(
-				"group/layer flex h-7 w-full items-center gap-1 rounded-md pr-2 text-[0.8rem] text-sidebar-foreground/80 hover:bg-sidebar-accent",
-				picked && "bg-sidebar-accent text-sidebar-accent-foreground",
-				root && "font-medium text-sidebar-foreground",
+				"group/layer flex h-8 w-full items-center gap-1.5 rounded-lg pr-2 text-sm transition-colors duration-150 ease-out hover:bg-muted",
+				root && "font-medium",
+				picked && "bg-selected font-medium text-selected-foreground hover:bg-selected",
 			)}
 		>
 			<button
 				type="button"
 				aria-label={expanded ? "Collapse" : "Expand"}
 				onClick={() => setOpen(!expanded)}
-				className={cn("flex size-4 shrink-0 items-center justify-center text-muted-foreground", node.children.length === 0 && "invisible")}
+				className={cn(
+					"flex size-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground",
+					picked && "text-selected-foreground",
+					node.children.length === 0 && "invisible",
+				)}
 			>
 				<ChevronRightIcon className={cn("size-3 transition-transform duration-150", expanded && "rotate-90")} />
 			</button>
@@ -90,8 +92,9 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 				}}
 				className="flex min-w-0 flex-1 items-center gap-2 text-left"
 			>
-				<Icon className="size-3.5 shrink-0 text-muted-foreground" />
+				<Icon className={cn("size-4 shrink-0 text-muted-foreground", component && "text-violet-500", picked && "text-selected-foreground")} />
 				<Truncated text={label} />
+				{root && node.frame && <span className="ml-auto pl-2 text-xs font-normal text-muted-foreground tabular-nums">{node.frame.width}</span>}
 			</button>
 		</div>
 	);
@@ -133,13 +136,19 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 	);
 }
 
-function PagesTab() {
+export function PagesTab() {
 	const snapshot = useStore((state) => state.snapshot);
 	const activePage = useStore((state) => state.page);
 	const setPage = useStore((state) => state.setPage);
+	const revealNode = useStore((state) => state.revealNode);
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
 	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
+	const [query, setQuery] = useState("");
+	const search = query.trim().toLowerCase();
+	const matches = search
+		? [...snapshot.nodes.values()].filter((node) => node.name?.toLowerCase().includes(search) || node.text?.toLowerCase().includes(search)).slice(0, 100)
+		: [];
 
 	async function addPage() {
 		const [created] = await apply([{ op: "add_page", name: `Page ${snapshot.pages.length + 1}` }]);
@@ -157,13 +166,41 @@ function PagesTab() {
 
 	return (
 		<>
-			<div className="flex h-7 items-center justify-between px-2">
-				<span className="text-xs font-medium text-muted-foreground">Pages</span>
-				<Button variant="ghost" size="icon-xs" aria-label="Add page" onClick={addPage}>
+			<label className="flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-sm text-muted-foreground transition-colors duration-150 ease-out focus-within:border-ring/50">
+				<SearchIcon className="size-4 shrink-0" />
+				<span className="sr-only">Search layers</span>
+				<input
+					type="search"
+					value={query}
+					placeholder="Search layers"
+					onChange={(event) => setQuery(event.target.value)}
+					onKeyDown={(event) => event.key === "Escape" && setQuery("")}
+					className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+				/>
+			</label>
+			{search && (
+				<div className="mt-3 flex flex-col gap-0.5">
+					{matches.length === 0 && <p className="px-2 text-sm text-muted-foreground">No layers match.</p>}
+					{matches.map((node) => (
+						<button
+							key={node.id}
+							type="button"
+							onClick={() => revealNode(node.id)}
+							className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors duration-150 ease-out hover:bg-muted"
+						>
+							<SquareDashedIcon className="size-4 shrink-0 text-muted-foreground" />
+							<Truncated text={node.name || node.text?.slice(0, 40) || node.tag} />
+						</button>
+					))}
+				</div>
+			)}
+			<div className={cn("mt-4 flex h-8 items-center justify-between pl-2", search && "hidden")}>
+				<span className="text-[13px] font-medium text-muted-foreground">Pages</span>
+				<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Add page" onClick={addPage}>
 					<PlusIcon />
 				</Button>
 			</div>
-			<div className="flex flex-col gap-0.5">
+			<div className={cn("flex flex-col gap-0.5", search && "hidden")}>
 				{snapshot.pages.map((item) => {
 					const count = snapshot.roots.filter((id) => pageOf(snapshot, id) === item.id).length;
 					if (renaming === item.id) {
@@ -178,7 +215,7 @@ function PagesTab() {
 									if (event.key === "Enter") event.currentTarget.blur();
 									if (event.key === "Escape") setRenaming(null);
 								}}
-								className="h-7 rounded-md border border-ring/60 bg-background px-2 text-[0.8rem] outline-none"
+								className="h-8 rounded-lg border border-ring/60 bg-background px-2 text-sm outline-none"
 							/>
 						);
 					}
@@ -191,15 +228,18 @@ function PagesTab() {
 										onClick={() => setPage(item.id)}
 										onDoubleClick={() => setRenaming(item.id)}
 										className={cn(
-											"flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8rem] text-sidebar-foreground/80 hover:bg-sidebar-accent",
-											item.id === page && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+											"flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors duration-150 ease-out hover:bg-muted",
+											item.id === page && "bg-muted font-medium",
 										)}
 									/>
 								}
 							>
-								<FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
+								<FileIcon
+									filled={item.id === page}
+									className={cn("size-4 shrink-0 text-muted-foreground", item.id === page && "text-foreground")}
+								/>
 								<Truncated text={item.name} />
-								<span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>
+								<span className="ml-auto text-[13px] font-normal text-muted-foreground tabular-nums">{count}</span>
 							</ContextMenuTrigger>
 							<ContextMenuContent className="w-44">
 								<ContextMenuItem onClick={() => setRenaming(item.id)}>Rename</ContextMenuItem>
@@ -230,11 +270,23 @@ function PagesTab() {
 					);
 				})}
 			</div>
-			<div className="mx-2 my-2 border-t" />
-			{roots.length === 0 && <p className="px-2 text-sm text-muted-foreground">No frames on this page yet.</p>}
-			{roots.map((id) => (
-				<Layer key={id} id={id} depth={0} />
-			))}
+			<div className={cn("flex flex-col gap-0.5", search && "hidden")}>
+				<hr className="my-3" />
+				<div className="flex h-8 items-center justify-between gap-2 pl-2">
+					<Truncated
+						text={`Frames on ${snapshot.pages.find((item) => item.id === page)?.name ?? "this page"}`}
+						className="text-[13px] font-medium text-muted-foreground"
+					/>
+					<Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" disabled={roots.length < 2} onClick={() => tidyUp(roots)}>
+						<LayoutGridIcon />
+						Tidy up
+					</Button>
+				</div>
+				{roots.length === 0 && <p className="px-2 text-sm text-muted-foreground">No frames on this page yet.</p>}
+				{roots.map((id) => (
+					<Layer key={id} id={id} depth={0} />
+				))}
+			</div>
 		</>
 	);
 }
@@ -246,9 +298,9 @@ function TokenRow({ name, value }: { name: string; value: string }) {
 
 	return (
 		<ContextMenu>
-			<ContextMenuTrigger render={<div className="flex h-7 items-center gap-2 rounded-md px-2 hover:bg-sidebar-accent" />}>
+			<ContextMenuTrigger render={<div className="flex h-8 items-center gap-2 rounded-lg px-2 transition-colors duration-150 ease-out hover:bg-muted" />}>
 				{color && (
-					<label className="relative size-4 shrink-0 cursor-pointer rounded-sm ring-1 ring-foreground/15" style={{ background: value }}>
+					<label className="relative size-5 shrink-0 cursor-pointer rounded-md ring-1 ring-foreground/15" style={{ background: value }}>
 						{hex && (
 							<input
 								type="color"
@@ -260,7 +312,7 @@ function TokenRow({ name, value }: { name: string; value: string }) {
 						)}
 					</label>
 				)}
-				<Truncated text={name.replace(/^--(color|font|radius|shadow)-/, "")} className="w-24 shrink-0 text-[0.8rem]" />
+				<Truncated text={name.replace(/^--(color|font|radius|shadow)-/, "")} className="w-24 shrink-0 text-[13px]" />
 				<input
 					key={value}
 					defaultValue={value}
@@ -279,7 +331,7 @@ function TokenRow({ name, value }: { name: string; value: string }) {
 	);
 }
 
-function DesignSystemTab() {
+export function DesignSystemTab() {
 	const snapshot = useStore((state) => state.snapshot);
 	const selected = useStore((state) => state.selected);
 	const revealNode = useStore((state) => state.revealNode);
@@ -336,20 +388,20 @@ function DesignSystemTab() {
 
 	return (
 		<>
-			<div className="flex h-7 items-center justify-between px-2">
-				<span className="text-xs font-medium text-muted-foreground">Theme</span>
-				<Button variant="ghost" size="xs" className="text-muted-foreground" disabled={running} onClick={generate}>
+			<div className="flex h-9 items-center justify-between pl-1">
+				<span className="text-[15px] font-medium">{project?.name ? `${project.name} theme` : "Theme"}</span>
+				<Button variant="ghost" size="sm" disabled={running} onClick={generate}>
 					<SparklesIcon />
 					{snapshot.tokens.length > 0 ? "Update" : "Generate"}
 				</Button>
 			</div>
-			<div className="flex gap-1 px-2 pb-1">
+			<div className="mt-2 flex gap-2 pb-2">
 				<DropdownMenu
 					onOpenChange={(open) =>
 						open && api.listDesignSystems().then((systems) => setLibrary(systems.filter((system) => system.project !== project?.id)))
 					}
 				>
-					<DropdownMenuTrigger render={<Button variant="outline" size="xs" className="flex-1" />}>
+					<DropdownMenuTrigger render={<Button variant="outline" className="h-9 flex-1 rounded-full" />}>
 						<LibraryIcon />
 						Use saved
 					</DropdownMenuTrigger>
@@ -368,27 +420,32 @@ function DesignSystemTab() {
 						</DropdownMenuGroup>
 					</DropdownMenuContent>
 				</DropdownMenu>
-				<Button variant="outline" size="xs" className="flex-1" disabled={snapshot.tokens.length === 0 && components.length === 0} onClick={saveSystem}>
+				<Button
+					variant="outline"
+					className="h-9 flex-1 rounded-full"
+					disabled={snapshot.tokens.length === 0 && components.length === 0}
+					onClick={saveSystem}
+				>
 					<BookmarkPlusIcon />
-					Save to library
+					Save
 				</Button>
 			</div>
 			{groups.length === 0 && (
-				<p className="px-2 pb-2 text-sm text-muted-foreground">
+				<p className="px-1 pb-2 text-sm text-muted-foreground">
 					No design tokens yet. Generate them from your frames so every screen follows one theme you can change in one place.
 				</p>
 			)}
 			{groups.map((group) => (
 				<div key={group.title} className="flex flex-col">
-					<span className="px-2 pt-2 pb-1 text-xs text-muted-foreground">{group.title}</span>
+					<span className="px-1 pt-3 pb-1 text-[13px] font-medium text-muted-foreground">{group.title}</span>
 					{group.tokens.map(([name, value]) => (
 						<TokenRow key={name} name={name} value={value} />
 					))}
 				</div>
 			))}
-			<div className="mx-2 my-2 border-t" />
-			<span className="px-2 pb-1 text-xs font-medium text-muted-foreground">Components</span>
-			{components.length === 0 && <p className="px-2 text-sm text-muted-foreground">No components yet.</p>}
+			<hr className="my-3" />
+			<span className="px-1 pb-1 text-[13px] font-medium text-muted-foreground">Components</span>
+			{components.length === 0 && <p className="px-1 text-sm text-muted-foreground">No components yet.</p>}
 			{components.map((id) => {
 				const node = snapshot.nodes.get(id);
 				const count = uses.get(id) ?? 0;
@@ -398,13 +455,13 @@ function DesignSystemTab() {
 						type="button"
 						onClick={() => revealNode(id)}
 						className={cn(
-							"flex h-11 w-full shrink-0 items-center gap-2.5 rounded-md px-2 text-left hover:bg-sidebar-accent",
-							selected === id && "bg-sidebar-accent text-sidebar-accent-foreground",
+							"flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors duration-150 ease-out hover:bg-muted",
+							selected === id && "bg-selected text-selected-foreground hover:bg-selected",
 						)}
 					>
-						<ComponentIcon className="size-4 shrink-0 text-violet-400" />
+						<ComponentIcon className="size-4 shrink-0 text-violet-500" />
 						<span className="flex min-w-0 flex-col">
-							<Truncated text={node?.name || id} className="text-[0.8rem]" />
+							<Truncated text={node?.name || id} className="text-sm" />
 							<span className="truncate text-xs text-muted-foreground">
 								{count === 1 ? "1 instance" : `${count} instances`} · {snapshot.pages.find((page) => page.id === pageOf(snapshot, id))?.name}
 							</span>
@@ -413,26 +470,5 @@ function DesignSystemTab() {
 				);
 			})}
 		</>
-	);
-}
-
-export function LayersPanel() {
-	return (
-		<Tabs defaultValue="pages" className="min-h-0 flex-1 gap-0">
-			<SidebarHeader className="p-3">
-				<TabsList className="w-full">
-					<TabsTrigger value="pages">Pages</TabsTrigger>
-					<TabsTrigger value="system">Design system</TabsTrigger>
-				</TabsList>
-			</SidebarHeader>
-			<SidebarContent className="gap-0.5 px-2 pb-3">
-				<TabsContent value="pages" className="flex flex-col gap-0.5 animate-in fade-in-0 duration-200">
-					<PagesTab />
-				</TabsContent>
-				<TabsContent value="system" className="flex flex-col gap-0.5 animate-in fade-in-0 duration-200">
-					<DesignSystemTab />
-				</TabsContent>
-			</SidebarContent>
-		</Tabs>
 	);
 }

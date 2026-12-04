@@ -86,7 +86,7 @@ export default function App() {
 		};
 	}, []);
 
-	if (!ready) return <div data-tauri-drag-region className="h-svh bg-sidebar" />;
+	if (!ready) return <div data-tauri-drag-region className="h-svh bg-background" />;
 
 	return (
 		<>

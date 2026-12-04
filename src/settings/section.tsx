@@ -12,13 +12,13 @@ export function SettingsSection({
 	children: React.ReactNode;
 }) {
 	return (
-		<div className="flex flex-col gap-6">
-			<div className="flex items-start justify-between gap-4 pr-8">
-				<div className="flex flex-col gap-1">
-					<DialogTitle className="text-base">{title}</DialogTitle>
-					<DialogDescription>{description}</DialogDescription>
+		<div className="flex flex-col gap-8">
+			<div className="flex items-start justify-between gap-6">
+				<div className="min-w-0">
+					<DialogTitle className="text-[20px] font-semibold tracking-tight">{title}</DialogTitle>
+					<DialogDescription className="mt-1 max-w-md text-[14px] text-muted-foreground text-pretty">{description}</DialogDescription>
 				</div>
-				<div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+				<div className="flex shrink-0 items-center gap-2">{actions}</div>
 			</div>
 			{children}
 		</div>

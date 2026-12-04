@@ -1,4 +1,5 @@
-import { CheckIcon, ChevronDownIcon, FolderCodeIcon, MessageSquarePlusIcon, Trash2Icon } from "lucide-react";
+import { FolderCodeIcon, MessageSquarePlusIcon } from "@/components/icons";
+import { CheckIcon, ChevronDownIcon, Trash2Icon } from "@/components/icons";
 import { useState } from "react";
 import { type Chat, isRunning, newChat } from "@/agent/chat";
 import { Composer } from "@/agent/composer";
@@ -20,7 +21,7 @@ export function AgentPanel() {
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="flex items-center gap-1 px-3 pb-2">
+			<div className="flex items-center gap-1 px-4 pt-3">
 				<DropdownMenu onOpenChange={(open) => open && project && api.listChats(project.id).then(setChats)}>
 					<DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={running} className="min-w-0 flex-1 justify-start gap-1 px-2" />}>
 						<Truncated text={chat.title} />

@@ -1,8 +1,9 @@
-import { BookmarkPlusIcon, DownloadIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "lucide-react";
+import { BookmarkPlusIcon, DownloadIcon } from "@/components/icons";
+import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
 import { computedRows } from "@/canvas/frame";
 import { useEffect, useState } from "react";
-import { AgentPanel } from "@/agent/agent-panel";
+import { DesignSystemTab, PagesTab } from "@/panels/layers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -44,7 +45,7 @@ function ComputedStyles({ id, part }: { id: string; part: string | null }) {
 
 	return groups.map((group) => (
 		<section key={group.title} className="flex flex-col gap-2">
-			<h3 className="text-xs font-medium text-muted-foreground">{group.title}</h3>
+			<h3 className="text-[13px] font-medium text-muted-foreground">{group.title}</h3>
 			<dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
 				{group.rows.map((row) => (
 					<div key={row.label} className="contents">
@@ -74,7 +75,7 @@ function Inspector() {
 
 	if (selection.length > 1) {
 		return (
-			<div className="flex flex-col gap-3 px-4 pt-2">
+			<div className="flex flex-col gap-3 px-3 pt-2">
 				<p className="text-sm">{selection.length} layers selected</p>
 				<div className="flex flex-wrap gap-1.5">
 					<Button variant="outline" size="sm" onClick={() => exportSelection("png")}>
@@ -94,7 +95,7 @@ function Inspector() {
 		);
 	}
 
-	if (!node || !instance || !project || !selected) return <p className="px-4 pt-2 text-sm text-muted-foreground">Select a layer to inspect it.</p>;
+	if (!node || !instance || !project || !selected) return <p className="px-3 pt-2 text-sm text-muted-foreground">Select a layer to inspect it.</p>;
 
 	const patch = part ? instance.overrides?.[part] : undefined;
 	const className = patch?.class ?? node.class;
@@ -131,7 +132,7 @@ function Inspector() {
 	}
 
 	return (
-		<div key={`${instance.id}:${node.id}:${className}:${text}`} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+		<div key={`${instance.id}:${node.id}:${className}:${text}`} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4">
 			<div className="flex items-center gap-2">
 				<Badge variant="outline" className="font-mono">
 					{node.tag}
@@ -233,26 +234,55 @@ function Inspector() {
 	);
 }
 
-export function SidePanel() {
+export function SidePanel({ open }: { open: boolean }) {
 	const selected = useStore((state) => state.selected);
-	const [tab, setTab] = useState("agent");
+	const name = useStore((state) => {
+		const node = state.snapshot.nodes.get(state.part ?? state.selected ?? "");
+		return node?.name || node?.tag || "";
+	});
+	const [tab, setTab] = useState("layers");
 
 	return (
-		<aside className="flex w-96 shrink-0 flex-col bg-sidebar pb-2">
-			<Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="min-h-0 flex-1 gap-3">
-				<TabsList className="mx-3">
-					<TabsTrigger value="agent">Agent</TabsTrigger>
-					<TabsTrigger value="inspect" className={cn(selected && "font-medium")}>
-						Inspect
-					</TabsTrigger>
-				</TabsList>
-				<TabsContent value="agent" keepMounted className="flex min-h-0 flex-col animate-in fade-in-0 duration-200 [&[hidden]]:hidden">
-					<AgentPanel />
-				</TabsContent>
-				<TabsContent value="inspect" className="flex min-h-0 flex-col animate-in fade-in-0 duration-200">
-					<Inspector />
-				</TabsContent>
-			</Tabs>
+		<aside
+			aria-label="Project panel"
+			inert={!open}
+			className={cn(
+				"flex shrink-0 overflow-hidden bg-background transition-[width,border-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+				open ? "w-72 border-l" : "w-0 border-l border-transparent",
+			)}
+		>
+			<div className="flex w-72 shrink-0 flex-col">
+				<Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="min-h-0 flex-1 gap-0">
+					<div className="flex h-14 shrink-0 items-center px-3">
+						<TabsList className="w-full">
+							<TabsTrigger value="layers">Layers</TabsTrigger>
+							<TabsTrigger value="design">Design</TabsTrigger>
+							<TabsTrigger value="inspect">Inspect</TabsTrigger>
+						</TabsList>
+					</div>
+					<TabsContent value="layers" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4 animate-in fade-in-0 duration-200">
+						<PagesTab />
+					</TabsContent>
+					<TabsContent value="design" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4 animate-in fade-in-0 duration-200">
+						<DesignSystemTab />
+					</TabsContent>
+					<TabsContent value="inspect" className="flex min-h-0 flex-1 flex-col animate-in fade-in-0 duration-200">
+						<Inspector />
+					</TabsContent>
+				</Tabs>
+				{selected && tab !== "inspect" && (
+					<button
+						type="button"
+						onClick={() => setTab("inspect")}
+						className="flex shrink-0 items-center gap-2 border-t p-3 text-left text-xs text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
+					>
+						<MousePointerClickIcon className="size-4 shrink-0" />
+						<span className="min-w-0 truncate">
+							<span className="font-medium text-foreground">{name} selected</span> · Ask the agent or inspect it
+						</span>
+					</button>
+				)}
+			</div>
 		</aside>
 	);
 }

@@ -1,4 +1,5 @@
-import { BookOpenIcon, CopyIcon, ImageIcon, PlugIcon, SlidersHorizontalIcon, SparklesIcon } from "lucide-react";
+import { ImageIcon, SlidersHorizontalIcon } from "@/components/icons";
+import { BookOpenIcon, ConnectIcon, CopyIcon, SparklesIcon } from "@/components/icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -7,23 +8,27 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Provider, type Settings } from "@/lib/api";
 import { type SettingsTab, useStore } from "@/lib/store";
+import { setTheme, type Theme, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { LearnSettings } from "@/settings/learn";
 import { SettingsSection } from "@/settings/section";
 import { SkillsSettings } from "@/settings/skills";
 
-const tabs: { id: SettingsTab; label: string; icon: React.ComponentType }[] = [
-	{ id: "general", label: "Agent", icon: SlidersHorizontalIcon },
+const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ filled?: boolean }> }[] = [
+	{ id: "general", label: "General", icon: SlidersHorizontalIcon },
 	{ id: "images", label: "Image generation", icon: ImageIcon },
 	{ id: "skills", label: "Skills", icon: BookOpenIcon },
 	{ id: "learn", label: "Learn design", icon: SparklesIcon },
-	{ id: "connect", label: "Connect agents", icon: PlugIcon },
+	{ id: "connect", label: "Connect agents", icon: ConnectIcon },
 ];
 
 const providers: Record<Provider, string> = { claude: "Claude Code", codex: "Codex" };
+
+const themes: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
 
 const imageProviders: Record<Settings["imageProvider"], string> = { codex: "Codex CLI (your ChatGPT plan)", openAi: "OpenAI API key" };
 
@@ -37,6 +42,7 @@ async function update(patch: Partial<Settings>) {
 
 function GeneralSettings() {
 	const settings = useStore((state) => state.settings);
+	const theme = useTheme();
 	const [clis, setClis] = useState<Record<Provider, string | null> | null>(null);
 
 	useEffect(() => {
@@ -46,8 +52,24 @@ function GeneralSettings() {
 	if (!settings) return null;
 
 	return (
-		<SettingsSection title="Agent" description="The CLI that designs on the canvas. It signs in with your own Claude or ChatGPT account.">
+		<SettingsSection title="General" description="Appearance and the CLI that designs on the canvas. It signs in with your own Claude or ChatGPT account.">
 			<FieldGroup className="max-w-md">
+				<Field>
+					<FieldLabel>Theme</FieldLabel>
+					<ToggleGroup
+						variant="outline"
+						spacing={0}
+						value={[theme]}
+						onValueChange={(value) => value[0] && setTheme(value[0] as Theme)}
+						className="w-full"
+					>
+						{Object.entries(themes).map(([id, label]) => (
+							<ToggleGroupItem key={id} value={id} className="flex-1">
+								{label}
+							</ToggleGroupItem>
+						))}
+					</ToggleGroup>
+				</Field>
 				<Field>
 					<FieldLabel>Agent</FieldLabel>
 					<Select value={settings.provider} onValueChange={(provider) => update({ provider: provider as Provider })}>
@@ -200,31 +222,33 @@ export function SettingsDialog() {
 
 	return (
 		<Dialog open={open} onOpenChange={(settingsOpen) => useStore.setState({ settingsOpen })}>
-			<DialogContent className="h-[min(46rem,calc(100dvh-4rem))] grid-cols-[13rem_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-4xl">
-				<nav className="flex flex-col gap-0.5 border-r bg-sidebar p-2">
-					<div className="px-2 pt-2 pb-3 text-sm font-medium">Settings</div>
+			<DialogContent className="h-[min(48rem,calc(100dvh-4rem))] grid-cols-[260px_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-5xl">
+				<nav className="flex flex-col gap-0.5 border-r px-4 pt-8">
+					<div className="px-3 pb-4 text-[22px] font-semibold tracking-tight">Settings</div>
 					{tabs.map((item) => (
 						<button
 							key={item.id}
 							type="button"
 							onClick={() => useStore.setState({ settingsTab: item.id })}
 							className={cn(
-								"flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground [&_svg]:size-4",
-								tab === item.id && "bg-sidebar-accent text-foreground",
+								"flex h-10 items-center gap-3 rounded-xl px-3 text-left text-[14px] text-foreground transition-colors duration-150 ease-out hover:bg-muted [&_svg]:size-[18px] [&_svg]:text-muted-foreground",
+								tab === item.id && "bg-muted font-medium [&_svg]:text-foreground",
 							)}
 						>
-							<item.icon />
+							<item.icon filled={tab === item.id} />
 							{item.label}
 						</button>
 					))}
 				</nav>
 				<div className="min-h-0 overflow-y-auto">
-					<div key={tab} className="p-6 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
-						{tab === "general" && <GeneralSettings />}
-						{tab === "connect" && <ConnectSettings />}
-						{tab === "images" && <ImageSettings />}
-						{tab === "skills" && <SkillsSettings />}
-						{tab === "learn" && <LearnSettings />}
+					<div key={tab} className="px-12 pt-10 pb-12 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
+						<div className="max-w-2xl">
+							{tab === "general" && <GeneralSettings />}
+							{tab === "connect" && <ConnectSettings />}
+							{tab === "images" && <ImageSettings />}
+							{tab === "skills" && <SkillsSettings />}
+							{tab === "learn" && <LearnSettings />}
+						</div>
 					</div>
 				</div>
 			</DialogContent>
