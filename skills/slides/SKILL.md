@@ -1,6 +1,6 @@
 ---
 name: slides
-description: Presentation decks and single slides built as 1920x1080 screens (pitch decks, talks, reports, internal reviews). Read before creating or restyling any slide or deck.
+description: Presentation decks and single slides built as 1920x1080 slide roots (pitch decks, talks, reports, internal reviews). Read before creating or restyling any slide or deck.
 ---
 
 # Slides
@@ -9,9 +9,16 @@ A slide is read in 3 seconds from the back of a room. One idea per slide, stated
 
 ## Canvas setup
 
-- Each slide is a `screen` root with frame 1920x1080. Lay slides out in a grid: 4 per row, `x = col * (1920 + 160)`, `y = row * (1080 + 160)`. Name `01 Title`, `02 Problem`, ... so order is obvious.
+- Each slide is an `add_root` with `kind: "slide"` (frame 1920x1080, 16:9, the default). Never build slides as `screen` roots: screens get a mobile view and are not exported as a deck. Convert a deck built as screens with `update {kind: "slide"}` on each root.
+- Reading order is rows top to bottom, then left to right: the PDF export and the share link's arrow-key slideshow follow it. Add each slide `beside` the previous one, and start a new row every 4 slides with `below` the first slide of the row above. Name `01 Title`, `02 Problem`, ... so order is obvious.
 - Build a slide master as components: `slide-header` (section label + page number), `slide-footer` (logo, deck title, number), and shared blocks (stat, quote, bullet). Instance them on every slide so margins never drift.
-- Slide root: `relative flex flex-col h-full px-[120px] py-[96px] bg-white text-neutral-900`. Margins 96-120px on all sides, the same on every slide.
+- Slide root: `relative flex h-dvh flex-col overflow-hidden px-[120px] py-[96px] bg-white text-neutral-900`. Margins 96-120px on all sides, the same on every slide.
+
+## Importing a PowerPoint deck
+
+- An attached `.pptx` arrives as markdown, one `<!-- Slide N -->` section per slide in order (title as `#`, body lines, tables, `![alt](assets/...)` pictures, speaker notes), plus a rendered image of every slide (`slide-N.png`). The pictures are saved in the project: use their `assets/...` paths as img src.
+- Rebuild it as one `slide` root per slide, in the same order and with the same wording; keep speaker notes out of the slides. Follow each slide render for layout, colors and imagery (fonts can differ slightly from the original), unless the user asks for a redesign.
+- Repeated pictures (logos, backgrounds) belong in the slide master components, not on each slide.
 
 ## Type sizes (at 1920x1080)
 

@@ -25,11 +25,15 @@ export function isResponsive(node: { kind?: string; frame?: { width: number } } 
 	return node?.kind === "screen" && (node.frame?.width ?? 0) >= 1024;
 }
 
+export function isFixed(node: { kind?: string } | undefined) {
+	return node?.kind === "screen" || node?.kind === "slide";
+}
+
 export function canvasWidth(node: { kind?: string; frame?: { width: number } } | undefined) {
 	return (node?.frame?.width ?? 0) + (isResponsive(node) ? MOBILE_GAP + MOBILE_WIDTH : 0);
 }
 
-const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style type="text/tailwindcss" id="theme"></style><script>${tailwind.replaceAll("</script", "<\\/script")}</script></head><body><div id="root"></div></body></html>`;
+const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style type="text/tailwindcss" id="theme"></style><script>${tailwind.replaceAll("</script", "<\\/script")}</script></head><body><div id="root"></div></body></html>`;
 
 type Context = {
 	snapshot: Snapshot;
@@ -174,7 +178,7 @@ export async function capture(
 		release();
 		throw new Error(`No node \`${id}\` on the canvas`);
 	}
-	let viewport = root.kind === "screen" ? root.frame.height : 900;
+	let viewport = isFixed(root) ? root.frame.height : 900;
 	if (mobile) viewport = MOBILE_HEIGHT;
 	const frameWidth = mobile ? MOBILE_WIDTH : root.frame.width;
 	const frame = document.createElement("iframe");
@@ -188,6 +192,7 @@ export async function capture(
 		const mount = doc?.getElementById("root");
 		if (!doc || !mount) throw new Error("Could not render the frame");
 		doc.documentElement.style.setProperty("--screen-h", `${viewport}px`);
+		doc.documentElement.toggleAttribute("data-screen", isFixed(root));
 		doc.documentElement.style.setProperty("--screen-w", `${frameWidth}px`);
 		const theme = doc.getElementById("theme");
 		if (theme) theme.textContent = snapshot.theme;
@@ -307,25 +312,34 @@ export async function capture(
 				element.style.backgroundImage = next;
 			}),
 		);
+		for (const element of /Chrome|Edg\//.test(navigator.userAgent) ? [] : elements) {
+			const shadow = doc.defaultView?.getComputedStyle(element).boxShadow;
+			if (!shadow || shadow === "none") continue;
+			element.style.boxShadow = shadow
+				.split(/,(?![^(]*\))/)
+				.map((layer) => layer.replace(/(-?[\d.]+px)\s+(-?[\d.]+)px/, (_match, x: string, y: string) => `${x} ${-Number(y)}px`))
+				.join(",");
+		}
 		const width = rootId === id ? frameWidth : Math.max(target.offsetWidth, 1);
 		let height = Math.max(target.offsetHeight, 1);
-		if (rootId === id && root.kind === "screen") height = mobile ? Math.max(height, viewport) : viewport;
+		if (rootId === id && isFixed(root)) height = mobile ? Math.max(height, viewport) : viewport;
 		const transparent = format === "png" && (rootId !== id || root.kind === "component");
 		const color = doc.defaultView?.getComputedStyle(element).backgroundColor;
 		const background = !color || color === "rgba(0, 0, 0, 0)" ? "#ffffff" : color;
+		const scale = Math.min(pixelRatio, 8000 / height);
+		const canvas = document.createElement("canvas");
+		canvas.width = Math.round(width * scale);
+		canvas.height = Math.round(height * scale);
 		const svg = await toSvg(target, {
-			width,
-			height,
+			width: canvas.width,
+			height: canvas.height,
+			style: { width: `${width}px`, height: `${height}px`, zoom: String(canvas.width / width) },
 			backgroundColor: transparent ? undefined : background,
 			imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
 		});
 		const image = new Image();
 		image.src = svg;
 		await image.decode();
-		const scale = Math.min(pixelRatio, 8000 / height);
-		const canvas = document.createElement("canvas");
-		canvas.width = Math.round(width * scale);
-		canvas.height = Math.round(height * scale);
 		const context = canvas.getContext("2d");
 		const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
 		const draw = () => {
@@ -352,6 +366,50 @@ export async function capture(
 			previous = current;
 		}
 		const url = canvas.toDataURL(`image/${format}`, 0.92);
+		return url.slice(url.indexOf(",") + 1);
+	} finally {
+		frame.remove();
+		release();
+	}
+}
+
+export async function renderHtml(html: string, width: number, height: number) {
+	const previous = captures;
+	let release = () => {};
+	captures = new Promise((resolve) => {
+		release = resolve;
+		setTimeout(resolve, 30000);
+	});
+	await previous;
+	const frame = document.createElement("iframe");
+	frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}</style></head><body>${html}</body></html>`;
+	Object.assign(frame.style, { position: "fixed", left: "-100000px", top: "0", width: `${width}px`, height: `${height}px`, border: "0" });
+	const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+	document.body.append(frame);
+	try {
+		await loaded;
+		const doc = frame.contentDocument;
+		const target = doc?.body.firstElementChild as HTMLElement | null;
+		if (!doc || !target) throw new Error("Nothing to render");
+		await Promise.race([
+			Promise.all([...doc.images].map((image) => image.decode().catch(() => undefined))),
+			new Promise((resolve) => setTimeout(resolve, 5000)),
+		]);
+		await doc.fonts.ready;
+		const image = new Image();
+		image.src = await toSvg(target, { width, height, imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" });
+		await image.decode();
+		const canvas = document.createElement("canvas");
+		canvas.width = Math.round(width);
+		canvas.height = Math.round(height);
+		const context = canvas.getContext("2d");
+		if (!context) throw new Error("Could not render the slide");
+		for (let pass = 0; pass < 3; pass++) {
+			if (pass > 0) await new Promise((resolve) => setTimeout(resolve, 150));
+			context.clearRect(0, 0, canvas.width, canvas.height);
+			context.drawImage(image, 0, 0, canvas.width, canvas.height);
+		}
+		const url = canvas.toDataURL("image/png");
 		return url.slice(url.indexOf(",") + 1);
 	} finally {
 		frame.remove();
@@ -409,9 +467,10 @@ export const Frame = memo(function Frame({
 	useEffect(() => {
 		const html = ref.current?.contentDocument?.documentElement;
 		if (!ready || !html || !root?.frame) return;
-		let screenHeight = root.kind === "screen" ? root.frame.height : 900;
+		let screenHeight = isFixed(root) ? root.frame.height : 900;
 		if (mobile) screenHeight = MOBILE_HEIGHT;
 		html.style.setProperty("--screen-h", `${screenHeight}px`);
+		html.toggleAttribute("data-screen", isFixed(root));
 		html.style.setProperty("--screen-w", `${mobile ? MOBILE_WIDTH : root.frame.width}px`);
 	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height]);
 
@@ -571,7 +630,7 @@ export const Frame = memo(function Frame({
 		setReady(true);
 	}
 
-	let shown = root?.kind === "screen" ? (root.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
+	let shown = isFixed(root) ? (root?.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
 	if (mobile) shown = Math.max(contentHeight, MOBILE_HEIGHT);
 
 	useEffect(() => {
@@ -585,7 +644,7 @@ export const Frame = memo(function Frame({
 	const shift = moving && base?.x === frame.x && base.y === frame.y ? { x: moving.dx, y: moving.dy } : null;
 	const component = root.kind === "component";
 	let height = Math.max(root.frame.height, contentHeight, 80);
-	if (root.kind === "screen") height = root.frame.height;
+	if (isFixed(root)) height = root.frame.height;
 	if (component) height = contentHeight || root.frame.height || 80;
 	if (mobile) height = shown;
 	const width = mobile ? MOBILE_WIDTH : frame.width;
@@ -599,7 +658,7 @@ export const Frame = memo(function Frame({
 	const pixels = zoom * devicePixelRatio;
 	const snapX = Math.round(left * pixels);
 	const snapY = Math.round(top * pixels);
-	const snap = `translate(${snapX / pixels - left}px, ${snapY / pixels - top}px) scale(${(Math.round((left + width) * pixels) - snapX) / (width * pixels)}, ${(Math.round((top + height) * pixels) - snapY) / (height * pixels)})`;
+	const edge = { left: snapX / pixels - left, top: snapY / pixels - top };
 
 	async function saveReference() {
 		if (!project) return;
@@ -660,7 +719,7 @@ export const Frame = memo(function Frame({
 		>
 			<div
 				className={cn("absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "invisible")}
-				style={{ transform: `scale(${1 / zoom})`, width: width * zoom }}
+				style={{ transform: "scale(calc(1 / var(--zoom)))", width: `calc(${width}px * var(--zoom))` }}
 			>
 				<button
 					type="button"
@@ -690,16 +749,28 @@ export const Frame = memo(function Frame({
 					</Button>
 				</div>
 			</div>
-			<iframe
-				ref={ref}
-				title={root.name ?? id}
-				data-root={mobile ? undefined : id}
-				srcDoc={srcDoc}
-				onLoad={handleLoad}
-				scrolling="no"
-				className={cn("block w-full origin-top-left", !component && !background && "bg-white")}
-				style={{ height, transform: snap, background: background || undefined, boxShadow: `0 0 0 ${ringWidth}px ${ringColor}` }}
-			/>
+			<div
+				className={cn("relative overflow-clip", !component && !background && "bg-white")}
+				style={{
+					left: edge.left,
+					top: edge.top,
+					width: (Math.round((left + width) * pixels) - snapX) / pixels,
+					height: (Math.round((top + height) * pixels) - snapY) / pixels,
+					background: background || undefined,
+					boxShadow: `0 0 0 ${ringWidth}px ${ringColor}`,
+				}}
+			>
+				<iframe
+					ref={ref}
+					title={root.name ?? id}
+					data-root={mobile ? undefined : id}
+					srcDoc={srcDoc}
+					onLoad={handleLoad}
+					scrolling="no"
+					className="absolute top-0 left-0 block"
+					style={{ width, height, background: background || undefined }}
+				/>
+			</div>
 		</div>
 	);
 });

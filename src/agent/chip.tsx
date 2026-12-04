@@ -2,7 +2,7 @@ import { Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { FileTextIcon } from "@/components/icons";
-import { BookmarkIcon, FrameIcon, XIcon } from "@/components/icons";
+import { BookmarkIcon, FrameIcon, PlayIcon, XIcon } from "@/components/icons";
 import { useEffect } from "react";
 import type { Chip } from "@/agent/chat";
 import { create } from "zustand";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 
 const imageTypes = ["png", "jpg", "jpeg", "gif", "webp"];
+const videoTypes = ["mp4", "mov", "m4v", "webm"];
 
 export function ChipView({ chip }: { chip: Chip }) {
 	if (!["file", "node", "reference"].includes(chip?.kind) || typeof chip.name !== "string") return null;
@@ -24,6 +25,7 @@ export function ChipView({ chip }: { chip: Chip }) {
 		);
 	}
 	let preview: string | null = null;
+	let video = false;
 	let className = "mx-0.5 inline-flex h-5 max-w-[min(18rem,100%)] items-center gap-1.5 rounded-md bg-muted px-1 align-middle text-xs select-none";
 	let content: React.ReactNode;
 	if (chip.kind === "reference") {
@@ -38,21 +40,22 @@ export function ChipView({ chip }: { chip: Chip }) {
 		);
 	} else {
 		const size = chip.size >= 1048576 ? `${(chip.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(chip.size / 1024))} KB`;
-		if (imageTypes.includes(chip.name.split(".").pop()?.toLowerCase() ?? "")) preview = convertFileSrc(chip.path);
+		const extension = chip.path.split(".").pop()?.toLowerCase() ?? "";
+		video = videoTypes.includes(extension);
+		if (video || imageTypes.includes(extension)) preview = convertFileSrc(chip.path);
+		let icon = <FileTextIcon className="size-3 shrink-0 text-muted-foreground" />;
+		if (video) icon = <PlayIcon className="size-3 shrink-0 text-muted-foreground" />;
+		else if (preview) icon = <img src={preview} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />;
 		content = (
 			<>
-				{preview ? (
-					<img src={preview} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />
-				) : (
-					<FileTextIcon className="size-3 shrink-0 text-muted-foreground" />
-				)}
+				{icon}
 				<Truncated text={chip.name} className="text-sky-600 dark:text-sky-400" />
 				<span className="shrink-0 text-muted-foreground">{size}</span>
 			</>
 		);
 	}
 	if (!preview) return <span className={className}>{content}</span>;
-	const image = { src: preview, name: chip.name };
+	const image = { src: preview, name: chip.name, video };
 	return (
 		<button
 			type="button"
@@ -68,7 +71,7 @@ export function ChipView({ chip }: { chip: Chip }) {
 	);
 }
 
-const usePreview = create<{ image: { src: string; name: string } | null }>(() => ({ image: null }));
+const usePreview = create<{ image: { src: string; name: string; video: boolean } | null }>(() => ({ image: null }));
 
 export function ImagePreview() {
 	const image = usePreview((state) => state.image);
@@ -105,7 +108,11 @@ export function ImagePreview() {
 							<XIcon />
 						</Button>
 					</div>
-					<img src={shown.src} alt={shown.name} className="size-full min-h-0 rounded-lg object-contain" />
+					{shown.video ? (
+						open && <video src={shown.src} controls autoPlay className="size-full min-h-0 rounded-lg bg-black object-contain" />
+					) : (
+						<img src={shown.src} alt={shown.name} className="size-full min-h-0 rounded-lg object-contain" />
+					)}
 				</div>
 			)}
 		</div>

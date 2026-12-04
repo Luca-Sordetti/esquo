@@ -1,7 +1,7 @@
 import { BookmarkPlusIcon, DownloadIcon } from "@/components/icons";
 import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
-import { computedRows } from "@/canvas/frame";
+import { computedRows, isFixed } from "@/canvas/frame";
 import { useEffect, useState } from "react";
 import { DesignSystemTab, PagesTab } from "@/panels/layers";
 import { Badge } from "@/components/ui/badge";
@@ -104,7 +104,7 @@ function Inspector() {
 	const link = String(patch?.attrs?.["data-link"] ?? node.attrs["data-link"] ?? "none");
 	const screens = snapshot.roots.flatMap((id) => {
 		const root = snapshot.nodes.get(id);
-		return root?.kind === "screen" ? [{ id, name: root.name || id }] : [];
+		return root && isFixed(root) ? [{ id, name: root.name || id }] : [];
 	});
 	const linkLabels: Record<string, string> = { none: "No link", back: "Back", ...Object.fromEntries(screens.map((screen) => [screen.id, screen.name])) };
 

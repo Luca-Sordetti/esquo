@@ -178,6 +178,7 @@ pub struct Launch<'a> {
 }
 
 pub const IMAGE_TYPES: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
+pub const VIDEO_TYPES: [&str; 4] = ["mp4", "mov", "m4v", "webm"];
 
 pub fn extension(path: &Path) -> String {
     path.extension()
@@ -186,14 +187,30 @@ pub fn extension(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
+pub fn import_upload(project: &Path, path: &Path) -> Result<String> {
+    let asset = format!(
+        "assets/uploads/{}.{}",
+        crate::pptx::slug(path),
+        extension(path)
+    );
+    let target = project.join(&asset);
+    std::fs::create_dir_all(project.join("assets/uploads"))?;
+    if !target.exists() {
+        std::fs::copy(path, &target)?;
+    }
+    Ok(asset)
+}
+
 const SYSTEM_PROMPT: &str = "You are a senior product designer working on a live HTML canvas. You build and edit real web designs directly as HTML with Tailwind classes. \
-The document is a tree of HTML nodes with stable ids; the root holds only screens, sections and components, never loose nodes.
+The document is a tree of HTML nodes with stable ids; the root holds only screens, slides, sections and components, never loose nodes. Presentation slides are `slide` roots (1920x1080), never screens.
 
 Tools (canvas MCP server):
 - get_document: without `id` an outline of the roots; with `id` the HTML of that subtree (data-id marks node ids).
 - view_frame: a screenshot of a root as the user sees it.
 - edit_document: batched ops (add_root, insert, update, move, delete, pages, set_tokens). Each op applies or fails on its own; failed ops change nothing. Fix and resend only the failed ops.
 - generate_image: mode ai|stock|svg|vectorize|remove-background. Use the returned path as an img src.
+- attachments: the user's attached files; with a name it saves an image or every picture of a .pptx under `assets/`. The user's own logos, photos and deck pictures always come from here, never from a web lookalike.
+- list_projects: the user's other projects; get_document and view_frame read them with `project` (read-only).
 - get_style: visual archetypes. Use it when the user gives no brand.
 - read_skill: ALWAYS read the relevant skill before that kind of work.
 - read_memory: the full text of a taste memory from the index below.
@@ -451,7 +468,7 @@ impl Agent {
             crate::doc::store::Projects::dir(&paths.data, &request.project_id)?.join("attachments");
         let prepared = match &request.learn {
             Some(learn) => learn_prompt(&paths, learn).map(|prompt| (prompt, Vec::new())),
-            None => (|| -> Result<(String, Vec<PathBuf>)> {
+            None => async {
                 let mut prompt = request.prompt.clone();
                 if !request.selection.is_empty() {
                     prompt.push_str(&format!(
@@ -472,7 +489,96 @@ impl Agent {
                         );
                     }
                     if kind == "pdf" || IMAGE_TYPES.contains(&kind.as_str()) {
+                        if kind != "pdf" {
+                            let project = attachments.parent().unwrap_or(&attachments);
+                            let asset = import_upload(project, &path)?;
+                            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+                            prompt.push_str(&format!("\n\n<file name=\"{name}\">Attached image, saved in the project as `{asset}`: use that path as img src when it belongs in the design.</file>"));
+                        }
                         media.push(path);
+                        continue;
+                    }
+                    if VIDEO_TYPES.contains(&kind.as_str()) {
+                        let project = attachments.parent().unwrap_or(&attachments);
+                        let asset = import_upload(project, &path)?;
+                        let stills = path.with_extension("frames");
+                        let info = stills.join("frames.json");
+                        if !info.exists() {
+                            let result = crate::mcp::tools::webview_render(
+                                app,
+                                "video-frames",
+                                serde_json::json!({ "path": path }),
+                            )
+                            .await?;
+                            let parsed: serde_json::Value = serde_json::from_str(&result)?;
+                            std::fs::create_dir_all(&stills)?;
+                            for (index, frame) in parsed["frames"].as_array().into_iter().flatten().enumerate() {
+                                use base64::Engine;
+                                let data = base64::engine::general_purpose::STANDARD
+                                    .decode(frame["data"].as_str().unwrap_or_default())?;
+                                std::fs::write(stills.join(format!("frame-{}.jpg", index + 1)), data)?;
+                            }
+                            std::fs::write(
+                                &info,
+                                serde_json::to_string(&serde_json::json!({
+                                    "duration": parsed["duration"],
+                                    "times": parsed["frames"].as_array().into_iter().flatten().map(|frame| frame["time"].clone()).collect::<Vec<_>>(),
+                                }))?,
+                            )?;
+                        }
+                        let parsed: serde_json::Value = serde_json::from_slice(&std::fs::read(&info)?)?;
+                        let times: Vec<String> = parsed["times"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .map(|time| format!("{:.1}s", time.as_f64().unwrap_or_default()))
+                            .collect();
+                        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+                        prompt.push_str(&format!(
+                            "\n\n<file name=\"{name}\">Attached video, {:.1}s long, saved in the project as `{asset}` (use it as a <video> src when it belongs in the design). The attached frame-1.jpg to frame-{} are stills taken at {} in order: read the motion, flow and states from them.</file>",
+                            parsed["duration"].as_f64().unwrap_or_default(),
+                            times.len(),
+                            times.join(", ")
+                        ));
+                        media.extend((1..=times.len()).map(|index| stills.join(format!("frame-{index}.jpg"))));
+                        continue;
+                    }
+                    if kind == "pptx" {
+                        let project = attachments.parent().unwrap_or(&attachments);
+                        let deck = crate::pptx::read(&path, project)?;
+                        let renders = path.with_extension("slides");
+                        std::fs::create_dir_all(&renders)?;
+                        let modified = |file: &Path| file.metadata().and_then(|meta| meta.modified()).ok();
+                        let mut rendered = Vec::new();
+                        for (index, html) in deck.slides.iter().take(60).enumerate() {
+                            let file = renders.join(format!("slide-{}.png", index + 1));
+                            let stale = match (modified(&file), modified(&path)) {
+                                (Some(built), Some(source)) => built < source,
+                                _ => true,
+                            };
+                            if stale {
+                                let png = crate::mcp::tools::webview_render(
+                                    app,
+                                    "render-html",
+                                    serde_json::json!({ "html": html, "width": crate::pptx::RENDER_WIDTH, "height": deck.height }),
+                                )
+                                .await
+                                .and_then(|data| {
+                                    use base64::Engine;
+                                    Ok(base64::engine::general_purpose::STANDARD.decode(data)?)
+                                });
+                                let Ok(png) = png else { continue };
+                                std::fs::write(&file, png)?;
+                            }
+                            rendered.push(file);
+                        }
+                        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+                        prompt.push_str(&format!(
+                            "\n\n<file name=\"{name}\">\nPowerPoint deck converted to markdown, one section per slide in order. The attached images slide-1.png to slide-{} are renders of the slides in the same order: use them for each slide's layout, colors and imagery (fonts may differ slightly). Pictures `![alt](assets/...)` are saved in the project: use those paths as img src to reuse them.\n{}\n</file>",
+                            rendered.len(),
+                            deck.text
+                        ));
+                        media.extend(rendered);
                         continue;
                     }
                     let text: String = String::from_utf8_lossy(&std::fs::read(&path)?)
@@ -485,8 +591,9 @@ impl Agent {
                         .unwrap_or_default();
                     prompt.push_str(&format!("\n\n<file name=\"{name}\">\n{text}\n</file>"));
                 }
-                Ok((prompt, media))
-            })(),
+                Ok::<_, anyhow::Error>((prompt, media))
+            }
+            .await,
         };
         let workspace = paths.data.join("workspaces").join(&request.project_id);
         let result = match prepared {

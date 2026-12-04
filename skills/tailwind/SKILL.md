@@ -20,7 +20,7 @@ Read the sub-guide `v4-syntax` (`read_skill` with `guide: "v4-syntax"`) when you
 
 ## Root and layout
 
-- Screen roots have a fixed frame; give their node `h-full w-full` (or `min-h-full`) plus layout classes. Section and component roots grow with content; do not set heights on them.
+- Screen roots have a fixed frame; give their node `h-dvh w-full` (or `min-h-dvh`) plus layout classes; the canvas pins `dvh`/`screen` heights to the frame height, while `h-full` collapses to the content because the frame has no sized parent. Section and component roots grow with content; do not set heights on them.
 - Use flex and grid for everything; absolute positioning only for overlays, badges, whiteboards and decorative pinned elements (parent needs `relative`).
 - `min-w-0` on flex children that contain truncating text; `shrink-0` on icons and avatars.
 - Breakpoints (`md:`, `lg:`) follow the frame width: each root renders in its own viewport sized to its frame. Still build separate desktop and mobile roots when the user asks for both, and use container queries (`@container` on a parent, `@md:` on children) when one component must adapt inside different layouts.

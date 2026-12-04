@@ -10,7 +10,8 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { LockIcon, RocketIcon, SquareIcon } from "@/components/icons";
 import { ArrowUpIcon, BookmarkIcon, BrainIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, PlusIcon, UsersIcon } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
-import { type AgentOptions, type Chip, isRunning, type Part, send, stop } from "@/agent/chat";
+import { useShallow } from "zustand/react/shallow";
+import { type AgentOptions, type Chat, type Chip, isRunning, type Part, send, stop } from "@/agent/chat";
 import { ChipNode } from "@/agent/chip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -38,7 +39,9 @@ const focuses: { id: AgentOptions["focus"]; label: string }[] = [
 	{ id: "creative", label: "Creative" },
 ];
 
-function updateChat(patch: Partial<ReturnType<typeof useStore.getState>["chat"]>) {
+type ChatOptions = Pick<Chat, "provider" | "model" | "effort" | "agents">;
+
+function updateChat(patch: Partial<Chat>) {
 	useStore.setState((state) => ({ chat: { ...state.chat, ...patch } }));
 }
 
@@ -53,9 +56,8 @@ function rememberChoice(provider: Provider, model: string, effort: string) {
 	api.saveSettings(next).catch(() => undefined);
 }
 
-function AgentsPicker() {
-	const agents = useStore((state) => state.chat.agents);
-	const set = (patch: Partial<AgentOptions>) => updateChat({ agents: { ...agents, ...patch } });
+export function AgentsPicker({ agents, onChange }: { agents: AgentOptions; onChange: (patch: Partial<ChatOptions>) => void }) {
+	const set = (patch: Partial<AgentOptions>) => onChange({ agents: { ...agents, ...patch } });
 
 	return (
 		<Popover>
@@ -166,8 +168,7 @@ function AgentsPicker() {
 	);
 }
 
-function ModelPicker() {
-	const chat = useStore((state) => state.chat);
+export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (patch: Partial<ChatOptions>) => void }) {
 	const models = useStore((state) => state.models);
 	const settings = useStore((state) => state.settings);
 	const current = models?.[chat.provider].find((model) => model.id === chat.model);
@@ -178,8 +179,8 @@ function ModelPicker() {
 		const saved = chat.provider === "claude" ? settings?.claudeModel : settings?.codexModel;
 		const savedEffort = (chat.provider === "claude" ? settings?.claudeEffort : settings?.codexEffort) ?? "";
 		const pick = list.find((model) => model.id === saved) ?? list[0];
-		updateChat({ model: pick.id, effort: pick.efforts.includes(savedEffort) ? savedEffort : pick.defaultEffort });
-	}, [models, chat.provider, chat.model, settings]);
+		onChange({ model: pick.id, effort: pick.efforts.includes(savedEffort) ? savedEffort : pick.defaultEffort });
+	}, [models, chat.provider, chat.model, settings, onChange]);
 
 	return (
 		<>
@@ -200,7 +201,7 @@ function ModelPicker() {
 									key={model.id}
 									onClick={() => {
 										const effort = model.efforts.includes(chat.effort) ? chat.effort : model.defaultEffort;
-										updateChat({ provider, model: model.id, effort });
+										onChange({ provider, model: model.id, effort });
 										rememberChoice(provider, model.id, effort);
 									}}
 								>
@@ -226,7 +227,7 @@ function ModelPicker() {
 									key={effort}
 									className="capitalize"
 									onClick={() => {
-										updateChat({ effort });
+										onChange({ effort });
 										rememberChoice(chat.provider, chat.model, effort);
 									}}
 								>
@@ -245,9 +246,12 @@ function ModelPicker() {
 export function Composer() {
 	const project = useStore((state) => state.project);
 	const running = useStore((state) => isRunning(state.chat));
-	const selected = useStore((state) => state.selected);
-	const selectedNode = useStore((state) => (state.selected ? state.snapshot.nodes.get(state.selected) : undefined));
+	const selection = useStore((state) => state.selection);
+	const selectedNodes = useStore(useShallow((state) => state.selection.map((id) => state.snapshot.nodes.get(id))));
 	const page = useStore((state) => state.page);
+	const options = useStore(
+		useShallow((state) => ({ provider: state.chat.provider, model: state.chat.model, effort: state.chat.effort, agents: state.chat.agents })),
+	);
 	const chatId = useStore((state) => state.chat.id);
 	const shownPage = useRef(page);
 	const autoChip = useRef<string | null>(null);
@@ -274,7 +278,7 @@ export function Composer() {
 			Text,
 			ChipNode,
 			UndoRedo,
-			Placeholder.configure({ placeholder: "Describe a design or paste a screenshot…" }),
+			Placeholder.configure({ placeholder: "Describe a design or paste a screenshot or video…" }),
 			Extension.create({
 				name: "submit",
 				addKeyboardShortcuts() {
@@ -301,9 +305,9 @@ export function Composer() {
 				class: "max-h-48 min-h-14 overflow-x-hidden overflow-y-auto px-1 py-1 text-[15px] leading-relaxed break-words outline-none select-text [scrollbar-width:none]",
 			},
 			handlePaste: (_view, event) => {
-				const images = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/"));
-				if (images.length === 0) return false;
-				attach(images.map(async (file) => ({ ...(await uploadImage(file)), name: file.name || "Pasted image.png" })));
+				const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
+				if (files.length === 0 || !project) return false;
+				attach(files.map(async (file) => ({ ...(await api.attachFile(project.id, file)), name: file.name || "Pasted image.png" })));
 				return true;
 			},
 		},
@@ -393,11 +397,6 @@ export function Composer() {
 		},
 	};
 
-	async function uploadImage(file: File): Promise<Attached> {
-		if (!project) throw new Error("No project");
-		return api.attachBytes(project.id, file.type.split("/")[1].replace("jpeg", "jpg"), new Uint8Array(await file.arrayBuffer()));
-	}
-
 	async function attach(uploads: Promise<Attached & { name: string }>[]) {
 		setAttaching(true);
 		try {
@@ -453,33 +452,43 @@ export function Composer() {
 		state.doc.descendants((node, pos) => {
 			if (node.type.name === "chip" && node.attrs.auto) automatic.push({ pos, size: node.nodeSize, chip: node.attrs.chip });
 		});
-		if (automatic.length === 0 && selected && autoChip.current === selected && shownPage.current === page) return;
-		autoChip.current = selected && selectedNode ? selected : null;
-		const name = selectedNode ? selectedNode.name || selectedNode.text?.slice(0, 32) || `<${selectedNode.tag}>` : "";
-		const chip =
-			selected && selectedNode ? state.schema.nodes.chip.create({ chip: { kind: "node", id: selected, name } satisfies Chip, auto: true }) : null;
-		const [first, ...extra] = automatic;
-		for (const stale of extra.reverse()) transaction.delete(stale.pos, stale.pos + stale.size);
-		const same = first?.chip.kind === "node" && first.chip.id === selected && first.chip.name === name;
-		const typedAfter = first ? state.doc.textBetween(first.pos + first.size, state.doc.content.size, "\n").trim() !== "" : false;
+		const chips = selection.flatMap((id, index) => {
+			const node = selectedNodes[index];
+			if (!node) return [];
+			return [{ kind: "node", id, name: node.name || node.text?.slice(0, 32) || `<${node.tag}>` } satisfies Chip];
+		});
+		const key = chips.map((chip) => chip.id).join(",");
+		if (automatic.length === 0 && key && autoChip.current === key && shownPage.current === page) return;
+		autoChip.current = key || null;
+		const same =
+			automatic.length === chips.length &&
+			automatic.every(({ chip }, index) => chip.kind === "node" && chip.id === chips[index].id && chip.name === chips[index].name);
+		const last = automatic.at(-1);
+		const typedAfter = last ? state.doc.textBetween(last.pos + last.size, state.doc.content.size, "\n").trim() !== "" : false;
 		const keep = typedAfter || shownPage.current !== page;
 		shownPage.current = page;
-		if (first && !same && keep) transaction.setNodeMarkup(first.pos, undefined, { chip: first.chip, auto: false });
-		if (first && !same && !keep && chip) transaction.replaceWith(first.pos, first.pos + first.size, chip);
-		if (first && !keep && !chip) {
-			const end = first.pos + first.size;
-			transaction.delete(first.pos, state.doc.textBetween(end, Math.min(end + 1, state.doc.content.size - 1)) === " " ? end + 1 : end);
+		if (same) return;
+		const content = chips.flatMap((chip) => [state.schema.nodes.chip.create({ chip, auto: true }), state.schema.text(" ")]);
+		if (keep) {
+			for (const item of automatic) transaction.setNodeMarkup(item.pos, undefined, { chip: item.chip, auto: false });
+		} else {
+			for (const item of [...automatic].reverse()) {
+				const end = item.pos + item.size;
+				transaction.delete(item.pos, state.doc.textBetween(end, Math.min(end + 1, state.doc.content.size - 1)) === " " ? end + 1 : end);
+			}
 		}
-		const append = chip && (!first || (!same && keep));
+		const append = content.length > 0 && (keep || automatic.length === 0);
 		if (append) {
 			const end = transaction.doc.content.size - 1;
 			const before = transaction.doc.textBetween(Math.max(1, end - 1), end);
-			transaction.insert(end, [...(before && before !== " " ? [state.schema.text(" ")] : []), chip, state.schema.text(" ")]);
+			transaction.insert(end, [...(before && before !== " " ? [state.schema.text(" ")] : []), ...content]);
+		} else if (content.length > 0) {
+			transaction.insert(transaction.mapping.map(automatic[0].pos), content);
 		}
 		if (!transaction.docChanged) return;
 		editor.view.dispatch(transaction);
 		if (append && typedAfter) editor.commands.focus("end");
-	}, [editor, selected, selectedNode, page]);
+	}, [editor, selection, selectedNodes, page]);
 
 	return (
 		<div className="relative p-4 pt-0">
@@ -588,9 +597,9 @@ export function Composer() {
 					>
 						{attaching ? <Spinner /> : <PlusIcon className="size-4.5" />}
 					</Button>
-					<AgentsPicker />
+					<AgentsPicker agents={options.agents} onChange={updateChat} />
 					<div className="min-w-0 flex-1" />
-					<ModelPicker />
+					<ModelPicker chat={options} onChange={updateChat} />
 					{running ? (
 						<Button size="icon" variant="secondary" className="rounded-full" aria-label="Stop" onClick={stop}>
 							<SquareIcon />

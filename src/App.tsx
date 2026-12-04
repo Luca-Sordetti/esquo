@@ -1,15 +1,16 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { useEffect } from "react";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type ProjectMeta } from "@/lib/api";
-import { useStore } from "@/lib/store";
+import { loadDoc, useStore } from "@/lib/store";
 import { DesignPage } from "@/pages/design";
 import { HomePage } from "@/pages/home";
 import { SettingsDialog } from "@/settings/settings-dialog";
 import { ImagePreview } from "@/agent/chip";
-import { capture } from "@/canvas/frame";
+import { capture, renderHtml } from "@/canvas/frame";
 
 let boot: Promise<unknown> | null = null;
 
@@ -54,12 +55,7 @@ export default function App() {
 			"capture",
 			async ({ payload }) => {
 				try {
-					const state = useStore.getState();
-					if (!state.tabs.some((tab) => tab.id === payload.project)) {
-						const meta = (await api.listProjects()).find((item) => item.id === payload.project);
-						if (!meta) throw new Error("Unknown project");
-						await state.openProject(meta);
-					}
+					await loadDoc(payload.project);
 					const result = await capture(payload.root, "png", payload.scale, payload.mobile, {
 						measure: payload.mode === "measure",
 						project: payload.project,
@@ -70,6 +66,51 @@ export default function App() {
 				}
 			},
 		);
+		const videoFrames = listen<{ request: string; path: string }>("video-frames", async ({ payload }) => {
+			const video = document.createElement("video");
+			try {
+				video.crossOrigin = "anonymous";
+				video.muted = true;
+				video.preload = "auto";
+				video.src = convertFileSrc(payload.path);
+				await new Promise((resolve, reject) => {
+					video.onloadeddata = resolve;
+					video.onerror = () => reject(new Error("This video format cannot be read"));
+				});
+				const duration = Number.isFinite(video.duration) ? video.duration : 0;
+				const count = Math.min(12, Math.max(1, Math.ceil(duration / 2)));
+				const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+				const canvas = document.createElement("canvas");
+				canvas.width = Math.round(video.videoWidth * scale);
+				canvas.height = Math.round(video.videoHeight * scale);
+				const context = canvas.getContext("2d");
+				if (!context) throw new Error("Canvas unavailable");
+				const frames = [];
+				for (let index = 0; index < count; index++) {
+					const time = (duration * (index + 0.5)) / count;
+					await new Promise((resolve) => {
+						video.onseeked = resolve;
+						setTimeout(resolve, 5000);
+						video.currentTime = time;
+					});
+					context.drawImage(video, 0, 0, canvas.width, canvas.height);
+					frames.push({ time, data: canvas.toDataURL("image/jpeg", 0.8).split(",")[1] });
+				}
+				await api.captureDone(payload.request, JSON.stringify({ duration, frames }), null);
+			} catch (error) {
+				await api.captureDone(payload.request, null, errorMessage(error));
+			} finally {
+				video.removeAttribute("src");
+				video.load();
+			}
+		});
+		const rendered = listen<{ request: string; html: string; width: number; height: number }>("render-html", async ({ payload }) => {
+			try {
+				await api.captureDone(payload.request, await renderHtml(payload.html, payload.width, payload.height), null);
+			} catch (error) {
+				await api.captureDone(payload.request, null, errorMessage(error));
+			}
+		});
 		const opened = listen<ProjectMeta>("open-project", (event) => useStore.getState().openProject(event.payload));
 		const assetReady = listen<{ project: string; path: string; error: string | null }>("asset-ready", ({ payload }) => {
 			if (payload.error) {
@@ -82,6 +123,8 @@ export default function App() {
 			window.removeEventListener("keydown", listener);
 			opened.then((stop) => stop());
 			captured.then((stop) => stop());
+			rendered.then((stop) => stop());
+			videoFrames.then((stop) => stop());
 			assetReady.then((stop) => stop());
 		};
 	}, []);

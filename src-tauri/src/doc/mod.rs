@@ -27,6 +27,7 @@ const RESPONSIVE_FROM: f64 = 1024.0;
 #[serde(rename_all = "lowercase")]
 pub enum RootKind {
     Screen,
+    Slide,
     Section,
     Component,
 }
@@ -39,6 +40,17 @@ pub struct Frame {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+pub struct Rendered {
+    pub name: String,
+    pub width: f64,
+    pub height: f64,
+    pub slide: bool,
+    pub previous: Option<String>,
+    pub next: Option<String>,
+    pub html: String,
+    pub theme: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -106,6 +118,7 @@ pub enum Op {
         name: Option<String>,
         frame: Option<Frame>,
         page: Option<String>,
+        kind: Option<RootKind>,
     },
     Move {
         id: String,
@@ -600,6 +613,7 @@ impl Document {
                 let (width, height) = match (frame, kind) {
                     (Some(frame), _) => (frame.width, frame.height),
                     (None, RootKind::Screen) => (1440.0, 900.0),
+                    (None, RootKind::Slide) => (1920.0, 1080.0),
                     (None, RootKind::Section) => (1440.0, 0.0),
                     (None, RootKind::Component) => (480.0, 0.0),
                 };
@@ -685,11 +699,26 @@ impl Document {
                 name,
                 frame,
                 page,
+                kind,
             } => {
                 let map = self.require(txn, &id)?;
                 let root = self.is_root(txn, &id);
-                if (name.is_some() || frame.is_some() || page.is_some()) && !root {
-                    bail!("`name`, `frame` and `page` only apply to root nodes");
+                if (name.is_some() || frame.is_some() || page.is_some() || kind.is_some()) && !root
+                {
+                    bail!("`name`, `frame`, `page` and `kind` only apply to root nodes");
+                }
+                if let Some(kind) = kind {
+                    let current = Self::string(&map, txn, "kind");
+                    if kind == RootKind::Component || current.as_deref() == Some("component") {
+                        bail!(
+                            "A component root keeps its kind, and other roots cannot become components"
+                        );
+                    }
+                    map.insert(
+                        txn,
+                        "kind",
+                        any(serde_json::to_value(kind)?.as_str().unwrap_or("screen")),
+                    );
                 }
                 if let Some(page) = page {
                     self.require_page(txn, &page)?;
@@ -1054,8 +1083,7 @@ impl Document {
             .find(|id| {
                 self.node(&txn, id)
                     .and_then(|map| Self::string(&map, &txn, "kind"))
-                    .as_deref()
-                    == Some("screen")
+                    .is_some_and(|kind| kind == "screen" || kind == "slide")
             })
             .or(roots.first())?;
         let frame = Self::frame(&self.node(&txn, id)?, &txn)?;
@@ -1118,21 +1146,47 @@ impl Document {
             .collect()
     }
 
-    pub fn render(&self, id: &str) -> Option<(String, f64, String, String)> {
+    pub fn render(&self, id: &str) -> Option<Rendered> {
         let txn = self.doc.transact();
         if !self.is_root(&txn, id) {
             return None;
         }
         let map = self.node(&txn, id)?;
-        let width = Self::frame(&map, &txn).map_or(1440.0, |frame| frame.width);
+        let frame = Self::frame(&map, &txn);
+        let page = self.page_of(&txn, &map);
+        let mut sequence: Vec<(f64, f64, String)> = Self::ids(&self.root, &txn)
+            .into_iter()
+            .filter_map(|other| {
+                let node = self.node(&txn, &other)?;
+                let kind =
+                    Self::string(&node, &txn, "kind").unwrap_or_else(|| "screen".to_string());
+                if self.page_of(&txn, &node) != page || (kind != "screen" && kind != "slide") {
+                    return None;
+                }
+                let frame = Self::frame(&node, &txn)?;
+                Some((frame.y, frame.x, other))
+            })
+            .collect();
+        sequence.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let position = sequence.iter().position(|(_, _, other)| other == id);
+        let neighbor = |step: isize| {
+            position
+                .and_then(|index| index.checked_add_signed(step))
+                .and_then(|index| sequence.get(index))
+                .map(|(_, _, other)| other.clone())
+        };
         let mut html = String::new();
         self.write_html(&txn, id, 0, false, None, usize::MAX, &mut html);
-        Some((
-            Self::string(&map, &txn, "name").unwrap_or_default(),
-            width,
+        Some(Rendered {
+            name: Self::string(&map, &txn, "name").unwrap_or_default(),
+            width: frame.map_or(1440.0, |frame| frame.width),
+            height: frame.map_or(900.0, |frame| frame.height),
+            slide: Self::string(&map, &txn, "kind").as_deref() == Some("slide"),
+            previous: neighbor(-1),
+            next: neighbor(1),
             html,
-            self.theme(&txn),
-        ))
+            theme: self.theme(&txn),
+        })
     }
 
     pub fn root_page(&self, id: &str) -> Option<String> {

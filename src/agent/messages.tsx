@@ -210,14 +210,27 @@ export function Messages() {
 	const last = turns.at(-1);
 	const tail = last?.runs.map((run) => run.steps.length + run.live.length + run.liveThinking.length).join();
 
+	const chatId = useStore((state) => state.chat.id);
+
 	useLayoutEffect(() => {
 		pinned.current = true;
-	}, [turns.length]);
+	}, [turns.length, chatId]);
+
+	useEffect(() => {
+		const element = list.current;
+		if (!element) return;
+		const observer = new ResizeObserver(() => {
+			if (pinned.current) element.scrollTop = element.scrollHeight;
+		});
+		observer.observe(element);
+		for (const child of element.children) observer.observe(child);
+		return () => observer.disconnect();
+	}, [turns.length, chatId]);
 
 	useLayoutEffect(() => {
 		const element = list.current;
 		if (element && pinned.current) element.scrollTop = element.scrollHeight;
-	}, [turns.length, tail]);
+	}, [turns.length, tail, chatId]);
 
 	if (turns.length === 0) {
 		return (

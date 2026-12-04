@@ -14,6 +14,23 @@ use crate::doc::store::Projects;
 pub const TAILWIND: &str =
     include_str!("../../node_modules/@tailwindcss/browser/dist/index.global.js");
 
+const SEQUENCE: &str = r#"if (sequence.slide) {
+	const fit = () => document.documentElement.style.setProperty("--fit", Math.min(innerWidth / sequence.width, innerHeight / sequence.height));
+	fit();
+	addEventListener("resize", fit);
+}
+document.addEventListener("keydown", (event) => {
+	if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+	const forward = ["ArrowRight", ...(sequence.slide ? ["ArrowDown", "PageDown", " "] : [])];
+	const backward = ["ArrowLeft", ...(sequence.slide ? ["ArrowUp", "PageUp"] : [])];
+	let target = null;
+	if (forward.includes(event.key)) target = sequence.next;
+	if (backward.includes(event.key)) target = sequence.previous;
+	if (!target) return;
+	event.preventDefault();
+	location.href = target;
+});"#;
+
 const LINKS: &str = r#"for (const link of document.querySelectorAll("a[data-link]")) if (link.dataset.link !== "back") link.setAttribute("href", link.dataset.link);
 document.addEventListener("click", (event) => {
 	const target = event.target.closest("[data-link]");
@@ -328,7 +345,8 @@ pub fn mime(path: &std::path::Path) -> &'static str {
         "svg" => "image/svg+xml",
         "avif" => "image/avif",
         "png" => "image/png",
-        "mp4" => "video/mp4",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
         "webm" => "video/webm",
         "woff2" => "font/woff2",
         _ => "application/octet-stream",
@@ -359,7 +377,8 @@ pub fn assets(html: &str) -> Vec<String> {
 }
 
 pub fn page(project: &Project, root: &str, live: bool) -> Option<(String, u64)> {
-    let (name, width, mut html, theme) = project.document.render(root)?;
+    let rendered = project.document.render(root)?;
+    let mut html = rendered.html;
     for path in assets(&html) {
         let Ok(modified) =
             std::fs::metadata(project.dir.join(&path)).and_then(|meta| meta.modified())
@@ -372,17 +391,31 @@ pub fn page(project: &Project, root: &str, live: bool) -> Option<(String, u64)> 
             .unwrap_or_default();
         html = html.replace(&format!("\"{path}\""), &format!("\"{path}?v={stamp}\""));
     }
+    let (width, height) = (rendered.width, rendered.height);
+    let layout = match (rendered.slide, width < 768.0) {
+        (true, _) => format!(
+            "html,body{{height:100%;overflow:hidden;background:#000}}#screen{{position:absolute;left:50%;top:50%;width:{width}px;height:{height}px;min-height:0;transform:translate(-50%,-50%) scale(var(--fit,1))}}"
+        ),
+        (false, true) => {
+            format!("body{{background:#e4e4e7}}#screen{{max-width:{width}px;margin:0 auto}}")
+        }
+        (false, false) => String::new(),
+    };
     let page = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><script src=\"tailwind.js\"></script><style type=\"text/tailwindcss\">{theme}</style><style>body{{margin:0}}#screen{{min-height:100vh;background:#fff}}{}[data-link]{{cursor:pointer}}</style></head><body><div id=\"screen\">{html}</div>",
-        escape(&name),
-        match width < 768.0 {
-            true =>
-                format!("body{{background:#e4e4e7}}#screen{{max-width:{width}px;margin:0 auto}}"),
-            false => String::new(),
-        },
+        "<!doctype html><html><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><script src=\"tailwind.js\"></script><style type=\"text/tailwindcss\">{}</style><style>body{{margin:0}}#screen{{display:flex;flex-direction:column;min-height:100vh;background:#fff}}#screen>*{{flex:1 0 auto}}{layout}[data-link]{{cursor:pointer}}</style></head><body><div id=\"screen\">{html}</div>",
+        escape(&rendered.name),
+        rendered.theme,
     );
+    let sequence = serde_json::json!({
+        "previous": rendered.previous,
+        "next": rendered.next,
+        "slide": rendered.slide,
+        "width": width,
+        "height": height,
+    });
     let mut hasher = DefaultHasher::new();
     page.hash(&mut hasher);
+    sequence.to_string().hash(&mut hasher);
     let version = hasher.finish();
     let refresh = match live {
         true => LIVE,
@@ -390,7 +423,7 @@ pub fn page(project: &Project, root: &str, live: bool) -> Option<(String, u64)> 
     };
     Some((
         format!(
-            "{page}<script>{LINKS}\nconst version = \"{version}\";\n{refresh}</script></body></html>"
+            "{page}<script>{LINKS}\nconst sequence = {sequence};\n{SEQUENCE}\nconst version = \"{version}\";\n{refresh}</script></body></html>"
         ),
         version,
     ))

@@ -198,7 +198,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 		const listener = (event: KeyboardEvent) => {
 			const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
 			if (typing) return;
-			if (event.key === "Backspace" || event.key === "Delete") {
+			if (event.key === "Delete") {
 				event.preventDefault();
 				deleteSelection();
 				return;

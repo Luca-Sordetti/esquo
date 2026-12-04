@@ -4,6 +4,7 @@ pub mod doc;
 pub mod image;
 pub mod mcp;
 pub mod memory;
+pub mod pptx;
 pub mod preview;
 pub mod share;
 pub mod skills;
@@ -475,8 +476,9 @@ fn attach_bytes(paths: State<Paths>, request: tauri::ipc::Request) -> CommandRes
         return Err("Expected raw bytes".to_string());
     };
     let kind = header("extension");
-    if !agent::IMAGE_TYPES.contains(&kind.as_str()) {
-        return Err("Only images can be pasted".to_string());
+    if !agent::IMAGE_TYPES.contains(&kind.as_str()) && !agent::VIDEO_TYPES.contains(&kind.as_str())
+    {
+        return Err("Only images and videos can be pasted".to_string());
     }
     let dir = Projects::dir(&paths.data, &header("project"))
         .map_err(fail)?

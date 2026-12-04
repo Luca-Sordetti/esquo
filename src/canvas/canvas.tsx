@@ -1,7 +1,7 @@
 import { DownloadIcon, MousePointer2Icon } from "@/components/icons";
 import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIcon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
-import { Fragment, memo, useEffect, useRef, useState } from "react";
-import { copySelection, deleteSelection, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { copySelection, deleteSelection, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ type View = { x: number; y: number; zoom: number };
 
 const views = new Map<string, View>();
 
-const AgentCursors = memo(function AgentCursors({ zoom, page }: { zoom: number; page: string }) {
+const AgentCursors = memo(function AgentCursors({ page }: { page: string }) {
 	const cursors = useStore((state) => state.cursors);
 	const snapshot = useStore((state) => state.snapshot);
 	const [points, setPoints] = useState<Record<string, { x: number; y: number }>>({});
@@ -58,7 +58,7 @@ const AgentCursors = memo(function AgentCursors({ zoom, page }: { zoom: number; 
 			<div
 				key={id}
 				className="pointer-events-none absolute z-10 flex origin-top-left items-start transition-[left,top] duration-500 ease-out"
-				style={{ left: point.x, top: point.y, transform: `scale(${1 / zoom})` }}
+				style={{ left: point.x, top: point.y, transform: "scale(calc(1 / var(--zoom)))" }}
 			>
 				<MousePointer2Icon className={cn("size-5 fill-current stroke-black/40", color.text)} />
 				<span className={cn("mt-4 -ml-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap text-black shadow-sm", color.bg)}>
@@ -75,9 +75,12 @@ export function Canvas() {
 	const restored = useRef(views.has(projectId));
 	const view = useRef<View>(views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
 	const world = useRef<HTMLDivElement>(null);
-	const [zoom, setZoom] = useState(view.current.zoom);
+	const percent = useRef<HTMLSpanElement>(null);
 	const [settled, setSettled] = useState(view.current);
 	const settling = useRef(0);
+	const zoomed = useRef(0);
+	const slow = useRef(0);
+	const heavy = useRef(0);
 	const [size, setSize] = useState({ width: 0, height: 0 });
 	const [mounted, setMounted] = useState<Set<string>>(new Set());
 	const snapshot = useStore((state) => state.snapshot);
@@ -101,10 +104,14 @@ export function Canvas() {
 
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
-		if (world.current)
+		if (world.current) {
 			world.current.style.transform = `translate(${Math.round(next.x * ratio) / ratio}px, ${Math.round(next.y * ratio) / ratio}px) scale(${next.zoom})`;
+			world.current.style.setProperty("--zoom", String(next.zoom));
+		}
+		if (percent.current) percent.current.textContent = `${Math.round(next.zoom * 100)}%`;
 		if (ref.current) {
-			ref.current.style.backgroundSize = `${24 * next.zoom}px ${24 * next.zoom}px`;
+			const grid = 24 * next.zoom * 4 ** Math.max(0, Math.ceil(Math.log(0.5 / next.zoom) / Math.log(4)));
+			ref.current.style.backgroundSize = `${grid}px ${grid}px`;
 			ref.current.style.backgroundPosition = `${next.x}px ${next.y}px`;
 		}
 	};
@@ -112,14 +119,51 @@ export function Canvas() {
 	function setView(change: View | ((current: View) => View)) {
 		const next = typeof change === "function" ? change(view.current) : change;
 		if (next === view.current) return;
+		if (world.current && next.zoom !== view.current.zoom) {
+			const now = performance.now();
+			const gap = now - zoomed.current;
+			zoomed.current = now;
+			slow.current = gap > 25 && gap < 200 ? slow.current + 1 : 0;
+			if (slow.current >= 2) heavy.current = Math.max(heavy.current, view.current.zoom * 1.2);
+			if (next.zoom <= heavy.current) world.current.dataset.zooming = "";
+		}
 		view.current = next;
 		paint(next);
-		setZoom(next.zoom);
 		clearTimeout(settling.current);
-		settling.current = window.setTimeout(() => setSettled(next), 150);
+		settling.current = window.setTimeout(() => {
+			if (world.current) delete world.current.dataset.zooming;
+			setSettled(next);
+		}, 150);
 	}
 
+	useLayoutEffect(() => paint(view.current), []);
 	useEffect(() => () => clearTimeout(settling.current), []);
+	useEffect(() => {
+		let queued = false;
+		const sharpen = () => {
+			if (queued) return;
+			queued = true;
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => {
+					queued = false;
+					const element = world.current;
+					if (!element) return;
+					const transform = element.style.transform;
+					element.style.transform = transform.endsWith(" rotate(0deg)") ? transform.slice(0, -14) : `${transform} rotate(0deg)`;
+				}),
+			);
+		};
+		const observer = new MutationObserver((records) => {
+			if (records.some((record) => record.target !== world.current || record.attributeName !== "style")) sharpen();
+		});
+		observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+		const events = ["transitionend", "transitioncancel", "animationend", "animationcancel"];
+		for (const event of events) window.addEventListener(event, sharpen, true);
+		return () => {
+			observer.disconnect();
+			for (const event of events) window.removeEventListener(event, sharpen, true);
+		};
+	}, []);
 
 	useEffect(() => {
 		const element = ref.current;
@@ -353,6 +397,8 @@ export function Canvas() {
 	const count = selection.length;
 	const pickedRoots = selection.filter((id) => roots.includes(id));
 	const tidyTargets = pickedRoots.length > 1 ? pickedRoots : roots;
+	const slides = roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide");
+	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
 
 	return (
 		<div
@@ -360,8 +406,6 @@ export function Canvas() {
 			className={cn("relative min-h-0 flex-1 cursor-default overflow-hidden bg-stage [contain:layout_paint]", space && "cursor-grab")}
 			style={{
 				backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 1px)",
-				backgroundSize: `${24 * view.current.zoom}px ${24 * view.current.zoom}px`,
-				backgroundPosition: `${view.current.x}px ${view.current.y}px`,
 			}}
 			onContextMenu={(event) => {
 				event.preventDefault();
@@ -393,25 +437,19 @@ export function Canvas() {
 				setMarquee(null);
 			}}
 		>
-			<div
-				ref={world}
-				className="pointer-events-none absolute top-0 left-0 z-0 origin-top-left"
-				style={{
-					transform: `translate(${Math.round(view.current.x * devicePixelRatio) / devicePixelRatio}px, ${Math.round(view.current.y * devicePixelRatio) / devicePixelRatio}px) scale(${view.current.zoom})`,
-				}}
-			>
+			<div ref={world} className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
 				<div className="pointer-events-auto">
 					{roots.map((id) =>
 						mounted.has(id) ? (
 							<Fragment key={id}>
-								<Frame id={id} zoom={zoom} {...frameEvents} />
-								{isResponsive(snapshot.nodes.get(id)) && <Frame id={id} zoom={zoom} mobile {...frameEvents} />}
+								<Frame id={id} zoom={settled.zoom} {...frameEvents} />
+								{isResponsive(snapshot.nodes.get(id)) && <Frame id={id} zoom={settled.zoom} mobile {...frameEvents} />}
 							</Fragment>
 						) : (
 							<Placeholder key={id} id={id} />
 						),
 					)}
-					<AgentCursors zoom={zoom} page={page} />
+					<AgentCursors page={page} />
 				</div>
 			</div>
 
@@ -473,6 +511,12 @@ export function Canvas() {
 							<DropdownMenuSeparator />
 						</>
 					)}
+					{pdfTargets.length > 0 && (
+						<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
+							<DownloadIcon />
+							{pdfTargets === slides ? "Export slides as PDF" : "Export as PDF"}
+						</DropdownMenuItem>
+					)}
 					<DropdownMenuItem disabled={tidyTargets.length < 2} onClick={() => tidyUp(tidyTargets)}>
 						<LayoutGridIcon />
 						{tidyTargets === roots ? "Tidy up page" : "Tidy up selection"}
@@ -523,7 +567,7 @@ export function Canvas() {
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					aria-label={`Current page: ${currentPage.name}`}
-					className="absolute top-3 left-4 z-10 flex h-9 transform-gpu max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border bg-background pr-2.5 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
+					className="absolute top-3 left-4 z-10 flex h-9 max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border bg-background pr-2.5 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
 				>
 					<FileIcon className="size-4 shrink-0 text-muted-foreground" />
 					<span className="truncate font-medium">{currentPage.name}</span>
@@ -544,11 +588,11 @@ export function Canvas() {
 				</DropdownMenuContent>
 			</DropdownMenu>
 
-			<div className="absolute right-4 bottom-4 z-10 flex h-9 transform-gpu items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
+			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
 					<MinusIcon />
 				</Button>
-				<span className="w-11 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
+				<span ref={percent} className="w-11 text-center tabular-nums" />
 				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>
 					<PlusIcon />
 				</Button>

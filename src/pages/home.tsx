@@ -1,3 +1,4 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import {
 	FolderCodeIcon,
@@ -13,9 +14,11 @@ import {
 	PresentationIcon,
 	SmartphoneIcon,
 } from "@/components/icons";
-import { ArrowUpIcon, ChevronDownIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
-import { type Chat, importCodebase, type Part, send } from "@/agent/chat";
+import { ArrowUpIcon, ChevronDownIcon, FileIcon, PlusIcon, ScanIcon, Trash2Icon, XIcon } from "@/components/icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { importCodebase, newChat, type Part, send } from "@/agent/chat";
+import { AgentsPicker, ModelPicker } from "@/agent/composer";
+import { Truncated } from "@/components/truncated";
 import { Logo } from "@/components/logo";
 import { ProjectPreview } from "@/components/project-preview";
 import { Rail } from "@/components/rail";
@@ -51,7 +54,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { liveChats, useStore } from "@/lib/store";
+import { loadChat, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 type Edit = { kind: "create"; location: string } | { kind: "edit"; project: ProjectMeta; location: string } | { kind: "delete"; project: ProjectMeta };
@@ -65,6 +68,8 @@ const kinds = [
 	{ id: "Dashboard", icon: LayoutDashboardIcon },
 	{ id: "Slides", icon: PresentationIcon },
 ];
+
+type Pending = { id: string; name: string; path?: string; file?: File };
 
 type History = { project: ProjectMeta; id: string; title: string; updated: number };
 
@@ -83,6 +88,13 @@ export function HomePage() {
 	const [system, setSystem] = useState<DesignSystem | null>(null);
 	const [files, setFiles] = useState<"projects" | "systems">("projects");
 	const promptRef = useRef<HTMLTextAreaElement>(null);
+	const [options, setOptions] = useState(() => {
+		const { provider, model, effort, agents } = newChat();
+		return { provider, model, effort, agents };
+	});
+	const changeOptions = useCallback((patch: Partial<typeof options>) => setOptions((current) => ({ ...current, ...patch })), []);
+	const [pending, setPending] = useState<Pending[]>([]);
+	const [dragging, setDragging] = useState(false);
 	const closeTab = useStore((state) => state.closeTab);
 
 	useEffect(() => {
@@ -108,6 +120,20 @@ export function HomePage() {
 			.catch(() => setSystems([]));
 	}, [projects]);
 
+	useEffect(() => {
+		const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
+			setDragging(payload.type === "enter" || payload.type === "over");
+			if (payload.type === "drop") addPaths(payload.paths);
+		});
+		return () => {
+			unlisten.then((stopListening) => stopListening());
+		};
+	}, []);
+
+	function addPaths(paths: string[]) {
+		setPending((current) => [...current, ...paths.map((path) => ({ id: crypto.randomUUID(), name: path.split("/").pop() ?? "file", path }))]);
+	}
+
 	async function start(name: string, then: (project: ProjectMeta) => Promise<unknown>) {
 		setStarting(true);
 		try {
@@ -123,20 +149,28 @@ export function HomePage() {
 
 	function submitPrompt() {
 		const text = prompt.trim();
-		if (!text || starting) return;
+		if ((!text && pending.length === 0) || starting) return;
 		const name =
 			kind ??
-			text
+			(text || pending[0].name.replace(/\.[^.]+$/, ""))
 				.split(/\s+/)
 				.slice(0, 4)
 				.join(" ")
 				.replace(/[^\p{L}\p{N} '-]/gu, "");
 		start(name || "Untitled", async (project) => {
+			useStore.setState((state) => ({ chat: { ...state.chat, ...options } }));
 			if (system) await api.applyDesignSystem(project.id, system.id);
+			const files = await Promise.all(
+				pending.map(async (item) => {
+					const attached = item.file ? await api.attachFile(project.id, item.file) : await api.attachPath(project.id, item.path ?? "");
+					return { type: "chip", kind: "file", path: attached.path, name: item.name, size: attached.size } satisfies Part;
+				}),
+			);
 			await send([
+				...files,
 				{
 					type: "text",
-					text: `${kind ? `${kind}: ${text}` : text}${system ? `\n\n[Use the project's design system "${system.name}": its tokens and components are already on the canvas.]` : ""}`,
+					text: `${files.length > 0 ? " " : ""}${kind ? `${kind}: ${text}` : text}${system ? `\n\n[Use the project's design system "${system.name}": its tokens and components are already on the canvas.]` : ""}`,
 				},
 			]);
 		});
@@ -162,7 +196,7 @@ export function HomePage() {
 
 	async function openChat(item: History) {
 		await openProject(item.project);
-		const chat = liveChats.get(item.id)?.chat ?? (await api.loadChat<Chat>(item.project.id, item.id).catch(() => null));
+		const chat = await loadChat(item.project.id, item.id).catch(() => null);
 		if (chat) useStore.setState({ chat });
 	}
 
@@ -257,8 +291,29 @@ export function HomePage() {
 								event.preventDefault();
 								submitPrompt();
 							}}
-							className="mt-5 flex flex-col rounded-composer border bg-background p-4 text-left shadow-sm transition-colors duration-150 ease-out focus-within:border-foreground/20 dark:bg-card"
+							className={cn(
+								"mt-5 flex flex-col rounded-composer border bg-background p-4 text-left shadow-sm transition-colors duration-150 ease-out focus-within:border-foreground/20 dark:bg-card",
+								dragging && "border-primary/60 bg-primary/5",
+							)}
 						>
+							{pending.length > 0 && (
+								<ul className="mb-2 flex flex-wrap gap-1.5">
+									{pending.map((item) => (
+										<li key={item.id} className="flex h-7 max-w-60 items-center gap-1.5 rounded-full bg-muted pr-1 pl-2.5 text-[13px]">
+											<FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
+											<Truncated text={item.name} />
+											<button
+												type="button"
+												aria-label={`Remove ${item.name}`}
+												onClick={() => setPending((current) => current.filter((other) => other.id !== item.id))}
+												className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 ease-out hover:bg-background hover:text-foreground [&_svg]:size-3"
+											>
+												<XIcon />
+											</button>
+										</li>
+									))}
+								</ul>
+							)}
 							<label htmlFor="home-prompt" className="sr-only">
 								Describe what to design
 							</label>
@@ -271,6 +326,17 @@ export function HomePage() {
 								autoCorrect="off"
 								autoCapitalize="off"
 								onChange={(event) => setPrompt(event.target.value)}
+								onPaste={(event) => {
+									const files = [...event.clipboardData.files].filter(
+										(file) => file.type.startsWith("image/") || file.type.startsWith("video/"),
+									);
+									if (files.length === 0) return;
+									event.preventDefault();
+									setPending((current) => [
+										...current,
+										...files.map((file) => ({ id: crypto.randomUUID(), name: file.name || "Pasted image.png", file })),
+									]);
+								}}
 								onKeyDown={(event) => {
 									if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
 									event.preventDefault();
@@ -279,7 +345,22 @@ export function HomePage() {
 								placeholder={kind ? `Describe the ${kind.toLowerCase()}…` : "Describe what to design. It starts a new project."}
 								className="max-h-48 resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
 							/>
-							<div className="mt-2 flex items-center gap-1">
+							<div className="mt-2 flex min-w-0 items-center gap-1">
+								<button
+									type="button"
+									aria-label="Attach files"
+									onClick={async () => {
+										const paths = await openFile({ multiple: true });
+										if (paths) addPaths(paths);
+									}}
+									className={cn(
+										pill,
+										"size-8 shrink-0 justify-center text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4.5",
+									)}
+								>
+									<PlusIcon />
+								</button>
+								<AgentsPicker agents={options.agents} onChange={changeOptions} />
 								<DropdownMenu>
 									<DropdownMenuTrigger
 										render={
@@ -320,10 +401,11 @@ export function HomePage() {
 										</DropdownMenuGroup>
 									</DropdownMenuContent>
 								</DropdownMenu>
-								<span className="flex-1" />
+								<span className="min-w-0 flex-1" />
+								<ModelPicker chat={options} onChange={changeOptions} />
 								<button
 									type="submit"
-									disabled={!prompt.trim() || starting}
+									disabled={(!prompt.trim() && pending.length === 0) || starting}
 									aria-label="Start"
 									className={cn(pill, "size-8 justify-center bg-primary text-white hover:bg-primary-hover active:scale-[0.96]")}
 								>

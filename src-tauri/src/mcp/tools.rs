@@ -33,14 +33,29 @@ pub fn definitions() -> Value {
         {
             "name": "get_document",
             "description": "Without `id`: an outline of the root screens, sections and components with their frames. With `id`: the HTML of that subtree, where data-id holds node ids. A large subtree comes back with its deeper elements collapsed: call get_document again with a collapsed element's id to read it, never give up because a screen is large.",
-            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } } },
+            "inputSchema": { "type": "object", "properties": {
+                "id": { "type": "string" },
+                "project": { "type": "string", "description": "Another project's id from list_projects, read-only; omit for this project" }
+            } },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "list_projects",
+            "description": "The user's other UI Designer projects (id, name). Read them with get_document and view_frame and their `project` argument, e.g. to reuse a screen or style the user points to. You can only edit this project: to reuse a design, rebuild it here. Its `assets/` images belong to that project and do not load here.",
+            "inputSchema": { "type": "object", "properties": {} },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "attachments",
+            "description": "Files the user attached in this project's chats. Without `name`: the list. With `name`: an image or video is copied into the project and you get its `assets/` path to use as img or video src; a .pptx returns its slides as markdown and saves every picture of the deck under `assets/`, with those paths in the markdown. Use it whenever the user wants their own images, logos or deck pictures in the design, never a public lookalike.",
+            "inputSchema": { "type": "object", "properties": { "name": { "type": "string" } } },
             "annotations": { "readOnlyHint": true }
         },
         {
             "name": "edit_document",
             "description": "Apply a batch of ops. Each op applies or fails on its own and a failed op changes nothing; fix and resend only the failed ops. \
-                Ops: {op:\"add_root\", kind:\"screen\"|\"section\"|\"component\", name, frame?:{width,height}, beside? or below? (a root id; the new root goes to its right or under it. By default the first new root of your turn starts a new row under everything on the page and the next ones follow it in that row, so one request forms one group; x/y are chosen by the canvas), page? (defaults to the page the user is viewing), node} · {op:\"insert\", parent, index?, node} · \
-                {op:\"update\", id, tag?, class?, text? (\"\" clears), attrs? and style? (merged, null removes a key), overrides?, name?, frame?:{x,y,width,height} and page? (roots only; to move or arrange frames, update frame and never rebuild the root)} · \
+                Ops: {op:\"add_root\", kind:\"screen\"|\"slide\"|\"section\"|\"component\" (slide: a 1920x1080 presentation slide; no mobile view, exported as PDF and shown as a slideshow), name, frame?:{width,height}, beside? or below? (a root id; the new root goes to its right or under it. By default the first new root of your turn starts a new row under everything on the page and the next ones follow it in that row, so one request forms one group; x/y are chosen by the canvas), page? (defaults to the page the user is viewing), node} · {op:\"insert\", parent, index?, node} · \
+                {op:\"update\", id, tag?, class?, text? (\"\" clears), attrs? and style? (merged, null removes a key), overrides?, name?, frame?:{x,y,width,height}, page? and kind? (roots only; kind switches screen/slide/section; to move or arrange frames, update frame and never rebuild the root)} · \
                 {op:\"move\", id, parent (null reorders a root), index?} · {op:\"delete\", id} · {op:\"duplicate\", id (a root), name?, beside?, below?}: an exact copy with new ids, the way to start a version or variation of an existing design · \
                 {op:\"add_page\", name} · {op:\"rename_page\", id, name} · {op:\"delete_page\", id} (empty pages only). Pages group roots like Figma pages: one flow or area per page. \
                 {op:\"set_tokens\", tokens:{\"--color-primary\":\"#0B5CFF\", \"--font-display\":\"'Inter', sans-serif\", \"--radius-card\":\"12px\", old:null}}: the design system as Tailwind theme variables (color, font, text, font-weight, radius, shadow, tracking, leading, spacing); every frame gets them, so classes like bg-primary or rounded-card follow the theme.",
@@ -136,7 +151,10 @@ pub fn definitions() -> Value {
         {
             "name": "view_frame",
             "description": "Screenshot of a root as the user sees it on the canvas. Use it to check your work before you finish.",
-            "inputSchema": { "type": "object", "properties": { "id": { "type": "string", "description": "A root id" } }, "required": ["id"] },
+            "inputSchema": { "type": "object", "properties": {
+                "id": { "type": "string", "description": "A root id" },
+                "project": { "type": "string", "description": "Another project's id from list_projects; omit for this project" }
+            }, "required": ["id"] },
             "annotations": { "readOnlyHint": true }
         },
         {
@@ -226,6 +244,15 @@ pub async fn capture(
     mode: &str,
     scale: f64,
 ) -> Result<String> {
+    webview_render(
+        app,
+        "capture",
+        json!({ "project": project_id, "root": id, "mobile": mobile, "mode": mode, "scale": scale }),
+    )
+    .await
+}
+
+pub async fn webview_render(app: &AppHandle, event: &str, mut payload: Value) -> Result<String> {
     let request = uuid::Uuid::new_v4().to_string();
     let (sender, receiver) = tokio::sync::oneshot::channel();
     app.state::<crate::Captures>()
@@ -233,10 +260,8 @@ pub async fn capture(
         .lock()
         .expect("captures poisoned")
         .insert(request.clone(), sender);
-    app.emit(
-        "capture",
-        json!({ "request": request, "project": project_id, "root": id, "mobile": mobile, "mode": mode, "scale": scale }),
-    )?;
+    payload["request"] = json!(request);
+    app.emit(event, payload)?;
     let result = tokio::time::timeout(std::time::Duration::from_secs(60), receiver).await;
     app.state::<crate::Captures>()
         .0
@@ -263,21 +288,77 @@ pub async fn call(app: &AppHandle, turn: &TurnContext, name: &str, args: Value) 
 async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> Result<Vec<Value>> {
     let paths = app.state::<Paths>();
     let project = || app.state::<Projects>().get(&paths.data, &turn.project_id);
+    let source = args["project"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .unwrap_or(&turn.project_id);
+    let own = source == turn.project_id;
     match name {
         "get_document" => {
-            let project = project()?;
+            let project = app.state::<Projects>().get(&paths.data, source)?;
             match args["id"].as_str() {
                 Some(id) => {
                     let html = project.document.html(id, true)?;
-                    let _ = turn.events.send(crate::agent::AgentEvent::Editing {
-                        roots: project.document.roots_of(&[id.to_string()]),
-                        nodes: vec![id.to_string()],
-                        reading: true,
-                    });
+                    if own {
+                        let _ = turn.events.send(crate::agent::AgentEvent::Editing {
+                            roots: project.document.roots_of(&[id.to_string()]),
+                            nodes: vec![id.to_string()],
+                            reading: true,
+                        });
+                    }
                     Ok(vec![text(html)])
                 }
                 None => Ok(vec![text(project.document.outline())]),
             }
+        }
+        "list_projects" => {
+            let projects: Vec<Value> = Projects::list(&paths.data)
+                .into_iter()
+                .filter(|meta| meta.id != turn.project_id)
+                .map(|meta| json!({ "id": meta.id, "name": meta.name }))
+                .collect();
+            Ok(vec![text(serde_json::to_string_pretty(&projects)?)])
+        }
+        "attachments" => {
+            let dir = Projects::dir(&paths.data, &turn.project_id)?;
+            let folder = dir.join("attachments");
+            let Some(name) = args["name"].as_str().filter(|name| !name.is_empty()) else {
+                let mut names: Vec<String> = std::fs::read_dir(&folder)
+                    .map(|entries| {
+                        entries
+                            .flatten()
+                            .filter(|entry| entry.path().is_file())
+                            .filter_map(|entry| entry.file_name().into_string().ok())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                names.sort();
+                return Ok(vec![text(match names.is_empty() {
+                    true => "No attachments in this project.".to_string(),
+                    false => names.join("\n"),
+                })]);
+            };
+            let path = folder.join(name).canonicalize()?;
+            if !path.starts_with(folder.canonicalize()?) || !path.is_file() {
+                bail!("No attachment `{name}`; call attachments without a name for the list");
+            }
+            let kind = crate::agent::extension(&path);
+            if kind == "pptx" {
+                return Ok(vec![text(crate::pptx::read(&path, &dir)?.text)]);
+            }
+            if crate::agent::VIDEO_TYPES.contains(&kind.as_str()) {
+                let asset = crate::agent::import_upload(&dir, &path)?;
+                return Ok(vec![text(format!(
+                    "Saved as `{asset}`: use it as a <video> src."
+                ))]);
+            }
+            if !crate::agent::IMAGE_TYPES.contains(&kind.as_str()) && kind != "svg" {
+                bail!("Only images, videos and .pptx decks can be imported");
+            }
+            let asset = crate::agent::import_upload(&dir, &path)?;
+            Ok(vec![text(format!(
+                "Saved as `{asset}`: use it as img src."
+            ))])
         }
         "codebase_tree" | "read_code" => {
             let root = turn.codebase.as_deref().ok_or_else(|| {
@@ -300,27 +381,28 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
         }
         "view_frame" => {
             let id = required(args, "id")?;
-            let project = project()?;
+            let project = app.state::<Projects>().get(&paths.data, source)?;
             let root = project
                 .document
                 .roots_of(&[id.to_string()])
                 .into_iter()
                 .next()
                 .ok_or_else(|| anyhow!("No root `{id}`"))?;
-            project.separate(std::slice::from_ref(&root), AGENT);
-            let _ = turn.events.send(crate::agent::AgentEvent::Editing {
-                roots: vec![root.clone()],
-                nodes: vec![root.clone()],
-                reading: true,
-            });
+            if own {
+                project.separate(std::slice::from_ref(&root), AGENT);
+                let _ = turn.events.send(crate::agent::AgentEvent::Editing {
+                    roots: vec![root.clone()],
+                    nodes: vec![root.clone()],
+                    reading: true,
+                });
+            }
             let widths = match project.document.responsive(&root) {
                 true => vec![None, Some(crate::doc::MOBILE_WIDTH)],
                 false => vec![None],
             };
             let mut content = Vec::new();
             for width in widths {
-                let data =
-                    capture(app, &turn.project_id, &root, width.is_some(), "image", 1.0).await?;
+                let data = capture(app, source, &root, width.is_some(), "image", 1.0).await?;
                 if width.is_some() {
                     content.push(text(
                         "The same screen at 390 px, as the canvas shows its mobile view:",

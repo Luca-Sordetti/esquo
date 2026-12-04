@@ -1,4 +1,4 @@
-import { BookmarkPlusIcon, LibraryIcon, SquareDashedIcon, TypeIcon } from "@/components/icons";
+import { BookmarkPlusIcon, LibraryIcon, PresentationIcon, SquareDashedIcon, TypeIcon } from "@/components/icons";
 import {
 	ChevronRightIcon,
 	ComponentIcon,
@@ -32,7 +32,7 @@ import { Truncated } from "@/components/truncated";
 import { isRunning, send } from "@/agent/chat";
 import { tidyUp } from "@/canvas/actions";
 
-const rootIcons = { screen: FrameIcon, section: RectangleHorizontalIcon, component: ComponentIcon };
+const rootIcons = { screen: FrameIcon, slide: PresentationIcon, section: RectangleHorizontalIcon, component: ComponentIcon };
 
 async function apply(ops: Op[]) {
 	const project = useStore.getState().project;

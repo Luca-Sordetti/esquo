@@ -10,7 +10,14 @@ Design for a thumb on a 390pt-wide phone. Fewer elements, bigger targets, one pr
 ## Canvas setup
 
 - Each screen is a `screen` root with frame width 390, height 844 (iPhone 15/16). The canvas places each new screen to the right of the previous one; use `beside` to keep a flow in order and `below` to start a new flow row. Name by flow: `Onboarding / 1 Welcome`, `Home`, `Workout / Detail`.
-- Screen root classes: `relative flex flex-col h-full overflow-hidden bg-white text-neutral-900`. Content area `flex-1 overflow-hidden`.
+- Screen root classes: `relative flex h-dvh flex-col overflow-hidden bg-white text-neutral-900` (the canvas pins `h-dvh` to the frame height). Never `h-full` or `min-h-full`: the frame has no sized parent, so the screen collapses to its content and leaves an empty band under the tab bar or bottom button.
+- Every screen is a fixed shell of direct children, top to bottom:
+    1. Status bar instance, `shrink-0`, on every screen (also full-bleed, map and sheet screens).
+    2. Navigation bar or large title, `shrink-0`.
+    3. `<main class="flex-1 min-h-0 overflow-y-auto">` with the content. It takes all remaining height, so short content leaves background, never a gap below the chrome.
+    4. Bottom chrome, `shrink-0`, last child: the tab bar or the pinned action bar, each with the home indicator inside it. Screens without bottom chrome end with a `h-[34px] shrink-0` home indicator area.
+- The tab bar and bottom action bar are always the last child of the root, never inside `main` or after a content block that does not fill the height; their bottom edge is the screen's bottom edge.
+- Full-bleed screens (map, camera, photo, video): the media is `absolute inset-0` behind everything; status bar, controls and sheets sit on top (`absolute inset-x-0 bottom-0` for a sheet, above the tab bar when there is one). Never stack a map as a flex child after the content.
 - Build status bar, tab bar, nav bar, list row, primary button and sheet handle as `component` roots first and instance them on every screen.
 
 ## Safe areas and fixed chrome
@@ -30,7 +37,7 @@ Design for a thumb on a 390pt-wide phone. Fewer elements, bigger targets, one pr
 ## Touch targets and spacing
 
 - Every tappable element at least 44x44 (`min-h-11`); primary buttons `h-12` to `h-14`, full width `w-full rounded-xl` (12-14px), `text-[17px] font-semibold`.
-- Primary action at the bottom inside the thumb zone: pinned above the home indicator with `px-4 pb-[34px] pt-3`.
+- Primary action at the bottom inside the thumb zone: an action bar as the root's last child, `shrink-0 border-t border-neutral-200 bg-white px-4 pt-3 pb-[34px]`, with the home indicator inside its bottom inset. Totals or summaries that belong to the action go in `main`, scrolled above it.
 - Spacing scale: 4, 8, 12, 16, 24, 32. Section gaps 24-32, row internals 12.
 - Gap between adjacent targets at least 8px.
 
@@ -62,11 +69,13 @@ Design for a thumb on a 390pt-wide phone. Fewer elements, bigger targets, one pr
 ## Build order
 
 1. Components: status bar, tab bar, nav bar, list row, button.
-2. First screen with chrome only (status bar, nav, tab bar, home indicator). Show it.
+2. First screen with chrome only (status bar, nav, empty `main`, tab bar or action bar). `view_frame` it: the bottom chrome must touch the bottom edge before any content goes in.
 3. Content top to bottom in one or two batches.
 4. Remaining screens of the flow, reusing instances; then sheet and empty states.
 
 ## Verification checklist
+
+- `view_frame` every screen: status bar at the top, tab bar or action bar flush with the bottom edge, home indicator 8px above it, no empty or differently colored band anywhere.
 
 - Nothing sits under the status bar or home indicator except backgrounds.
 - All tappable elements 44px+; primary button reachable at the bottom.
@@ -79,5 +88,7 @@ Design for a thumb on a 390pt-wide phone. Fewer elements, bigger targets, one pr
 - Desktop density squeezed into 390px: 14px body, 32px rows, tiny icons.
 - Floating cards with shadows for every list item. Use plain rows with separators.
 - Missing status bar and home indicator, so the screen reads as a web page.
+- Root with `h-full`: the screen shrinks to its content, the tab bar or button floats mid-screen and a blank band fills the rest of the frame.
+- A map or hero placed after the content in the flex column instead of `absolute inset-0` behind it.
 - Tab bars with 6+ items or icons without labels.
 - Hamburger menus where a tab bar fits.

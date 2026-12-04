@@ -1,14 +1,14 @@
 import { FolderCodeIcon, MessageSquarePlusIcon } from "@/components/icons";
 import { CheckIcon, ChevronDownIcon, Trash2Icon } from "@/components/icons";
 import { useState } from "react";
-import { type Chat, isRunning, newChat } from "@/agent/chat";
+import { isRunning, newChat } from "@/agent/chat";
 import { Composer } from "@/agent/composer";
 import { Messages } from "@/agent/messages";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, type ChatSummary } from "@/lib/api";
-import { liveChats, useStore } from "@/lib/store";
+import { loadChat, useStore } from "@/lib/store";
 import { Truncated } from "@/components/truncated";
 
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
@@ -38,10 +38,7 @@ export function AgentPanel() {
 									<DropdownMenuItem
 										key={item.id}
 										className="group/chat"
-										onClick={async () =>
-											project &&
-											useStore.setState({ chat: liveChats.get(item.id)?.chat ?? (await api.loadChat<Chat>(project.id, item.id)) })
-										}
+										onClick={async () => project && useStore.setState({ chat: await loadChat(project.id, item.id) })}
 									>
 										<span className="min-w-0 flex-1 truncate">{item.title}</span>
 										<span className="shrink-0 text-xs text-muted-foreground group-hover/chat:hidden">{when}</span>

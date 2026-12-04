@@ -86,6 +86,80 @@ export async function exportSelection(format: "png" | "jpeg") {
 	}
 }
 
+export async function exportPdf(ids: string[]) {
+	const { project, snapshot } = useStore.getState();
+	const frames = ids.flatMap((id) => {
+		const frame = snapshot.nodes.get(id)?.frame;
+		return frame ? [{ id, frame }] : [];
+	});
+	if (!project || frames.length === 0) return;
+	frames.sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x);
+	const path = await save({ defaultPath: `${project.name}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+	if (!path) return;
+	const progress = toast.add({ title: `Exporting ${frames.length === 1 ? "1 frame" : `${frames.length} frames`}…`, type: "loading", timeout: 0 });
+	try {
+		const encoder = new TextEncoder();
+		const chunks: Uint8Array[] = [];
+		const offsets: number[] = [];
+		let length = 0;
+		const write = (part: string | Uint8Array) => {
+			const bytes = typeof part === "string" ? encoder.encode(part) : part;
+			chunks.push(bytes);
+			length += bytes.length;
+		};
+		write("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+		const kids = frames.map((_, index) => `${3 + index * 3} 0 R`).join(" ");
+		offsets[1] = length;
+		write("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+		offsets[2] = length;
+		write(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${frames.length} >>\nendobj\n`);
+		for (const [index, { id }] of frames.entries()) {
+			const data = await capture(id, "jpeg", 2);
+			const image = new Image();
+			image.src = `data:image/jpeg;base64,${data}`;
+			await image.decode();
+			const jpeg = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+			const width = (image.naturalWidth / 2) * 0.75;
+			const height = (image.naturalHeight / 2) * 0.75;
+			const page = 3 + index * 3;
+			const content = `q ${width} 0 0 ${height} 0 0 cm /Im0 Do Q`;
+			offsets[page] = length;
+			write(
+				`${page} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /XObject << /Im0 ${page + 1} 0 R >> >> /Contents ${page + 2} 0 R >>\nendobj\n`,
+			);
+			offsets[page + 1] = length;
+			write(
+				`${page + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${image.naturalWidth} /Height ${image.naturalHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`,
+			);
+			write(jpeg);
+			write("\nendstream\nendobj\n");
+			offsets[page + 2] = length;
+			write(`${page + 2} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
+		}
+		const start = length;
+		const count = offsets.length;
+		write(
+			`xref\n0 ${count}\n0000000000 65535 f \n${offsets
+				.slice(1)
+				.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`)
+				.join("")}`,
+		);
+		write(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);
+		const pdf = new Uint8Array(length);
+		let position = 0;
+		for (const chunk of chunks) {
+			pdf.set(chunk, position);
+			position += chunk.length;
+		}
+		let binary = "";
+		for (let index = 0; index < pdf.length; index += 0x8000) binary += String.fromCharCode(...pdf.subarray(index, index + 0x8000));
+		await api.writeExport(path, btoa(binary));
+		toast.update(progress, { title: `Exported ${path.split("/").pop()}`, type: "success", timeout: 5000 });
+	} catch (error) {
+		toast.update(progress, { title: "Could not export the PDF", description: errorMessage(error), type: "error", timeout: 5000 });
+	}
+}
+
 export async function copySelection() {
 	const { selection } = useStore.getState();
 	if (selection.length !== 1) return;

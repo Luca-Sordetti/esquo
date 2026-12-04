@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type RootKind = "screen" | "section" | "component";
+export type RootKind = "screen" | "slide" | "section" | "component";
 export type Frame = { x: number; y: number; width: number; height: number };
 export type Provider = "claude" | "codex";
 
@@ -138,8 +138,11 @@ export const api = {
 	deleteProject: (id: string) => invoke<void>("delete_project", { id }),
 	attachPath: (projectId: string, path: string) => invoke<Attached>("attach_path", { projectId, path }),
 	imageData: (projectId: string, src: string) => invoke<string>("image_data", { projectId, src }),
-	attachBytes: (projectId: string, extension: string, bytes: Uint8Array) =>
-		invoke<Attached>("attach_bytes", bytes, { headers: { project: projectId, extension } }),
+	attachFile: async (projectId: string, file: File) => {
+		const named = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase();
+		const extension = named ?? ({ "video/quicktime": "mov", "image/jpeg": "jpg" }[file.type] || file.type.split("/")[1]);
+		return invoke<Attached>("attach_bytes", new Uint8Array(await file.arrayBuffer()), { headers: { project: projectId, extension } });
+	},
 	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),
 	installSkill: (source: string, skill: string) => invoke<string>("install_skill", { source, skill }),
 	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),

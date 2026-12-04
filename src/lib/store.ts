@@ -72,6 +72,19 @@ type State = {
 
 const defaultPages: Page[] = [{ id: "page", name: "Page 1" }];
 
+export async function loadChat(projectId: string, chatId: string) {
+	const chat = liveChats.get(chatId)?.chat;
+	if (chat) return chat;
+	const saved = await api.loadChat<Chat>(projectId, chatId);
+	return {
+		...saved,
+		turns: saved.turns.map((turn) => ({
+			...turn,
+			runs: turn.runs.map((run) => (run.running ? { ...run, running: false, ended: run.ended ?? saved.updated } : run)),
+		})),
+	};
+}
+
 export const liveChats = new Map<string, { projectId: string; chat: Chat }>();
 
 const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], theme: "" };
@@ -99,6 +112,31 @@ export function newChat(previous?: Chat): Chat {
 
 let current: Y.Doc | null = null;
 const docs = new Map<string, Y.Doc>();
+const loading = new Map<string, Promise<Y.Doc>>();
+
+export function loadDoc(projectId: string) {
+	const pending = loading.get(projectId);
+	if (pending) return pending;
+	const existing = docs.get(projectId);
+	if (existing) return Promise.resolve(existing);
+	const loaded = subscribe(projectId).finally(() => loading.delete(projectId));
+	loading.set(projectId, loaded);
+	return loaded;
+}
+
+async function subscribe(projectId: string) {
+	const created = new Y.Doc();
+	docs.set(projectId, created);
+	let frame = 0;
+	created.on("update", () => {
+		cancelAnimationFrame(frame);
+		frame = requestAnimationFrame(() => current === created && useStore.setState({ snapshot: read(created) }));
+	});
+	const updates = new Channel<ArrayBuffer>();
+	updates.onmessage = (update) => docs.get(projectId) === created && Y.applyUpdate(created, new Uint8Array(update));
+	Y.applyUpdate(created, new Uint8Array(await api.openProject(projectId, updates)));
+	return created;
+}
 
 export function snapshotOf(projectId: string) {
 	const doc = docs.get(projectId);
@@ -210,27 +248,13 @@ export const useStore = create<State>((set, get) => ({
 		const previous = get();
 		if (previous.project?.id === project.id) return;
 		if (previous.project) parked.set(previous.project.id, { page: previous.page, chat: previous.chat.id });
-		let doc = docs.get(project.id);
-		if (!doc) {
-			const created = new Y.Doc();
-			docs.set(project.id, created);
-			let frame = 0;
-			created.on("update", () => {
-				cancelAnimationFrame(frame);
-				frame = requestAnimationFrame(() => current === created && set({ snapshot: read(created) }));
-			});
-			const updates = new Channel<ArrayBuffer>();
-			updates.onmessage = (update) => docs.get(project.id) === created && Y.applyUpdate(created, new Uint8Array(update));
-			Y.applyUpdate(created, new Uint8Array(await api.openProject(project.id, updates)));
-			doc = created;
-		}
+		const doc = await loadDoc(project.id);
 		current = doc;
 		const tab = parked.get(project.id);
 		const live = tab ? liveChats.get(tab.chat)?.chat : [...liveChats.values()].find((entry) => entry.projectId === project.id)?.chat;
 		const chats = live || tab ? [] : await api.listChats(project.id).catch(() => []);
 		const id = tab?.chat ?? chats[0]?.id;
-		const saved = id && !live ? await api.loadChat<Chat>(project.id, id).catch(() => newChat()) : newChat();
-		const chat = live ?? { ...saved, turns: saved.turns.map((turn) => ({ ...turn, runs: turn.runs.map((run) => ({ ...run, running: false })) })) };
+		const chat = live ?? (id ? await loadChat(project.id, id).catch(() => newChat()) : newChat());
 		set((state) => ({
 			project,
 			tabs: state.tabs.some((item) => item.id === project.id)
