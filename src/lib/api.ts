@@ -123,6 +123,8 @@ export type Op =
 
 export type GoogleFont = { family: string; category: string; spec: string };
 
+export type Bounds = { x: number; y: number; width: number; height: number };
+
 export type Checkpoint = { id: string; label: string; created: number };
 
 export const api = {
@@ -131,6 +133,11 @@ export const api = {
 	createProject: (name: string, location: string) => invoke<ProjectMeta>("create_project", { name, location }),
 	importProject: (path: string) => invoke<ProjectMeta>("import_project", { path }),
 	importFigma: (projectId: string, path: string) => invoke<{ pages: number; frames: number; failed: string[] }>("import_figma", { projectId, path }),
+	browserOpen: (projectId: string, page: string | null, url: string, bounds: Bounds) => invoke<void>("browser_open", { projectId, page, url, bounds }),
+	browserBounds: (bounds: Bounds) => invoke<void>("browser_bounds", { bounds }),
+	browserNavigate: (action: "go" | "back" | "forward" | "reload", url?: string) => invoke<void>("browser_navigate", { action, url }),
+	browserClose: () => invoke<void>("browser_close"),
+	browserImport: () => invoke<string>("browser_import"),
 	pendingOpen: () => invoke<ProjectMeta | null>("pending_open"),
 	reportHeight: (projectId: string, id: string, height: number) => invoke<void>("report_height", { projectId, id, height }),
 	writeExport: (path: string, data: string) => invoke<void>("write_export", { path, data }),

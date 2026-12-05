@@ -12,6 +12,7 @@ pub mod preview;
 pub mod share;
 pub mod skills;
 pub mod systems;
+pub mod web;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -689,6 +690,42 @@ async fn import_figma(
 }
 
 #[tauri::command]
+async fn browser_open(
+    app: AppHandle,
+    project_id: String,
+    page: Option<String>,
+    url: String,
+    bounds: web::Bounds,
+) -> CommandResult<()> {
+    web::open(&app, project_id, page, &url, bounds).map_err(fail)
+}
+
+#[tauri::command]
+async fn browser_bounds(app: AppHandle, bounds: web::Bounds) -> CommandResult<()> {
+    web::resize(&app, bounds).map_err(fail)
+}
+
+#[tauri::command]
+async fn browser_navigate(
+    app: AppHandle,
+    action: String,
+    url: Option<String>,
+) -> CommandResult<()> {
+    web::navigate(&app, &action, url.as_deref()).map_err(fail)
+}
+
+#[tauri::command]
+async fn browser_close(app: AppHandle) -> CommandResult<()> {
+    web::close(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn browser_import(app: AppHandle) -> CommandResult<String> {
+    web::import(&app).await.map_err(fail)
+}
+
+#[tauri::command]
 async fn search_icons(query: String, set: Option<String>) -> CommandResult<Vec<String>> {
     catalog::search_icons(&query, set.as_deref())
         .await
@@ -1242,10 +1279,12 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(web::plugin())
         .manage(Projects::default())
         .manage(Agent::default())
         .manage(PendingOpen::default())
         .manage(Captures::default())
+        .manage(web::Browser::default())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             let bundled = match cfg!(debug_assertions) {
@@ -1321,6 +1360,11 @@ pub fn run() {
             paste_asset,
             search_icons,
             import_figma,
+            browser_open,
+            browser_bounds,
+            browser_navigate,
+            browser_close,
+            browser_import,
             icon_svg,
             google_fonts,
             preview_url,

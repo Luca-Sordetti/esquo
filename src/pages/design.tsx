@@ -1,6 +1,6 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { FolderCodeIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
+import { FolderCodeIcon, GlobeIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
 import { LogOutIcon } from "lucide-react";
 import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, Undo2Icon } from "@/components/icons";
 import { AgentPanel } from "@/agent/agent-panel";
@@ -25,6 +25,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
 import { copyFrames, deleteSelection, importFigma, pasteClipboard, pickFigmaFile, previewScreen, shareScreens } from "@/canvas/actions";
 import { toggleComments, useComments } from "@/canvas/comments";
+import { ImportBrowser, useBrowser, useUrlImports } from "@/canvas/import-url";
 import { api, errorMessage, type CollabState, type ProjectMeta, type ShareState } from "@/lib/api";
 import { PeerAvatars, useCollab } from "@/canvas/collab";
 import { useStore } from "@/lib/store";
@@ -250,6 +251,13 @@ function DesignTitleBar({
 							<span className="text-xs text-muted-foreground">Add the pages and frames of a .fig file</span>
 						</div>
 					</DropdownMenuItem>
+					<DropdownMenuItem onClick={() => useBrowser.setState({ open: true })}>
+						<GlobeIcon />
+						<div className="flex flex-col">
+							<span>Import from URL…</span>
+							<span className="text-xs text-muted-foreground">Turn a live web page into an editable screen</span>
+						</div>
+					</DropdownMenuItem>
 				</>
 			}
 			actions={
@@ -289,6 +297,7 @@ function stored(key: string) {
 export function DesignPage({ project }: { project: ProjectMeta }) {
 	const [chat, setChat] = useState(() => stored("pane:chat"));
 	const [panel, setPanel] = useState(() => stored("pane:panel"));
+	useUrlImports();
 
 	useEffect(() => {
 		try {
@@ -342,7 +351,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 	return (
 		<div className="flex h-svh min-h-0 flex-col animate-in fade-in-0 duration-300">
 			<DesignTitleBar project={project} chat={chat} panel={panel} onToggleChat={() => setChat(!chat)} onTogglePanel={() => setPanel(!panel)} />
-			<div className="flex min-h-0 flex-1">
+			<div className="relative flex min-h-0 flex-1 overflow-hidden">
 				<Rail onAgent={() => setChat(true)} />
 				<section
 					aria-label="Agent"
@@ -360,6 +369,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 					<Canvas />
 				</main>
 				<SidePanel open={panel} />
+				<ImportBrowser projectId={project.id} />
 			</div>
 			<SignalDialog />
 		</div>

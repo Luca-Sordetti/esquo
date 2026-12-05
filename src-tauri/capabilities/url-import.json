@@ -1,0 +1,10 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "url-import",
+	"description": "Lets a page opened by Import from URL report its capture steps, and nothing else",
+	"webviews": ["import-*"],
+	"remote": {
+		"urls": ["https://*", "http://*", "https://*:*", "http://*:*"]
+	},
+	"permissions": ["url-import:allow-step", "url-import:allow-capture"]
+}
