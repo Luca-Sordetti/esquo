@@ -75,8 +75,8 @@ function Inspector() {
 
 	if (selection.length > 1) {
 		return (
-			<div className="flex flex-col gap-3 px-3 pt-2">
-				<p className="text-sm">{selection.length} layers selected</p>
+			<div className="flex flex-col gap-3 px-3">
+				<p className="flex h-9 items-center text-sm">{selection.length} layers selected</p>
 				<div className="flex flex-wrap gap-1.5">
 					<Button variant="outline" size="sm" onClick={() => exportSelection("png")}>
 						<DownloadIcon />
@@ -95,7 +95,8 @@ function Inspector() {
 		);
 	}
 
-	if (!node || !instance || !project || !selected) return <p className="px-3 pt-2 text-sm text-muted-foreground">Select a layer to inspect it.</p>;
+	if (!node || !instance || !project || !selected)
+		return <p className="flex h-9 items-center px-3 text-sm text-muted-foreground">Select a layer to inspect it.</p>;
 
 	const patch = part ? instance.overrides?.[part] : undefined;
 	const className = patch?.class ?? node.class;
@@ -133,7 +134,7 @@ function Inspector() {
 
 	return (
 		<div key={`${instance.id}:${node.id}:${className}:${text}`} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4">
-			<div className="flex items-center gap-2">
+			<div className="flex h-9 shrink-0 items-center gap-2">
 				<Badge variant="outline" className="font-mono">
 					{node.tag}
 				</Badge>

@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
-import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import { UndoRedo } from "@tiptap/extensions";
 import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -73,7 +73,6 @@ export function usePrompt({
 			Text,
 			ChipNode,
 			UndoRedo,
-			Placeholder.configure({ placeholder }),
 			Extension.create({
 				name: "submit",
 				addKeyboardShortcuts() {
@@ -95,6 +94,7 @@ export function usePrompt({
 		editorProps: {
 			attributes: {
 				spellcheck: "false",
+				"aria-placeholder": placeholder,
 				autocorrect: "off",
 				autocapitalize: "off",
 				class: cn("overflow-x-hidden overflow-y-auto px-1 py-1 leading-relaxed break-words outline-none select-text [scrollbar-width:none]", className),
@@ -118,6 +118,7 @@ export function usePrompt({
 			}
 		},
 		onTransaction: ({ editor }) => {
+			setEmpty(editor.isEmpty);
 			const { from, empty: collapsed } = editor.state.selection;
 			const before = collapsed ? editor.state.doc.textBetween(Math.max(0, from - 40), from, "\n", "￼") : "";
 			const match = /(?:^|\s)@([\w-]*)$/.exec(before);
@@ -357,5 +358,27 @@ export function usePrompt({
 		</>
 	);
 
-	return { editor, zone, empty, attaching, dragging, attachButton, overlays, content: <EditorContent editor={editor} />, submit: () => submit.current() };
+	return {
+		editor,
+		zone,
+		empty,
+		attaching,
+		dragging,
+		attachButton,
+		overlays,
+		content: (
+			<div className="relative">
+				<EditorContent editor={editor} />
+				{empty && (
+					<div
+						aria-hidden
+						className={cn("pointer-events-none absolute inset-0 overflow-hidden px-1 py-1 leading-relaxed text-muted-foreground", className)}
+					>
+						{placeholder}
+					</div>
+				)}
+			</div>
+		),
+		submit: () => submit.current(),
+	};
 }
