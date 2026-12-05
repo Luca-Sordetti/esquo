@@ -1,8 +1,8 @@
-import { DownloadIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
+import { DownloadIcon, FileCodeIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
 import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIcon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
 import { HistoryIcon } from "lucide-react";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { copySelection, deleteSelection, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
+import { copySelection, deleteSelection, exportCode, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
@@ -519,6 +519,29 @@ export function Canvas() {
 									Export as JPG
 									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
 								</DropdownMenuItem>
+								{versionRoot && (
+									<DropdownMenuSub>
+										<DropdownMenuSubTrigger>
+											<FileCodeIcon />
+											Export code
+										</DropdownMenuSubTrigger>
+										<DropdownMenuSubContent className="w-48">
+											<DropdownMenuGroup>
+												<DropdownMenuLabel>Copy</DropdownMenuLabel>
+												<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", false)}>React</DropdownMenuItem>
+												<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", false)}>Vue</DropdownMenuItem>
+												<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", false)}>HTML</DropdownMenuItem>
+											</DropdownMenuGroup>
+											<DropdownMenuSeparator />
+											<DropdownMenuGroup>
+												<DropdownMenuLabel>Save to folder</DropdownMenuLabel>
+												<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", true)}>React…</DropdownMenuItem>
+												<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", true)}>Vue…</DropdownMenuItem>
+												<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", true)}>HTML…</DropdownMenuItem>
+											</DropdownMenuGroup>
+										</DropdownMenuSubContent>
+									</DropdownMenuSub>
+								)}
 								{versionRoot && (
 									<DropdownMenuSub
 										onOpenChange={(open) => {

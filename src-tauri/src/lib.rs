@@ -671,6 +671,52 @@ fn undo(
 }
 
 #[tauri::command(async)]
+fn export_code(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    root: String,
+    format: doc::code::Format,
+    folder: Option<PathBuf>,
+) -> CommandResult<Value> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    let files = project
+        .document
+        .code(&root, format, folder.is_some())
+        .map_err(fail)?;
+    let Some(folder) = folder else {
+        return Ok(json!({ "dir": null, "files": files }));
+    };
+    let name = files[0]
+        .path
+        .rsplit_once('.')
+        .map_or(files[0].path.as_str(), |(stem, _)| stem);
+    let dir = (1..)
+        .map(|n| match n {
+            1 => folder.join(name),
+            n => folder.join(format!("{name} {n}")),
+        })
+        .find(|dir| !dir.exists())
+        .ok_or("No free folder name")?;
+    std::fs::create_dir_all(&dir).map_err(fail)?;
+    for file in &files {
+        std::fs::write(dir.join(&file.path), &file.content).map_err(fail)?;
+    }
+    let markup: String = files.iter().map(|file| file.content.as_str()).collect();
+    for asset in preview::assets(&markup) {
+        if asset.contains("..") {
+            continue;
+        }
+        let target = dir.join(&asset);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(fail)?;
+        }
+        let _ = std::fs::copy(project.dir.join(&asset), target);
+    }
+    Ok(json!({ "dir": dir, "files": files }))
+}
+
+#[tauri::command(async)]
 fn list_comments(paths: State<Paths>, project_id: String) -> CommandResult<Value> {
     let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
     Ok(read_json(&dir.join("comments.json")).unwrap_or_else(|| json!([])))
@@ -1034,6 +1080,7 @@ pub fn run() {
             install_skill,
             apply_ops,
             undo,
+            export_code,
             list_comments,
             save_comments,
             create_checkpoint,

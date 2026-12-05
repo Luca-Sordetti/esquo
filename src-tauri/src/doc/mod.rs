@@ -1,3 +1,4 @@
+pub mod code;
 pub mod store;
 
 use std::collections::{HashMap, HashSet};

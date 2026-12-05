@@ -255,3 +255,24 @@ export async function restoreCheckpoint(id: string, root: string | null) {
 		toast.add({ title: "Could not restore", description: errorMessage(error), type: "error" });
 	}
 }
+
+const formats = { react: "React", vue: "Vue", html: "HTML" } as const;
+
+export async function exportCode(root: string, format: keyof typeof formats, save: boolean) {
+	const { project } = useStore.getState();
+	if (!project) return;
+	try {
+		if (!save) {
+			const { files } = await api.exportCode(project.id, root, format, null);
+			await writeText(files[0].content);
+			toast.add({ title: `${formats[format]} code copied`, type: "success" });
+			return;
+		}
+		const folder = await open({ directory: true, title: `Export ${formats[format]} code to` });
+		if (!folder) return;
+		const { dir, files } = await api.exportCode(project.id, root, format, folder);
+		toast.add({ title: `Exported ${files.length === 1 ? "1 file" : `${files.length} files`}`, description: dir ?? undefined, type: "success" });
+	} catch (error) {
+		toast.add({ title: "Could not export the code", description: errorMessage(error), type: "error" });
+	}
+}

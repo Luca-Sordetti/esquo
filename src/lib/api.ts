@@ -150,6 +150,8 @@ export const api = {
 	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),
 	pasteFrames: (sourceId: string, ids: string[], projectId: string, page: string) => invoke<string[]>("paste_frames", { sourceId, ids, projectId, page }),
 	undo: (projectId: string, redo: boolean) => invoke<boolean>("undo", { projectId, redo }),
+	exportCode: (projectId: string, root: string, format: "react" | "vue" | "html", folder: string | null) =>
+		invoke<{ dir: string | null; files: { path: string; content: string }[] }>("export_code", { projectId, root, format, folder }),
 	listComments: <T>(projectId: string) => invoke<T[]>("list_comments", { projectId }),
 	saveComments: (projectId: string, comments: unknown[]) => invoke<void>("save_comments", { projectId, comments }),
 	createCheckpoint: (projectId: string, id: string, label: string) => invoke<void>("create_checkpoint", { projectId, id, label }),
