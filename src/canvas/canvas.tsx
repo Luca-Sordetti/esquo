@@ -361,6 +361,11 @@ export function Canvas() {
 		if (!element) return;
 		const listener = (event: WheelEvent) => {
 			event.preventDefault();
+			const panel = event.target instanceof Element ? event.target.closest("[data-scroll]") : null;
+			if (panel) {
+				if (!event.ctrlKey && !event.metaKey) panel.querySelector("[data-scroll-area]")?.scrollBy(event.deltaX, event.deltaY);
+				return;
+			}
 			wheel.current({
 				deltaX: event.deltaX,
 				deltaY: event.deltaY,

@@ -90,6 +90,7 @@ export function AccessibilityPanel() {
 	return (
 		<section
 			aria-label={`${title} check`}
+			data-scroll
 			className="absolute top-4 right-4 z-10 flex max-h-[calc(100%-6rem)] w-80 flex-col rounded-xl border bg-background shadow-lg dark:bg-card"
 			onPointerDown={(event) => event.stopPropagation()}
 		>
@@ -114,7 +115,7 @@ export function AccessibilityPanel() {
 			{!checking && issues.length === 0 && <p className="flex h-11 items-center px-3 text-sm text-muted-foreground">No issues found.</p>}
 			{!checking && issues.length > 0 && (
 				<>
-					<ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5">
+					<ul data-scroll-area className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5">
 						{issues.map((issue) => (
 							<li key={`${issue.node}:${issue.rule}`}>
 								<button
