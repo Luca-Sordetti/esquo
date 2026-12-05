@@ -33,6 +33,8 @@ export function usePrompt({
 	onSubmit,
 	onEscape,
 	dropAnywhere = false,
+	attachTo,
+	menuBelow = false,
 	className,
 }: {
 	placeholder: string;
@@ -40,6 +42,8 @@ export function usePrompt({
 	onSubmit: (parts: Part[]) => boolean;
 	onEscape?: () => boolean;
 	dropAnywhere?: boolean;
+	attachTo?: string;
+	menuBelow?: boolean;
 	className: string;
 }) {
 	const zone = useRef<HTMLDivElement>(null);
@@ -53,6 +57,8 @@ export function usePrompt({
 	escape.current = onEscape;
 	const draft = useRef(draftKey);
 	draft.current = draftKey;
+	const target = useRef(attachTo);
+	target.current = attachTo;
 	const dataDir = useStore((state) => state.dataDir);
 	const projectId = useStore((state) => state.project?.id);
 	const [mention, setMention] = useState<{ from: number; to: number; query: string } | null>(null);
@@ -102,10 +108,10 @@ export function usePrompt({
 				class: cn("overflow-x-hidden overflow-y-auto px-1 py-1 leading-relaxed break-words outline-none select-text [scrollbar-width:none]", className),
 			},
 			handlePaste: (_view, event) => {
-				const project = useStore.getState().project;
+				const project = target.current ?? useStore.getState().project?.id;
 				const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
 				if (files.length === 0 || !project) return false;
-				upload.current(files.map(async (file) => ({ ...(await api.attachFile(project.id, file)), name: file.name || "Pasted image.png" })));
+				upload.current(files.map(async (file) => ({ ...(await api.attachFile(project, file)), name: file.name || "Pasted image.png" })));
 				return true;
 			},
 		},
@@ -215,9 +221,9 @@ export function usePrompt({
 
 	const attachPaths = useRef<(paths: string[]) => void>(() => undefined);
 	attachPaths.current = (paths) => {
-		const project = useStore.getState().project;
+		const project = target.current ?? useStore.getState().project?.id;
 		if (!project) return;
-		attach(paths.map(async (path) => ({ ...(await api.attachPath(project.id, path)), name: path.split("/").pop() ?? "file" })));
+		attach(paths.map(async (path) => ({ ...(await api.attachPath(project, path)), name: path.split("/").pop() ?? "file" })));
 	};
 
 	submit.current = () => {
@@ -275,7 +281,12 @@ export function usePrompt({
 	const overlays = (
 		<>
 			{mention && (
-				<div className="absolute right-3 bottom-full left-3 z-10 mb-2 flex flex-col gap-0.5 rounded-xl border bg-popover p-1 shadow-lg animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
+				<div
+					className={cn(
+						"absolute right-3 left-3 z-10 flex flex-col gap-0.5 rounded-xl border bg-popover p-1 shadow-lg animate-in fade-in-0 duration-150",
+						menuBelow ? "top-full mt-2 slide-in-from-top-1" : "bottom-full mb-2 slide-in-from-bottom-1",
+					)}
+				>
 					<div className="flex justify-between px-2 pt-1 pb-0.5 text-xs text-muted-foreground">
 						<span>References</span>
 						<span>Right-click to preview</span>
