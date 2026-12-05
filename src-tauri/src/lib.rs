@@ -670,6 +670,62 @@ fn undo(
     Ok(changed)
 }
 
+#[tauri::command(async)]
+fn create_checkpoint(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    id: String,
+    label: String,
+) -> CommandResult<()> {
+    projects
+        .get(&paths.data, &project_id)
+        .and_then(|project| project.checkpoint(&id, &label))
+        .map_err(fail)
+}
+
+#[tauri::command(async)]
+fn list_checkpoints(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+) -> CommandResult<Vec<doc::store::Checkpoint>> {
+    Ok(projects
+        .get(&paths.data, &project_id)
+        .map_err(fail)?
+        .checkpoints())
+}
+
+#[tauri::command(async)]
+fn frame_versions(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    root: String,
+) -> CommandResult<Vec<doc::store::Checkpoint>> {
+    Ok(projects
+        .get(&paths.data, &project_id)
+        .map_err(fail)?
+        .versions(&root))
+}
+
+#[tauri::command(async)]
+fn restore_checkpoint(
+    app: AppHandle,
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    id: String,
+    root: Option<String>,
+) -> CommandResult<Vec<String>> {
+    let restored = projects
+        .get(&paths.data, &project_id)
+        .and_then(|project| project.restore(&id, root.as_deref()))
+        .map_err(fail)?;
+    share::schedule(&app, &project_id);
+    Ok(restored)
+}
+
 #[tauri::command]
 async fn agent_send(
     app: AppHandle,
@@ -966,6 +1022,10 @@ pub fn run() {
             install_skill,
             apply_ops,
             undo,
+            create_checkpoint,
+            list_checkpoints,
+            frame_versions,
+            restore_checkpoint,
             agent_send,
             agent_cancel,
             agent_status,

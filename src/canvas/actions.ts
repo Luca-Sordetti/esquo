@@ -239,3 +239,19 @@ export async function shareScreens() {
 		return null;
 	}
 }
+
+export async function restoreCheckpoint(id: string, root: string | null) {
+	const { project } = useStore.getState();
+	if (!project) return;
+	try {
+		const restored = await api.restoreCheckpoint(project.id, id, root);
+		if (root && restored[0]) useStore.setState({ reveal: { id: root, at: Date.now() } });
+		toast.add({
+			title: root ? "Frame restored" : "Design restored",
+			type: "success",
+			actionProps: { children: "Undo", onClick: () => api.undo(project.id, false) },
+		});
+	} catch (error) {
+		toast.add({ title: "Could not restore", description: errorMessage(error), type: "error" });
+	}
+}

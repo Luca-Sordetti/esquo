@@ -30,6 +30,15 @@ pub struct ProjectMeta {
     pub path: PathBuf,
 }
 
+const KEEP_CHECKPOINTS: usize = 30;
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Checkpoint {
+    pub id: String,
+    pub label: String,
+    pub created: u64,
+}
+
 struct Log {
     file: File,
     entries: usize,
@@ -177,6 +186,93 @@ impl Project {
         self.touch();
         self.compact();
         changed
+    }
+
+    pub fn checkpoints(&self) -> Vec<Checkpoint> {
+        crate::read_json(&self.dir.join("checkpoints/index.json")).unwrap_or_default()
+    }
+
+    pub fn checkpoint(&self, id: &str, label: &str) -> Result<()> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            bail!("Invalid checkpoint id");
+        }
+        let dir = self.dir.join("checkpoints");
+        std::fs::create_dir_all(&dir)?;
+        let state = self
+            .document
+            .doc
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default());
+        std::fs::write(dir.join(format!("{id}.bin")), state)?;
+        let mut index = self.checkpoints();
+        index.retain(|checkpoint| checkpoint.id != id);
+        index.push(Checkpoint {
+            id: id.to_string(),
+            label: label.chars().take(120).collect(),
+            created: crate::now(),
+        });
+        let excess = index.len().saturating_sub(KEEP_CHECKPOINTS);
+        for old in index.drain(..excess) {
+            let _ = std::fs::remove_file(dir.join(format!("{}.bin", old.id)));
+        }
+        crate::write_json(&dir.join("index.json"), &index)
+    }
+
+    fn checkpoint_state(&self, id: &str) -> Result<super::State> {
+        if !self
+            .checkpoints()
+            .iter()
+            .any(|checkpoint| checkpoint.id == id)
+        {
+            bail!("This checkpoint is no longer kept");
+        }
+        let bytes = std::fs::read(self.dir.join("checkpoints").join(format!("{id}.bin")))?;
+        Ok(Document::load(&bytes)?.state())
+    }
+
+    pub fn restore(&self, id: &str, root: Option<&str>) -> Result<Vec<String>> {
+        let old = self.checkpoint_state(id)?;
+        let restored = {
+            let mut undo = self.edit.lock().expect("edit poisoned");
+            let restored = {
+                let mut txn = self.document.doc.transact_mut_with(LOCAL);
+                let restored = self.document.restore(&mut txn, &old, root)?;
+                self.document.separate(&mut txn, &restored);
+                restored
+            };
+            undo.reset();
+            restored
+        };
+        self.touch();
+        self.compact();
+        Ok(restored)
+    }
+
+    pub fn versions(&self, root: &str) -> Vec<Checkpoint> {
+        let mut seen: Vec<String> = self
+            .document
+            .state()
+            .fingerprint(root)
+            .into_iter()
+            .collect();
+        self.checkpoints()
+            .into_iter()
+            .rev()
+            .filter(|checkpoint| {
+                let Some(print) = self
+                    .checkpoint_state(&checkpoint.id)
+                    .ok()
+                    .and_then(|state| state.fingerprint(root))
+                else {
+                    return false;
+                };
+                if seen.contains(&print) {
+                    return false;
+                }
+                seen.push(print);
+                true
+            })
+            .collect()
     }
 
     fn touch(&self) {

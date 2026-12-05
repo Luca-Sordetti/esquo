@@ -10,6 +10,7 @@ import {
 	PaletteIcon,
 	PenToolIcon,
 	ScanSearchIcon,
+	Undo2Icon,
 	WrenchIcon,
 } from "@/components/icons";
 import { BookOpenIcon, BookmarkIcon, BrainIcon, ChevronRightIcon, SearchIcon, SparklesIcon, UsersIcon } from "@/components/icons";
@@ -17,8 +18,10 @@ import { type ComponentType, memo, useEffect, useLayoutEffect, useRef, useState 
 import { agentColors, type Run, send, type Turn } from "@/agent/chat";
 import { ChipView } from "@/agent/chip";
 import { Markdown } from "@/agent/markdown";
+import { restoreCheckpoint } from "@/canvas/actions";
 import { Logo } from "@/components/logo";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +49,7 @@ const suggestions = [
 	"Build an analytics dashboard for a SaaS",
 ];
 
-const TurnView = memo(function TurnView({ turn, distant }: { turn: Turn; distant: boolean }) {
+const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: Turn; distant: boolean; restorable: boolean }) {
 	const [open, setOpen] = useState(false);
 	const [now, setNow] = useState(Date.now());
 	const running = turn.runs.some((run) => run.running);
@@ -75,7 +78,7 @@ const TurnView = memo(function TurnView({ turn, distant }: { turn: Turn; distant
 		multiple && <span className={cn("shrink-0 font-medium", agentColors[(run.slot ?? 0) % agentColors.length].text)}>{run.label}</span>;
 
 	return (
-		<div className={cn("flex flex-col gap-3", distant && "[contain-intrinsic-size:auto_10rem] [content-visibility:auto]")}>
+		<div className={cn("group/turn flex flex-col gap-3", distant && "[contain-intrinsic-size:auto_10rem] [content-visibility:auto]")}>
 			<div className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end rounded-2xl bg-bubble px-4 py-2.5 text-[15px] break-words leading-relaxed whitespace-pre-wrap select-text animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
 				{turn.parts.map((part, index) => (part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />))}
 			</div>
@@ -160,6 +163,23 @@ const TurnView = memo(function TurnView({ turn, distant }: { turn: Turn; distant
 										</Tooltip>
 									);
 								})}
+							{restorable && !running && (
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<button
+												type="button"
+												aria-label="Restore the design to before this message"
+												onClick={() => restoreCheckpoint(turn.id, null)}
+												className="ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-[opacity,color,background-color] group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
+											/>
+										}
+									>
+										<Undo2Icon className="size-3.5" />
+									</TooltipTrigger>
+									<TooltipContent>Restore the design to before this message</TooltipContent>
+								</Tooltip>
+							)}
 						</div>
 						<div className={cn("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
 							<div className="overflow-hidden">
@@ -211,6 +231,16 @@ export function Messages() {
 	const tail = last?.runs.map((run) => run.steps.length + run.live.length + run.liveThinking.length).join();
 
 	const chatId = useStore((state) => state.chat.id);
+	const projectId = useStore((state) => state.project?.id);
+	const lastRunning = last?.runs.some((run) => run.running) ?? false;
+	const [kept, setKept] = useState<Set<string>>(new Set());
+
+	useEffect(() => {
+		if (!projectId || lastRunning) return;
+		api.listCheckpoints(projectId)
+			.then((list) => setKept(new Set(list.map((checkpoint) => checkpoint.id))))
+			.catch(() => undefined);
+	}, [projectId, chatId, turns.length, lastRunning]);
 
 	useLayoutEffect(() => {
 		pinned.current = true;
@@ -266,7 +296,7 @@ export function Messages() {
 			className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-6 pb-4 contain-content [scrollbar-width:none]"
 		>
 			{turns.map((turn, index) => (
-				<TurnView key={turn.id} turn={turn} distant={index < turns.length - 3} />
+				<TurnView key={turn.id} turn={turn} distant={index < turns.length - 3} restorable={kept.has(turn.id)} />
 			))}
 		</div>
 	);

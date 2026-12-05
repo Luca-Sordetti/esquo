@@ -1,7 +1,8 @@
 import { DownloadIcon, MousePointer2Icon } from "@/components/icons";
 import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIcon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
+import { HistoryIcon } from "lucide-react";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { copySelection, deleteSelection, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
+import { copySelection, deleteSelection, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
@@ -13,9 +14,13 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { api, type Checkpoint } from "@/lib/api";
 import { pageOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +106,8 @@ export function Canvas() {
 	const [space, setSpace] = useState(false);
 	const [marquee, setMarquee] = useState<{ x: number; y: number; toX: number; toY: number; additive: boolean } | null>(null);
 	const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
+	const [versions, setVersions] = useState<Checkpoint[] | null>(null);
+	const project = useStore((state) => state.project);
 
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
@@ -398,6 +405,7 @@ export function Canvas() {
 	const pickedRoots = selection.filter((id) => roots.includes(id));
 	const tidyTargets = pickedRoots.length > 1 ? pickedRoots : roots;
 	const slides = roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide");
+	const versionRoot = count === 1 && pickedRoots.length === 1 ? pickedRoots[0] : null;
 	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
 
 	return (
@@ -507,6 +515,34 @@ export function Canvas() {
 									Export as JPG
 									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
 								</DropdownMenuItem>
+								{versionRoot && (
+									<DropdownMenuSub
+										onOpenChange={(open) => {
+											if (!open || !project) return;
+											setVersions(null);
+											api.frameVersions(project.id, versionRoot)
+												.then(setVersions)
+												.catch(() => setVersions([]));
+										}}
+									>
+										<DropdownMenuSubTrigger>
+											<HistoryIcon />
+											Version history
+										</DropdownMenuSubTrigger>
+										<DropdownMenuSubContent className="w-72">
+											{versions === null && <DropdownMenuItem disabled>Loading…</DropdownMenuItem>}
+											{versions?.length === 0 && <DropdownMenuItem disabled>No earlier versions</DropdownMenuItem>}
+											{versions?.map((version) => (
+												<DropdownMenuItem key={version.id} onClick={() => restoreCheckpoint(version.id, versionRoot)}>
+													<span className="min-w-0 flex-1 truncate">Before “{version.label}”</span>
+													<DropdownMenuShortcut>
+														{new Date(version.created * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
+													</DropdownMenuShortcut>
+												</DropdownMenuItem>
+											))}
+										</DropdownMenuSubContent>
+									</DropdownMenuSub>
+								)}
 							</DropdownMenuGroup>
 							<DropdownMenuSeparator />
 						</>

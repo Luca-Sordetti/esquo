@@ -1,13 +1,14 @@
 pub mod store;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map as JsonMap, Value};
+use yrs::updates::decoder::Decode;
 use yrs::{
     Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, Transact,
-    TransactionMut,
+    TransactionMut, Update,
 };
 
 pub const LOCAL: &str = "local";
@@ -147,6 +148,53 @@ pub struct Applied {
 pub struct Failed {
     pub index: usize,
     pub error: String,
+}
+
+#[derive(Default)]
+pub struct State {
+    nodes: HashMap<String, JsonMap<String, Value>>,
+    root: Vec<String>,
+    pages: JsonMap<String, Value>,
+    tokens: JsonMap<String, Value>,
+}
+
+impl State {
+    fn subtree(&self, id: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut pending = vec![id.to_string()];
+        while let Some(id) = pending.pop() {
+            let Some(node) = self.nodes.get(&id) else {
+                continue;
+            };
+            if let Some(Value::Array(children)) = node.get("children") {
+                pending.extend(
+                    children
+                        .iter()
+                        .rev()
+                        .filter_map(|child| child.as_str().map(String::from)),
+                );
+            }
+            out.push(id);
+        }
+        out
+    }
+
+    pub fn fingerprint(&self, root: &str) -> Option<String> {
+        if !self.root.iter().any(|id| id == root) {
+            return None;
+        }
+        let nodes: Vec<(String, JsonMap<String, Value>)> = self
+            .subtree(root)
+            .into_iter()
+            .filter_map(|id| {
+                let mut node = self.nodes.get(&id)?.clone();
+                node.remove("frame");
+                node.remove("page");
+                Some((id, node))
+            })
+            .collect();
+        serde_json::to_string(&nodes).ok()
+    }
 }
 
 pub struct Document {
@@ -1221,6 +1269,162 @@ impl Document {
             "overrides": Self::object(&map, txn, "overrides"),
             "children": children,
         }))
+    }
+
+    pub fn load(update: &[u8]) -> Result<Self> {
+        let document = Self::new();
+        document
+            .doc
+            .transact_mut_with(LOAD)
+            .apply_update(Update::decode_v1(update)?)?;
+        Ok(document)
+    }
+
+    fn values<T: ReadTxn>(map: &MapRef, txn: &T) -> JsonMap<String, Value> {
+        map.iter(txn)
+            .filter_map(|(key, value)| {
+                let value = match value {
+                    Out::Any(value) => serde_json::to_value(&value).ok()?,
+                    Out::YArray(array) => Value::from(Self::ids(&array, txn)),
+                    _ => return None,
+                };
+                Some((key.to_string(), value))
+            })
+            .collect()
+    }
+
+    fn state_in<T: ReadTxn>(&self, txn: &T) -> State {
+        State {
+            nodes: self
+                .nodes
+                .iter(txn)
+                .filter_map(|(id, value)| match value {
+                    Out::YMap(map) => Some((id.to_string(), Self::values(&map, txn))),
+                    _ => None,
+                })
+                .collect(),
+            root: Self::ids(&self.root, txn),
+            pages: Self::values(&self.pages, txn),
+            tokens: Self::values(&self.tokens, txn),
+        }
+    }
+
+    pub fn state(&self) -> State {
+        self.state_in(&self.doc.transact())
+    }
+
+    fn sync_map(
+        txn: &mut TransactionMut,
+        map: &MapRef,
+        current: &JsonMap<String, Value>,
+        target: &JsonMap<String, Value>,
+    ) -> Result<()> {
+        for key in current.keys().filter(|key| !target.contains_key(*key)) {
+            map.remove(txn, key);
+        }
+        for (key, value) in target
+            .iter()
+            .filter(|(key, value)| current.get(*key) != Some(value))
+        {
+            map.insert(
+                txn,
+                key.as_str(),
+                In::Any(serde_json::from_value(value.clone())?),
+            );
+        }
+        Ok(())
+    }
+
+    fn write_node(
+        &self,
+        txn: &mut TransactionMut,
+        id: &str,
+        node: &JsonMap<String, Value>,
+    ) -> Result<()> {
+        let mut fields: Vec<(String, In)> = Vec::new();
+        for (key, value) in node {
+            let field = match (key.as_str(), value) {
+                ("children", Value::Array(ids)) => In::Array(ArrayPrelim::from_iter(
+                    ids.iter().filter_map(|id| id.as_str().map(any)),
+                )),
+                _ => In::Any(serde_json::from_value(value.clone())?),
+            };
+            fields.push((key.clone(), field));
+        }
+        self.nodes.insert(txn, id, MapPrelim::from_iter(fields));
+        Ok(())
+    }
+
+    pub fn restore(
+        &self,
+        txn: &mut TransactionMut,
+        old: &State,
+        root: Option<&str>,
+    ) -> Result<Vec<String>> {
+        let current = self.state_in(txn);
+        let Some(root) = root else {
+            for id in current
+                .nodes
+                .keys()
+                .filter(|id| !old.nodes.contains_key(*id))
+            {
+                self.nodes.remove(txn, id);
+            }
+            for (id, node) in &old.nodes {
+                if current.nodes.get(id) != Some(node) {
+                    self.write_node(txn, id, node)?;
+                }
+            }
+            if current.root != old.root {
+                self.root.remove_range(txn, 0, self.root.len(txn));
+                for id in &old.root {
+                    self.root.push_back(txn, any(id.as_str()));
+                }
+            }
+            Self::sync_map(txn, &self.pages, &current.pages, &old.pages)?;
+            Self::sync_map(txn, &self.tokens, &current.tokens, &old.tokens)?;
+            return Ok(old.root.clone());
+        };
+        if !old.root.iter().any(|id| id == root) {
+            bail!("This frame did not exist at that point");
+        }
+        let mut restored: Vec<String> = Vec::new();
+        let mut pending = vec![root.to_string()];
+        while let Some(root) = pending.pop() {
+            let wanted = old.subtree(&root);
+            let present = match current.root.contains(&root) {
+                true => current.subtree(&root),
+                false => Vec::new(),
+            };
+            if let Some(moved) = wanted
+                .iter()
+                .find(|id| current.nodes.contains_key(*id) && !present.contains(id))
+            {
+                bail!("`{moved}` now belongs to another frame; restore the whole turn instead");
+            }
+            for id in present.iter().filter(|id| !wanted.contains(id)) {
+                self.nodes.remove(txn, id);
+            }
+            for id in &wanted {
+                let node = &old.nodes[id];
+                if current.nodes.get(id) != Some(node) {
+                    self.write_node(txn, id, node)?;
+                }
+                if let Some(Value::String(component)) = node.get("component")
+                    && !current.nodes.contains_key(component)
+                    && old.root.contains(component)
+                    && !restored.contains(component)
+                    && !pending.contains(component)
+                {
+                    pending.push(component.clone());
+                }
+            }
+            if !current.root.contains(&root) {
+                self.root.push_back(txn, any(root.as_str()));
+            }
+            restored.push(root);
+        }
+        Ok(restored)
     }
 
     pub fn copy_ops(&self, ids: &[String], renew: bool) -> Vec<Value> {

@@ -105,6 +105,8 @@ export type Op =
 	| { op: "delete_page"; id: string }
 	| { op: "set_tokens"; tokens: Record<string, string | null> };
 
+export type Checkpoint = { id: string; label: string; created: number };
+
 export const api = {
 	listProjects: () => invoke<ProjectMeta[]>("list_projects"),
 	defaultLocation: () => invoke<string>("default_location"),
@@ -148,6 +150,10 @@ export const api = {
 	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),
 	pasteFrames: (sourceId: string, ids: string[], projectId: string, page: string) => invoke<string[]>("paste_frames", { sourceId, ids, projectId, page }),
 	undo: (projectId: string, redo: boolean) => invoke<boolean>("undo", { projectId, redo }),
+	createCheckpoint: (projectId: string, id: string, label: string) => invoke<void>("create_checkpoint", { projectId, id, label }),
+	listCheckpoints: (projectId: string) => invoke<Checkpoint[]>("list_checkpoints", { projectId }),
+	frameVersions: (projectId: string, root: string) => invoke<Checkpoint[]>("frame_versions", { projectId, root }),
+	restoreCheckpoint: (projectId: string, id: string, root: string | null) => invoke<string[]>("restore_checkpoint", { projectId, id, root }),
 	agentSend: (request: TurnRequest, events: Channel<AgentEvent>) => invoke<void>("agent_send", { request, events }),
 	agentCancel: (sessionId: string) => invoke<void>("agent_cancel", { sessionId }),
 	agentStatus: () => invoke<Record<Provider, string | null>>("agent_status"),

@@ -237,7 +237,7 @@ export async function send(parts: Part[]) {
 	const entry = { projectId: project.id, chat: next };
 	liveChats.set(next.id, entry);
 	useStore.setState({ chat: next });
-	await api.saveChat(project.id, next).catch(() => undefined);
+	await Promise.all([api.saveChat(project.id, next), api.createCheckpoint(project.id, turn.id, prompt)]).catch(() => undefined);
 	const base =
 		selection.length > 0
 			? " Start it with a `duplicate` of the selected root and edit that copy, keeping everything the request does not ask to change."
