@@ -88,7 +88,7 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 				await writeText(state.invite);
 				toast.add({
 					title: "Invite code copied",
-					description: "Send it to your collaborators: they join from the Join button in the sidebar.",
+					description: `Send it to your collaborators, who join from the Join button in the sidebar: ${state.invite}`,
 					type: "success",
 				});
 			}
@@ -153,7 +153,7 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 								writeText(collab.invite).then(() =>
 									toast.add({
 										title: "Invite code copied",
-										description: "Collaborators join from the Join button in the sidebar.",
+										description: `Collaborators join from the Join button in the sidebar: ${collab.invite}`,
 										type: "success",
 									}),
 								)

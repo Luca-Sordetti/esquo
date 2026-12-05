@@ -42,6 +42,7 @@ export type Settings = {
 	codexEffort: string | null;
 	disabledSkills: string[];
 	imageProvider: "codex" | "openAi";
+	name: string;
 };
 
 export type Learn = { kind: "distill"; signals: string[] };

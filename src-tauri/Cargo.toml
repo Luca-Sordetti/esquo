@@ -33,6 +33,7 @@ flate2 = "1.1.11"
 ruzstd = "0.9.1"
 tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

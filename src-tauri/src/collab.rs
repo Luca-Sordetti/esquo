@@ -213,14 +213,10 @@ async fn run(
     mut commands: UnboundedReceiver<Command>,
     mut outgoing: UnboundedReceiver<Vec<u8>>,
 ) {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let base = service()
         .replacen("https://", "wss://", 1)
         .replacen("http://", "ws://", 1);
-    let name = ["USER", "USERNAME"]
-        .iter()
-        .find_map(|key| std::env::var(key).ok().filter(|name| !name.is_empty()))
-        .map(|name| name[..1].to_uppercase() + &name[1..])
-        .unwrap_or_else(|| "Guest".to_string());
     let mut presence = Value::Null;
     let mut delay = 1;
     let ended = loop {
@@ -339,7 +335,7 @@ async fn run(
                             Some(Command::Presence(state)) => {
                                 presence = match state {
                                     Value::Object(mut fields) => {
-                                        fields.insert("name".to_string(), json!(name));
+                                        fields.insert("name".to_string(), json!(app.state::<crate::SettingsState>().lock().expect("settings poisoned").name));
                                         Value::Object(fields)
                                     }
                                     other => other,

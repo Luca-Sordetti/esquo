@@ -56,6 +56,19 @@ function GeneralSettings() {
 		<SettingsSection title="General" description="Appearance and the CLI that designs on the canvas. It signs in with your own Claude or ChatGPT account.">
 			<FieldGroup className="max-w-md">
 				<Field>
+					<FieldLabel htmlFor="your-name">Your name</FieldLabel>
+					<Input
+						id="your-name"
+						defaultValue={settings.name}
+						onBlur={(event) => {
+							const name = event.target.value.trim();
+							if (!name) event.target.value = settings.name;
+							else if (name !== settings.name) update({ name });
+						}}
+					/>
+					<FieldDescription>Shown to collaborators next to your cursor.</FieldDescription>
+				</Field>
+				<Field>
 					<FieldLabel>Theme</FieldLabel>
 					<ToggleGroup
 						variant="outline"

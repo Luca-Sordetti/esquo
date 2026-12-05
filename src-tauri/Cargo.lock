@@ -4980,6 +4980,7 @@ dependencies = [
  "libc",
  "reqwest",
  "roxmltree",
+ "rustls",
  "ruzstd",
  "serde",
  "serde_json",

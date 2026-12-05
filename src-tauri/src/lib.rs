@@ -53,6 +53,7 @@ pub struct Settings {
     pub codex_effort: Option<String>,
     pub disabled_skills: Vec<String>,
     pub image_provider: image::ImageProvider,
+    pub name: String,
 }
 
 pub type SettingsState = Mutex<Settings>;
@@ -1251,7 +1252,24 @@ pub fn run() {
                 true => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."),
                 false => app.path().resource_dir()?,
             };
-            let settings: Settings = read_json(&data.join("settings.json")).unwrap_or_default();
+            let mut settings: Settings = read_json(&data.join("settings.json")).unwrap_or_default();
+            if settings.name.trim().is_empty() {
+                const ADJECTIVES: [&str; 12] = [
+                    "Swift", "Calm", "Bright", "Brave", "Clever", "Quiet", "Lucky", "Sunny",
+                    "Bold", "Gentle", "Witty", "Merry",
+                ];
+                const ANIMALS: [&str; 12] = [
+                    "Otter", "Falcon", "Panda", "Fox", "Heron", "Lynx", "Koala", "Badger",
+                    "Dolphin", "Owl", "Tiger", "Puffin",
+                ];
+                let bytes = uuid::Uuid::new_v4().into_bytes();
+                settings.name = format!(
+                    "{} {}",
+                    ADJECTIVES[bytes[0] as usize % 12],
+                    ANIMALS[bytes[1] as usize % 12]
+                );
+                let _ = write_json(&data.join("settings.json"), &settings);
+            }
             app.manage(Paths { data, bundled });
             app.manage(Mutex::new(settings));
             let listener = mcp::server::bind()?;
