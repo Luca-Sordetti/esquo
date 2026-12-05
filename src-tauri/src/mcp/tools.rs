@@ -150,7 +150,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "view_frame",
-            "description": "Screenshot of a root as the user sees it on the canvas. Use it to check your work before you finish.",
+            "description": "Screenshot of a root as the user sees it on the canvas, followed by the accessibility issues found in it (contrast, alt text, names, labels, heading order, tap targets). Use it to check your work before you finish.",
             "inputSchema": { "type": "object", "properties": {
                 "id": { "type": "string", "description": "A root id" },
                 "project": { "type": "string", "description": "Another project's id from list_projects; omit for this project" }
@@ -409,6 +409,44 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                     ));
                 }
                 content.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
+            }
+            if own {
+                let mut issues: Vec<Value> = Vec::new();
+                let responsive = project.document.responsive(&root);
+                for mobile in [false, true]
+                    .into_iter()
+                    .filter(|mobile| !mobile || responsive)
+                {
+                    let found: Vec<Value> = capture(app, source, &root, mobile, "audit", 1.0)
+                        .await
+                        .ok()
+                        .and_then(|raw| serde_json::from_str(&raw).ok())
+                        .unwrap_or_default();
+                    for issue in found {
+                        if !issues.iter().any(|seen| {
+                            seen["node"] == issue["node"] && seen["rule"] == issue["rule"]
+                        }) {
+                            issues.push(issue);
+                        }
+                    }
+                }
+                if !issues.is_empty() {
+                    let lines: Vec<String> = issues
+                        .iter()
+                        .take(40)
+                        .map(|issue| {
+                            format!(
+                                "- {}: {}",
+                                issue["node"].as_str().unwrap_or_default(),
+                                issue["message"].as_str().unwrap_or_default()
+                            )
+                        })
+                        .collect();
+                    content.push(text(format!(
+                        "Accessibility issues to fix (node id: issue; inside an instance fix the component or set overrides):\n{}",
+                        lines.join("\n")
+                    )));
+                }
             }
             Ok(content)
         }

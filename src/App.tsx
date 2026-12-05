@@ -51,13 +51,14 @@ export default function App() {
 			useStore.getState().openSettings();
 		};
 		window.addEventListener("keydown", listener);
-		const captured = listen<{ request: string; project: string; root: string; mobile: boolean; mode: "image" | "measure"; scale: number }>(
+		const captured = listen<{ request: string; project: string; root: string; mobile: boolean; mode: "image" | "measure" | "audit"; scale: number }>(
 			"capture",
 			async ({ payload }) => {
 				try {
 					await loadDoc(payload.project);
 					const result = await capture(payload.root, "png", payload.scale, payload.mobile, {
 						measure: payload.mode === "measure",
+						audit: payload.mode === "audit",
 						project: payload.project,
 					});
 					await api.captureDone(payload.request, result, null);

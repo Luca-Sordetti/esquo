@@ -9,6 +9,7 @@ import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
 import { useComments } from "@/canvas/comments";
 import { Truncated } from "@/components/truncated";
+import { audit } from "@/canvas/audit";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -156,7 +157,7 @@ export async function capture(
 	format: "png" | "jpeg" = "png",
 	pixelRatio = 1,
 	mobile = false,
-	options: { measure?: boolean; project?: string } = {},
+	options: { measure?: boolean; audit?: boolean; project?: string } = {},
 ) {
 	const previous = captures;
 	let release = () => {};
@@ -227,6 +228,7 @@ export async function capture(
 			),
 			new Promise((resolve) => setTimeout(resolve, 5000)),
 		]);
+		if (options.audit) return JSON.stringify(audit(target));
 		if (options.measure) {
 			const origin = target.getBoundingClientRect();
 			const round = (value: number) => Math.round(value * 100) / 100;
