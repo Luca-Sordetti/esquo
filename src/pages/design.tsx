@@ -24,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
 import { copyFrames, deleteSelection, pasteFrames, previewScreen, shareScreens } from "@/canvas/actions";
+import { toggleComments, useComments } from "@/canvas/comments";
 import { api, errorMessage, type ProjectMeta, type ShareState } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { SidePanel } from "@/panels/side-panel";
@@ -203,8 +204,10 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				deleteSelection();
 				return;
 			}
+			if (event.key === "Escape" && useComments.getState().active) return toggleComments(false);
 			if (event.key === "Escape") return useStore.getState().select(null);
 			const key = event.key.toLowerCase();
+			if (key === "c" && !event.metaKey && !event.ctrlKey && !event.altKey) return toggleComments();
 			if ((event.metaKey || event.ctrlKey) && key === "c" && copyFrames()) return event.preventDefault();
 			if ((event.metaKey || event.ctrlKey) && key === "v" && !event.shiftKey) {
 				event.preventDefault();

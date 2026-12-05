@@ -1,20 +1,10 @@
-import { Extension } from "@tiptap/core";
-import Document from "@tiptap/extension-document";
-import Paragraph from "@tiptap/extension-paragraph";
-import Text from "@tiptap/extension-text";
-import { Placeholder, UndoRedo } from "@tiptap/extensions";
-import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { LockIcon, RocketIcon, SquareIcon } from "@/components/icons";
-import { ArrowUpIcon, BookmarkIcon, BrainIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, PlusIcon, UsersIcon } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
+import { ArrowUpIcon, BrainIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, UsersIcon } from "@/components/icons";
+import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { type AgentOptions, type Chat, type Chip, isRunning, type Part, send, stop } from "@/agent/chat";
-import { ChipNode } from "@/agent/chip";
+import { type AgentOptions, type Chat, type Chip, isRunning, send, stop } from "@/agent/chat";
+import { usePrompt } from "@/agent/prompt";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -25,10 +15,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
-import { toast } from "@/components/ui/toast";
-import { type Attached, api, errorMessage, type Provider, type Reference } from "@/lib/api";
-import { useRetained } from "@/hooks/use-retained";
+import { api, type Provider } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -244,7 +231,6 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 }
 
 export function Composer() {
-	const project = useStore((state) => state.project);
 	const running = useStore((state) => isRunning(state.chat));
 	const selection = useStore((state) => state.selection);
 	const selectedNodes = useStore(useShallow((state) => state.selection.map((id) => state.snapshot.nodes.get(id))));
@@ -255,194 +241,18 @@ export function Composer() {
 	const chatId = useStore((state) => state.chat.id);
 	const shownPage = useRef(page);
 	const autoChip = useRef<string | null>(null);
-	const [attaching, setAttaching] = useState(false);
-	const [dragging, setDragging] = useState(false);
-	const [empty, setEmpty] = useState(true);
-	const submit = useRef(() => undefined as void);
-	const dataDir = useStore((state) => state.dataDir);
-	const [mention, setMention] = useState<{ from: number; to: number; query: string } | null>(null);
-	const [references, setReferences] = useState<Reference[]>([]);
-	const [highlight, setHighlight] = useState(0);
-	const [previewing, setPreviewing] = useState<Reference | null>(null);
-	const shownPreview = useRetained(previewing);
-	const picker = useRef<{ move: (step: number) => boolean; pick: () => boolean; close: () => boolean }>({
-		move: () => false,
-		pick: () => false,
-		close: () => false,
-	});
-
-	const editor = useEditor({
-		extensions: [
-			Document,
-			Paragraph,
-			Text,
-			ChipNode,
-			UndoRedo,
-			Placeholder.configure({ placeholder: "Describe a design or paste a screenshot or video…" }),
-			Extension.create({
-				name: "submit",
-				addKeyboardShortcuts() {
-					return {
-						Enter: ({ editor }) => {
-							if (editor.view.composing) return false;
-							if (!picker.current.pick()) submit.current();
-							return true;
-						},
-						Tab: () => picker.current.pick(),
-						ArrowDown: () => picker.current.move(1),
-						ArrowUp: () => picker.current.move(-1),
-						Escape: () => picker.current.close(),
-						"Shift-Enter": ({ editor }) => editor.commands.splitBlock(),
-					};
-				},
-			}),
-		],
-		editorProps: {
-			attributes: {
-				spellcheck: "false",
-				autocorrect: "off",
-				autocapitalize: "off",
-				class: "max-h-48 min-h-14 overflow-x-hidden overflow-y-auto px-1 py-1 text-[15px] leading-relaxed break-words outline-none select-text [scrollbar-width:none]",
-			},
-			handlePaste: (_view, event) => {
-				const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
-				if (files.length === 0 || !project) return false;
-				attach(files.map(async (file) => ({ ...(await api.attachFile(project.id, file)), name: file.name || "Pasted image.png" })));
-				return true;
-			},
-		},
-		onUpdate: ({ editor }) => {
-			setEmpty(editor.isEmpty);
-			const key = `draft:${useStore.getState().chat.id}`;
-			try {
-				if (editor.isEmpty) localStorage.removeItem(key);
-				else localStorage.setItem(key, JSON.stringify(editor.getJSON()));
-			} catch {
-				return;
-			}
-		},
-		onTransaction: ({ editor }) => {
-			const { from, empty: collapsed } = editor.state.selection;
-			const before = collapsed ? editor.state.doc.textBetween(Math.max(0, from - 40), from, "\n", "\uFFFC") : "";
-			const match = /(?:^|\s)@([\w-]*)$/.exec(before);
-			setMention((current) => {
-				if (!match) return null;
-				if (current?.query !== match[1].toLowerCase()) setHighlight(0);
-				return { from: from - match[1].length - 1, to: from, query: match[1].toLowerCase() };
-			});
+	const prompt = usePrompt({
+		placeholder: "Describe a design or paste a screenshot or video…",
+		draftKey: `draft:${chatId}`,
+		dropAnywhere: true,
+		className: "max-h-48 min-h-14 text-[15px]",
+		onSubmit: (parts) => {
+			if (isRunning(useStore.getState().chat)) return false;
+			send(parts);
+			return true;
 		},
 	});
-
-	useEffect(() => {
-		if (!editor) return;
-		let draft: JSONContent | null = null;
-		try {
-			draft = JSON.parse(localStorage.getItem(`draft:${chatId}`) ?? "null");
-		} catch {
-			draft = null;
-		}
-		editor.commands.setContent(draft ?? "", { emitUpdate: false });
-		setEmpty(editor.isEmpty);
-	}, [editor, chatId]);
-
-	const mentionOpen = mention !== null;
-	useEffect(() => {
-		if (!mentionOpen) return;
-		api.listReferences()
-			.then((items) => setReferences(items.filter((item) => item.scope === "global" || item.project === project?.id)))
-			.catch(() => setReferences([]));
-	}, [mentionOpen, project?.id]);
-
-	const matches = mention
-		? references.filter((item) => (item.note || "Reference").toLowerCase().includes(mention.query) || item.id.startsWith(mention.query)).slice(0, 6)
-		: [];
-
-	function insertReference(reference: Reference) {
-		if (!editor || !mention) return;
-		const image = reference.files.find((file) => !file.endsWith(".html"));
-		const chip: Chip = {
-			kind: "reference",
-			id: reference.id,
-			name: reference.note.trim().slice(0, 40) || "Reference",
-			image: image ? `${dataDir}/taste/references/${image}` : null,
-		};
-		editor
-			.chain()
-			.focus()
-			.deleteRange({ from: mention.from, to: mention.to })
-			.insertContent([
-				{ type: "chip", attrs: { chip } },
-				{ type: "text", text: " " },
-			])
-			.run();
-		setMention(null);
-	}
-
-	picker.current = {
-		move: (step) => {
-			if (matches.length === 0) return false;
-			setHighlight((index) => (index + step + matches.length) % matches.length);
-			return true;
-		},
-		pick: () => {
-			const chosen = matches[highlight];
-			if (!chosen) return false;
-			insertReference(chosen);
-			return true;
-		},
-		close: () => {
-			if (!mention) return false;
-			setMention(null);
-			return true;
-		},
-	};
-
-	async function attach(uploads: Promise<Attached & { name: string }>[]) {
-		setAttaching(true);
-		try {
-			const files = await Promise.all(uploads);
-			const content = files.flatMap((file) => [
-				{ type: "chip", attrs: { chip: { kind: "file", path: file.path, name: file.name, size: file.size } satisfies Chip } },
-				{ type: "text", text: " " },
-			]);
-			editor?.chain().focus().insertContent(content).run();
-		} catch (error) {
-			toast.add({ title: "Could not attach the file", description: errorMessage(error), type: "error" });
-		} finally {
-			setAttaching(false);
-		}
-	}
-
-	const attachPaths = useRef<(paths: string[]) => void>(() => undefined);
-	attachPaths.current = (paths) => {
-		if (!project) return;
-		attach(paths.map(async (path) => ({ ...(await api.attachPath(project.id, path)), name: path.split("/").pop() ?? "file" })));
-	};
-
-	submit.current = () => {
-		if (!editor || running) return;
-		const parts: Part[] = [];
-		editor.state.doc.forEach((paragraph, _offset, index) => {
-			if (index > 0) parts.push({ type: "text", text: "\n" });
-			paragraph.forEach((child) => {
-				if (child.isText) parts.push({ type: "text", text: child.text ?? "" });
-				if (child.type.name === "chip") parts.push({ type: "chip", ...(child.attrs.chip as Chip) });
-			});
-		});
-		if (!parts.some((part) => part.type === "chip" || part.text.trim())) return;
-		editor.commands.clearContent(true);
-		send(parts);
-	};
-
-	useEffect(() => {
-		const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
-			setDragging(payload.type === "enter" || payload.type === "over");
-			if (payload.type === "drop") attachPaths.current(payload.paths);
-		});
-		return () => {
-			unlisten.then((stopListening) => stopListening());
-		};
-	}, []);
+	const { editor } = prompt;
 
 	useEffect(() => {
 		if (!editor) return;
@@ -491,112 +301,17 @@ export function Composer() {
 	}, [editor, selection, selectedNodes, page]);
 
 	return (
-		<div className="relative p-4 pt-0">
-			{mention && (
-				<div className="absolute right-3 bottom-full left-3 mb-2 flex flex-col gap-0.5 rounded-xl border bg-popover p-1 shadow-lg animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
-					<div className="flex justify-between px-2 pt-1 pb-0.5 text-xs text-muted-foreground">
-						<span>References</span>
-						<span>Right-click to preview</span>
-					</div>
-					{matches.length === 0 && (
-						<p className="px-2 pb-1.5 text-sm text-muted-foreground">
-							{references.length === 0 ? "No references yet. Add some in Settings › Learn design." : "No matching reference."}
-						</p>
-					)}
-					{matches.map((reference, index) => {
-						const image = reference.files.find((file) => !file.endsWith(".html"));
-						return (
-							<button
-								key={reference.id}
-								type="button"
-								onMouseDown={(event) => {
-									event.preventDefault();
-									if (event.button === 0) insertReference(reference);
-								}}
-								onContextMenu={(event) => {
-									event.preventDefault();
-									setPreviewing(reference);
-								}}
-								onMouseEnter={() => setHighlight(index)}
-								className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left", index === highlight && "bg-muted")}
-							>
-								{image ? (
-									<img
-										src={convertFileSrc(`${dataDir}/taste/references/${image}`)}
-										alt=""
-										className="h-8 w-11 shrink-0 rounded object-cover"
-									/>
-								) : (
-									<span className="flex h-8 w-11 shrink-0 items-center justify-center rounded bg-muted">
-										<BookmarkIcon className="size-3.5 text-muted-foreground" />
-									</span>
-								)}
-								<span className="flex min-w-0 flex-col">
-									<span className="truncate text-sm">{reference.note || "Reference"}</span>
-									<span className="text-xs text-muted-foreground">
-										{reference.files.length === 1 ? "1 screen" : `${reference.files.length} screens`}
-										{reference.scope === "project" && " · this project"}
-									</span>
-								</span>
-							</button>
-						);
-					})}
-				</div>
-			)}
-			<Dialog open={previewing !== null} onOpenChange={(open) => !open && setPreviewing(null)}>
-				<DialogContent className="grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-3 h-[min(56rem,calc(100dvh-4rem))] w-[min(64rem,calc(100vw-4rem))] max-w-none sm:max-w-none">
-					{shownPreview && (
-						<>
-							<DialogTitle className="truncate pr-8 text-sm">{shownPreview.note || "Reference"}</DialogTitle>
-							<div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-								{shownPreview.files
-									.filter((file) => !file.endsWith(".html"))
-									.map((file) => (
-										<img
-											key={file}
-											src={convertFileSrc(`${dataDir}/taste/references/${file}`)}
-											alt=""
-											loading="lazy"
-											className="w-full rounded-lg border object-contain"
-										/>
-									))}
-							</div>
-							<DialogFooter className="-mx-3 -mb-3 p-3">
-								<Button
-									disabled={!mention}
-									onClick={() => {
-										insertReference(shownPreview);
-										setPreviewing(null);
-									}}
-								>
-									Use reference
-								</Button>
-							</DialogFooter>
-						</>
-					)}
-				</DialogContent>
-			</Dialog>
+		<div ref={prompt.zone} className="relative p-4 pt-0">
+			{prompt.overlays}
 			<div
 				className={cn(
 					"flex flex-col gap-2 rounded-composer border bg-background p-3 shadow-sm transition-colors focus-within:border-ring/40 dark:bg-card dark:shadow-black/40",
-					dragging && "border-primary/60 bg-primary/5",
+					prompt.dragging && "border-primary/60 bg-primary/5",
 				)}
 			>
-				<EditorContent editor={editor} />
+				{prompt.content}
 				<div className="flex min-w-0 items-center gap-1">
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label="Attach files"
-						className="rounded-full"
-						disabled={attaching}
-						onClick={async () => {
-							const paths = await openFile({ multiple: true });
-							if (paths) attachPaths.current(paths);
-						}}
-					>
-						{attaching ? <Spinner /> : <PlusIcon className="size-4.5" />}
-					</Button>
+					{prompt.attachButton}
 					<AgentsPicker agents={options.agents} onChange={updateChat} />
 					<div className="min-w-0 flex-1" />
 					<ModelPicker chat={options} onChange={updateChat} />
@@ -609,8 +324,8 @@ export function Composer() {
 							size="icon"
 							className="rounded-full active:scale-[0.96]"
 							aria-label="Send"
-							disabled={empty || attaching}
-							onClick={() => submit.current()}
+							disabled={prompt.empty || prompt.attaching}
+							onClick={prompt.submit}
 						>
 							<ArrowUpIcon />
 						</Button>

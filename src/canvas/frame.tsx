@@ -7,6 +7,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
+import { useComments } from "@/canvas/comments";
 import { Truncated } from "@/components/truncated";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, type Snapshot, snapshotOf, useStore } from "@/lib/store";
@@ -33,7 +34,7 @@ export function canvasWidth(node: { kind?: string; frame?: { width: number } } |
 	return (node?.frame?.width ?? 0) + (isResponsive(node) ? MOBILE_GAP + MOBILE_WIDTH : 0);
 }
 
-const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style type="text/tailwindcss" id="theme"></style><script>${tailwind.replaceAll("</script", "<\\/script")}</script></head><body><div id="root"></div></body></html>`;
+const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-commenting],[data-commenting] *{cursor:crosshair!important}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style type="text/tailwindcss" id="theme"></style><script>${tailwind.replaceAll("</script", "<\\/script")}</script></head><body><div id="root"></div></body></html>`;
 
 type Context = {
 	snapshot: Snapshot;
@@ -456,6 +457,11 @@ export const Frame = memo(function Frame({
 	const cursor = useStore((state) => Object.values(state.cursors).find((item) => item.root === id));
 	const agent = cursor && agentColors[cursor.slot % agentColors.length];
 	const moving = useStore((state) => state.moving);
+	const commenting = useComments((state) => state.active);
+
+	useEffect(() => {
+		ref.current?.contentDocument?.documentElement.toggleAttribute("data-commenting", commenting);
+	}, [ready, commenting]);
 
 	useEffect(() => {
 		const html = ref.current?.contentDocument?.documentElement;
@@ -520,6 +526,14 @@ export const Frame = memo(function Frame({
 			event.preventDefault();
 			const target = (event.target as Element).closest("[data-id]");
 			const owner = target?.getAttribute("data-id") ?? id;
+			if (useComments.getState().active) {
+				const rect = (target ?? doc.querySelector(`[data-id="${id}"]`))?.getBoundingClientRect();
+				useComments.setState({
+					draft: { root: id, node: owner, mobile, dx: event.clientX - (rect?.left ?? 0), dy: event.clientY - (rect?.top ?? 0) },
+					open: null,
+				});
+				return;
+			}
 			const node = target?.getAttribute("data-node");
 			select(owner, node && node !== owner ? node : null, event.shiftKey || event.metaKey);
 		});
@@ -545,6 +559,7 @@ export const Frame = memo(function Frame({
 		doc.addEventListener("auxclick", (event) => event.preventDefault());
 		doc.addEventListener("submit", (event) => event.preventDefault());
 		doc.addEventListener("dblclick", (event) => {
+			if (useComments.getState().active) return;
 			const target = (event.target as Element).closest<HTMLElement>("[data-node]");
 			const node = target?.getAttribute("data-node");
 			const owner = target?.getAttribute("data-id");

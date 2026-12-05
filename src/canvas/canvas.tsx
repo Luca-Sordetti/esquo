@@ -1,8 +1,9 @@
-import { DownloadIcon, MousePointer2Icon } from "@/components/icons";
+import { DownloadIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
 import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIcon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
 import { HistoryIcon } from "lucide-react";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copySelection, deleteSelection, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
+import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
@@ -108,6 +109,7 @@ export function Canvas() {
 	const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
 	const [versions, setVersions] = useState<Checkpoint[] | null>(null);
 	const project = useStore((state) => state.project);
+	const commenting = useComments((state) => state.active);
 
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
@@ -428,6 +430,7 @@ export function Canvas() {
 					return;
 				}
 				if (event.button !== 0 || !background) return;
+				useComments.setState({ draft: null, open: null });
 				event.currentTarget.setPointerCapture(event.pointerId);
 				const point = local(event);
 				setMarquee({ x: point.x, y: point.y, toX: point.x, toY: point.y, additive: event.shiftKey || event.metaKey });
@@ -458,6 +461,7 @@ export function Canvas() {
 						),
 					)}
 					<AgentCursors page={page} />
+					<CommentPins page={page} projectId={projectId} />
 				</div>
 			</div>
 
@@ -624,7 +628,21 @@ export function Canvas() {
 				</DropdownMenuContent>
 			</DropdownMenu>
 
+			<CommentBar />
+
 			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					className={cn("rounded-full text-muted-foreground", commenting && "bg-selected text-selected-foreground")}
+					aria-label="Comment (C)"
+					aria-pressed={commenting}
+					title="Comment (C)"
+					onClick={() => toggleComments()}
+				>
+					<MessageSquarePlusIcon />
+				</Button>
+				<span className="mx-0.5 h-4 w-px bg-border" />
 				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
 					<MinusIcon />
 				</Button>

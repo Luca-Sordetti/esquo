@@ -671,6 +671,18 @@ fn undo(
 }
 
 #[tauri::command(async)]
+fn list_comments(paths: State<Paths>, project_id: String) -> CommandResult<Value> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    Ok(read_json(&dir.join("comments.json")).unwrap_or_else(|| json!([])))
+}
+
+#[tauri::command(async)]
+fn save_comments(paths: State<Paths>, project_id: String, comments: Value) -> CommandResult<()> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    write_json(&dir.join("comments.json"), &comments).map_err(fail)
+}
+
+#[tauri::command(async)]
 fn create_checkpoint(
     paths: State<Paths>,
     projects: State<Projects>,
@@ -1022,6 +1034,8 @@ pub fn run() {
             install_skill,
             apply_ops,
             undo,
+            list_comments,
+            save_comments,
             create_checkpoint,
             list_checkpoints,
             frame_versions,
