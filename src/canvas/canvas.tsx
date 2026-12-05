@@ -15,19 +15,9 @@ import {
 import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, RulerIcon } from "lucide-react";
 import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-	copySelection,
-	copySvg,
-	deleteSelection,
-	designStates,
-	exportCode,
-	exportPdf,
-	exportSelection,
-	previewScreen,
-	restoreCheckpoint,
-	tidyUp,
-} from "@/canvas/actions";
+import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
 import { FlowArrows } from "@/canvas/flows";
+import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
 import { agentColors, isRunning } from "@/agent/chat";
@@ -133,6 +123,7 @@ export function Canvas() {
 	const [marquee, setMarquee] = useState<{ x: number; y: number; toX: number; toY: number; additive: boolean } | null>(null);
 	const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
 	const [versions, setVersions] = useState<Checkpoint[] | null>(null);
+	const [comparison, setComparison] = useState<Comparison | null>(null);
 	const project = useStore((state) => state.project);
 	const commenting = useComments((state) => state.active);
 	const running = useStore((state) => isRunning(state.chat));
@@ -654,7 +645,7 @@ export function Canvas() {
 											{versions === null && <DropdownMenuItem disabled>Loading…</DropdownMenuItem>}
 											{versions?.length === 0 && <DropdownMenuItem disabled>No earlier versions</DropdownMenuItem>}
 											{versions?.map((version) => (
-												<DropdownMenuItem key={version.id} onClick={() => restoreCheckpoint(version.id, versionRoot)}>
+												<DropdownMenuItem key={version.id} onClick={() => setComparison({ root: versionRoot, version })}>
 													<span className="min-w-0 flex-1 truncate">Before “{version.label}”</span>
 													<DropdownMenuShortcut>
 														{new Date(version.created * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
@@ -747,6 +738,7 @@ export function Canvas() {
 
 			<CommentBar />
 			<AccessibilityPanel />
+			<CompareDialog comparison={comparison} onClose={() => setComparison(null)} />
 
 			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button

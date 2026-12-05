@@ -216,6 +216,7 @@ pub struct Document {
 }
 
 const DEFAULT_PAGE: &str = "page";
+const GOOGLE_FONT: &str = "google:";
 const TOKEN_NAMESPACES: [&str; 9] = [
     "color",
     "font",
@@ -340,7 +341,14 @@ impl Document {
     fn tokens<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
         self.all_tokens(txn)
             .into_iter()
-            .filter(|(name, _)| !name.starts_with("dark:"))
+            .filter(|(name, _)| !name.starts_with("dark:") && !name.starts_with(GOOGLE_FONT))
+            .collect()
+    }
+
+    fn fonts<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
+        self.all_tokens(txn)
+            .into_iter()
+            .filter_map(|(name, spec)| Some((name.strip_prefix(GOOGLE_FONT)?.to_string(), spec)))
             .collect()
     }
 
@@ -983,6 +991,27 @@ impl Document {
             }
             Op::SetTokens { tokens } => {
                 for (name, value) in &tokens {
+                    if let Some(family) = name.strip_prefix(GOOGLE_FONT) {
+                        let family_ok = !family.trim().is_empty()
+                            && family.len() <= 80
+                            && family
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == ' ');
+                        let spec_ok = value.is_null()
+                            || value.as_str().is_some_and(|spec| {
+                                spec.len() <= 200
+                                    && spec.starts_with("wght@")
+                                    && spec[5..]
+                                        .chars()
+                                        .all(|c| c.is_ascii_digit() || matches!(c, ';' | '.'))
+                            });
+                        if !family_ok || !spec_ok {
+                            bail!(
+                                "Invalid font `{name}`: use `google:<Family>` with a weight spec like `wght@400;500;700` or `wght@100..900`"
+                            );
+                        }
+                        continue;
+                    }
                     let valid = name
                         .strip_prefix("dark:")
                         .unwrap_or(name)
@@ -1220,6 +1249,18 @@ impl Document {
             return "The document is empty. Create screens, sections or components with an add_root op.".to_string();
         }
         let tokens = self.tokens(&txn);
+        let fonts = self.fonts(&txn);
+        let loaded = match fonts.is_empty() {
+            true => String::new(),
+            false => format!(
+                "\nGoogle Fonts loaded in every frame: {}",
+                fonts
+                    .iter()
+                    .map(|(family, spec)| format!("{family} ({spec})"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
         let theme = match tokens.is_empty() {
             true => "No design tokens yet.".to_string(),
             false => format!(
@@ -1240,6 +1281,7 @@ impl Document {
                     .join("\n")
             ),
         };
+        let theme = format!("{theme}{loaded}");
         let pages = self.pages(&txn);
         let outline = pages
             .iter()
@@ -1352,8 +1394,20 @@ impl Document {
             true => String::new(),
             false => format!(" .dark {{ {} }}", declare(dark)),
         };
+        let fonts = self.fonts(txn);
+        let imports = match fonts.is_empty() {
+            true => String::new(),
+            false => format!(
+                "@import url(\"https://fonts.googleapis.com/css2?{}&display=swap\"); @import \"tailwindcss\"; ",
+                fonts
+                    .iter()
+                    .map(|(family, spec)| format!("family={}:{spec}", family.replace(' ', "+")))
+                    .collect::<Vec<_>>()
+                    .join("&")
+            ),
+        };
         format!(
-            "@custom-variant dark (&:where(.dark, .dark *)); @theme {{ {} }}{overrides}",
+            "{imports}@custom-variant dark (&:where(.dark, .dark *)); @theme {{ {} }}{overrides}",
             declare(self.tokens(txn))
         )
     }

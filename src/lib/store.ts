@@ -32,6 +32,7 @@ export type Snapshot = {
 	pages: Page[];
 	tokens: [string, string][];
 	darkTokens: Record<string, string>;
+	fonts: [string, string][];
 	theme: string;
 };
 
@@ -95,7 +96,7 @@ export async function loadChat(projectId: string, chatId: string) {
 
 export const liveChats = new Map<string, { projectId: string; chat: Chat }>();
 
-const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], darkTokens: {}, theme: "" };
+const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], darkTokens: {}, fonts: [], theme: "" };
 
 export function newChat(previous?: Chat): Chat {
 	const { settings, models } = useStore.getState();
@@ -178,12 +179,17 @@ function read(doc: Y.Doc): Snapshot {
 		.sort(([, a], [, b]) => a.order - b.order)
 		.map(([id, page]) => ({ id, name: page.name }));
 	const entries = [...doc.getMap<string>("tokens").entries()].sort(([a], [b]) => a.localeCompare(b));
-	const tokens = entries.filter(([name]) => !name.startsWith("dark:"));
+	const tokens = entries.filter(([name]) => !name.startsWith("dark:") && !name.startsWith("google:"));
+	const fonts = entries.flatMap(([name, spec]): [string, string][] => (name.startsWith("google:") ? [[name.slice(7), spec]] : []));
+	const imports =
+		fonts.length > 0
+			? `@import url("https://fonts.googleapis.com/css2?${fonts.map(([family, spec]) => `family=${family.replaceAll(" ", "+")}:${spec}`).join("&")}&display=swap"); @import "tailwindcss"; `
+			: "";
 	const darkTokens = Object.fromEntries(entries.flatMap(([name, value]) => (name.startsWith("dark:") ? [[name.slice(5), value]] : [])));
 	const declare = (list: [string, string][]) => list.map(([name, value]) => `${name}: ${value};`).join(" ");
 	const dark = Object.entries(darkTokens);
-	const theme = `@custom-variant dark (&:where(.dark, .dark *)); @theme { ${declare(tokens)} }${dark.length > 0 ? ` .dark { ${declare(dark)} }` : ""}`;
-	return { roots: doc.getArray<string>("root").toArray(), nodes, pages: pages.length > 0 ? pages : defaultPages, tokens, darkTokens, theme };
+	const theme = `${imports}@custom-variant dark (&:where(.dark, .dark *)); @theme { ${declare(tokens)} }${dark.length > 0 ? ` .dark { ${declare(dark)} }` : ""}`;
+	return { roots: doc.getArray<string>("root").toArray(), nodes, pages: pages.length > 0 ? pages : defaultPages, tokens, darkTokens, fonts, theme };
 }
 
 export const useStore = create<State>((set, get) => ({

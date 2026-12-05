@@ -135,6 +135,17 @@ pub fn tool_detail(name: &str, input: &Value) -> String {
         ),
         "generate_image" => text("prompt"),
         "get_style" | "remember" => text("name"),
+        "search_icons" => text("query"),
+        "get_icon" => input["names"]
+            .as_array()
+            .map(|names| {
+                names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default(),
         "get_document" | "export" | "read_memory" | "view_reference" => text("id"),
         "codebase_tree" | "read_code" => text("path"),
         "WebFetch" => text("url"),
@@ -211,6 +222,7 @@ Tools (canvas MCP server):
 - generate_image: mode ai|stock|svg|vectorize|remove-background. Use the returned path as an img src.
 - attachments: the user's attached files; with a name it saves an image or every picture of a .pptx under `assets/`. The user's own logos, photos and deck pictures always come from here, never from a web lookalike.
 - list_projects: the user's other projects; get_document and view_frame read them with `project` (read-only).
+- search_icons / get_icon: real icons from open icon sets (lucide, tabler, phosphor…) as ready svg nodes. Use them instead of drawing icons by hand, and keep one icon set per project.
 - get_style: visual archetypes. Use it when the user gives no brand.
 - read_skill: ALWAYS read the relevant skill before that kind of work.
 - read_memory: the full text of a taste memory from the index below.

@@ -110,12 +110,15 @@ export type Op =
 			mode?: "light" | "dark";
 	  }
 	| { op: "add_root"; kind: RootKind; name: string; frame?: Frame; page?: string; node: NodeInput }
+	| { op: "insert"; parent: string; index?: number; node: NodeInput }
 	| { op: "move"; id: string; parent: string | null; index?: number }
 	| { op: "delete"; id: string }
 	| { op: "add_page"; name: string }
 	| { op: "rename_page"; id: string; name: string }
 	| { op: "delete_page"; id: string }
 	| { op: "set_tokens"; tokens: Record<string, string | null> };
+
+export type GoogleFont = { family: string; category: string; spec: string };
 
 export type Checkpoint = { id: string; label: string; created: number };
 
@@ -159,6 +162,10 @@ export const api = {
 	},
 	pasteAsset: async (projectId: string, data: Blob, extension: string) =>
 		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension } }),
+	searchIcons: (query: string, set?: string) => invoke<string[]>("search_icons", { query, set }),
+	iconSvg: (name: string) => invoke<string>("icon_svg", { name }),
+	googleFonts: () => invoke<GoogleFont[]>("google_fonts"),
+	previewUrl: (projectId: string, root: string, checkpoint: string | null) => invoke<string>("preview_url", { projectId, root, checkpoint }),
 	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),
 	installSkill: (source: string, skill: string) => invoke<string>("install_skill", { source, skill }),
 	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),

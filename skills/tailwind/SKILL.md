@@ -27,7 +27,7 @@ Read the sub-guide `v4-syntax` (`read_skill` with `guide: "v4-syntax"`) when you
 
 ## Typography
 
-- Fonts: the canvas has no web fonts loaded. To use a Google Fonts family, make the first child of the root a `link` node (`{tag:"link", attrs:{rel:"stylesheet", href:"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"}}`), then set the family once on the root, e.g. `font-['Inter']`; descendants inherit. `font-sans`, `font-serif`, `font-mono` are system stacks.
+- Fonts: load a Google Fonts family for the whole project with a `set_tokens` op: `{"google:Inter": "wght@400;500;600;700", "--font-sans": "'Inter', ui-sans-serif, system-ui, sans-serif"}` (variable fonts take a range, `wght@100..900`). Every frame, preview, share and export then loads it, and `font-sans` (or `font-display` for `--font-display`) uses it; never add `link` nodes for fonts. `get_document` lists the loaded families. Without a font token, `font-sans`, `font-serif`, `font-mono` are system stacks.
 - Sizes `text-xs` (12) `sm` (14) `base` (16) `lg` (18) `xl` (20) `2xl` (24) `3xl` (30) `4xl` (36) `5xl` (48) `6xl` (60) `7xl` (72) `8xl` (96) `9xl` (128). Line-height shorthand: `text-sm/6`, `text-5xl/[1.05]`.
 - `tracking-tight` on headings 30px+; `tabular-nums` for numbers; `text-balance` for headings, `text-pretty` for paragraphs; `truncate` / `line-clamp-2` for overflow.
 

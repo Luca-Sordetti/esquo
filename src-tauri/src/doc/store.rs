@@ -218,7 +218,7 @@ impl Project {
         crate::write_json(&dir.join("index.json"), &index)
     }
 
-    fn checkpoint_state(&self, id: &str) -> Result<super::State> {
+    pub fn checkpoint_document(&self, id: &str) -> Result<Document> {
         if !self
             .checkpoints()
             .iter()
@@ -227,7 +227,11 @@ impl Project {
             bail!("This checkpoint is no longer kept");
         }
         let bytes = std::fs::read(self.dir.join("checkpoints").join(format!("{id}.bin")))?;
-        Ok(Document::load(&bytes)?.state())
+        Document::load(&bytes)
+    }
+
+    fn checkpoint_state(&self, id: &str) -> Result<super::State> {
+        Ok(self.checkpoint_document(id)?.state())
     }
 
     pub fn restore(&self, id: &str, root: Option<&str>) -> Result<Vec<String>> {

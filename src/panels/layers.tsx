@@ -10,7 +10,9 @@ import {
 	SearchIcon,
 	SparklesIcon,
 } from "@/components/icons";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
 	ContextMenu,
@@ -23,7 +25,7 @@ import {
 	ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { toast } from "@/components/ui/toast";
-import { api, type DesignSystem, errorMessage, type Op } from "@/lib/api";
+import { api, type DesignSystem, errorMessage, type GoogleFont, type Op } from "@/lib/api";
 import { DesignSystemPreview } from "@/components/design-system-preview";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { pageOf, useStore } from "@/lib/store";
@@ -291,8 +293,79 @@ export function PagesTab() {
 	);
 }
 
+const FONT_FALLBACKS: Record<string, string> = { Serif: "ui-serif, Georgia, serif", Monospace: "ui-monospace, monospace" };
+let fontList: Promise<GoogleFont[]> | null = null;
+
+function setFont(name: string, font: GoogleFont) {
+	const { snapshot } = useStore.getState();
+	const tokens: Record<string, string | null> = {
+		[name]: `'${font.family}', ${FONT_FALLBACKS[font.category] ?? "ui-sans-serif, system-ui, sans-serif"}`,
+		[`google:${font.family}`]: font.spec,
+	};
+	const previous = snapshot.tokens.find(([token]) => token === name)?.[1] ?? "";
+	const others = snapshot.tokens.filter(([token]) => token.startsWith("--font-") && token !== name).map(([, value]) => value);
+	for (const [family] of snapshot.fonts) {
+		if (family !== font.family && previous.includes(family) && !others.some((value) => value.includes(family))) tokens[`google:${family}`] = null;
+	}
+	return apply([{ op: "set_tokens", tokens }]);
+}
+
+function FontPicker({ trigger, onPick }: { trigger: ReactElement; onPick: (font: GoogleFont) => void }) {
+	const [open, setOpen] = useState(false);
+	const [fonts, setFonts] = useState<GoogleFont[]>([]);
+	const [query, setQuery] = useState("");
+	const search = query.trim().toLowerCase();
+	const matches = fonts.filter((font) => font.family.toLowerCase().includes(search)).slice(0, 40);
+
+	function load(next: boolean) {
+		setOpen(next);
+		if (!next || fonts.length > 0) return;
+		fontList ??= api.googleFonts();
+		fontList.then(setFonts).catch((error) => {
+			fontList = null;
+			toast.add({ title: "Could not load Google Fonts", description: errorMessage(error), type: "error" });
+		});
+	}
+
+	return (
+		<Popover open={open} onOpenChange={load}>
+			<PopoverTrigger render={trigger} />
+			<PopoverContent align="start" className="w-72 gap-0 p-0">
+				<div className="p-2">
+					<Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Google Fonts" className="h-8" />
+				</div>
+				<div className="flex h-80 flex-col overflow-y-auto px-1 pb-1">
+					{fonts.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Loading fonts…</p>}
+					{fonts.length > 0 && matches.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">No font matches "{query.trim()}".</p>}
+					{matches.map((font) => (
+						<button
+							key={font.family}
+							type="button"
+							onClick={() => {
+								onPick(font);
+								setOpen(false);
+							}}
+							className="flex h-9 shrink-0 items-center justify-between gap-2 rounded-md px-2 text-left transition-colors duration-150 ease-out hover:bg-muted"
+						>
+							<link
+								rel="stylesheet"
+								href={`https://fonts.googleapis.com/css2?family=${encodeURIComponent(font.family).replace(/%20/g, "+")}:${font.spec}&text=${encodeURIComponent(font.family)}&display=swap`}
+							/>
+							<span className="truncate text-[15px]" style={{ fontFamily: `'${font.family}', sans-serif` }}>
+								{font.family}
+							</span>
+							<span className="shrink-0 text-xs text-muted-foreground">{font.category}</span>
+						</button>
+					))}
+				</div>
+			</PopoverContent>
+		</Popover>
+	);
+}
+
 function TokenRow({ name, value, dark }: { name: string; value: string; dark?: string }) {
 	const color = name.startsWith("--color-");
+	const font = /^--font-(?!weight)/.test(name);
 	const hex = /^#[0-9a-f]{6}$/i.test(value);
 	const set = (next: string | null) => next !== value && apply([{ op: "set_tokens", tokens: { [name]: next } }]);
 	const setDark = (next: string | null) => next !== dark && apply([{ op: "set_tokens", tokens: { [`dark:${name}`]: next } }]);
@@ -301,6 +374,21 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger render={<div className="flex h-8 items-center gap-2 rounded-lg px-2 transition-colors duration-150 ease-out hover:bg-muted" />}>
+				{font && (
+					<FontPicker
+						onPick={(picked) => setFont(name, picked)}
+						trigger={
+							<button
+								type="button"
+								aria-label={`Change ${name}`}
+								className="grid size-5 shrink-0 place-items-center rounded-md text-xs ring-1 ring-foreground/15 hover:bg-background"
+								style={{ fontFamily: value }}
+							>
+								Aa
+							</button>
+						}
+					/>
+				)}
 				{color && (
 					<label className="relative size-5 shrink-0 cursor-pointer rounded-md ring-1 ring-foreground/15" style={{ background: value }}>
 						{hex && (
@@ -372,7 +460,8 @@ export function DesignSystemTab() {
 		{ title: "Colors", tokens: snapshot.tokens.filter(([name]) => name.startsWith("--color-")) },
 		{ title: "Typography", tokens: snapshot.tokens.filter(([name]) => /^--(font|text|tracking|leading)/.test(name)) },
 		{ title: "Shape", tokens: snapshot.tokens.filter(([name]) => !/^--(color|font|text|tracking|leading)/.test(name)) },
-	].filter((group) => group.tokens.length > 0);
+	].filter((group) => group.tokens.length > 0 || group.title === "Typography");
+	const newFont = ["--font-sans", "--font-display", "--font-mono"].find((name) => !snapshot.tokens.some(([token]) => token === name));
 	const project = useStore((state) => state.project);
 	const [library, setLibrary] = useState<DesignSystem[]>([]);
 
@@ -457,14 +546,27 @@ export function DesignSystemTab() {
 					Save
 				</Button>
 			</div>
-			{groups.length === 0 && (
+			{snapshot.tokens.length === 0 && (
 				<p className="px-1 pb-2 text-sm text-muted-foreground">
 					No design tokens yet. Generate them from your frames so every screen follows one theme you can change in one place.
 				</p>
 			)}
 			{groups.map((group) => (
 				<div key={group.title} className="flex flex-col">
-					<span className="px-1 pt-3 pb-1 text-[13px] font-medium text-muted-foreground">{group.title}</span>
+					<div className="flex items-center justify-between pt-3 pb-1">
+						<span className="px-1 text-[13px] font-medium text-muted-foreground">{group.title}</span>
+						{group.title === "Typography" && newFont && (
+							<FontPicker
+								onPick={(font) => setFont(newFont, font)}
+								trigger={
+									<Button variant="ghost" size="sm" className="h-7 text-muted-foreground">
+										<PlusIcon />
+										Add font
+									</Button>
+								}
+							/>
+						)}
+					</div>
 					{group.tokens.map(([name, value]) => (
 						<TokenRow key={name} name={name} value={value} dark={snapshot.darkTokens[name]} />
 					))}

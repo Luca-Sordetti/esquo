@@ -377,11 +377,19 @@ pub fn assets(html: &str) -> Vec<String> {
 }
 
 pub fn page(project: &Project, root: &str, live: bool) -> Option<(String, u64)> {
-    let rendered = project.document.render(root)?;
+    render_page(&project.document, &project.dir, root, live)
+}
+
+fn render_page(
+    document: &crate::doc::Document,
+    dir: &std::path::Path,
+    root: &str,
+    live: bool,
+) -> Option<(String, u64)> {
+    let rendered = document.render(root)?;
     let mut html = rendered.html;
     for path in assets(&html) {
-        let Ok(modified) =
-            std::fs::metadata(project.dir.join(&path)).and_then(|meta| meta.modified())
+        let Ok(modified) = std::fs::metadata(dir.join(&path)).and_then(|meta| meta.modified())
         else {
             continue;
         };
@@ -571,7 +579,14 @@ fn route(app: &AppHandle, target: &str) -> (&'static str, &'static str, bool, Ve
             }
         }
         [root, rest @ ..] if !root.is_empty() && (rest.is_empty() || rest == ["version"]) => {
-            let Some((html, version)) = page(&project, root, true) else {
+            let rendered = match root.split_once('@') {
+                Some((root, checkpoint)) => project
+                    .checkpoint_document(checkpoint)
+                    .ok()
+                    .and_then(|document| render_page(&document, &project.dir, root, true)),
+                None => page(&project, root, true),
+            };
+            let Some((html, version)) = rendered else {
                 return not_found;
             };
             match rest.is_empty() {

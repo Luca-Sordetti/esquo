@@ -31,7 +31,7 @@ Then go straight on to building in the same turn. Never end your turn after the 
 - One screen root per route, named after the route (`/settings/billing` → "Settings / Billing"). Desktop screens are 1440 wide; mobile apps 390 wide. Use the app's real breakpoint behaviour only if the user asks for mobile too.
 - Translate the code into semantic HTML with Tailwind classes: keep the real Tailwind classes when the code uses Tailwind; convert CSS modules, styled-components or Vue/Blade styles into equivalent classes or arbitrary values. Reproduce theme tokens with arbitrary values (`bg-[#0B5CFF]`) when they are not default Tailwind colors.
 - Use the real copy from the code and the locale files. Where data comes from an API, fill realistic sample data that matches the types and the product (names, amounts, dates), never lorem ipsum.
-- Icons: draw them as inline SVG matching the icon set the code imports (lucide, heroicons…); images: reuse files from `public/` or `assets/` only if you can reference them, otherwise generate or leave a neutral placeholder block of the right size.
+- Icons: insert them with search_icons and get_icon from the icon set the code imports (lucide, heroicons, tabler…); images: reuse files from `public/` or `assets/` only if you can reference them, otherwise generate or leave a neutral placeholder block of the right size.
 - Important states as extra screens next to the page: empty state, error, open modal or drawer, logged-out, when the code clearly has them. Name them "<Screen> · <state>".
 
 ## 3. Divide the work (parallel agents)

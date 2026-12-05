@@ -2,7 +2,11 @@ import { BookmarkPlusIcon, DownloadIcon } from "@/components/icons";
 import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
 import { computedRows, isFixed } from "@/canvas/frame";
+import { SmileIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
+import { toNode } from "@/canvas/svg-html";
 import { DesignSystemTab, PagesTab } from "@/panels/layers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +18,97 @@ import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+const ICON_SETS = [
+	{ id: "", label: "All" },
+	{ id: "lucide", label: "Lucide" },
+	{ id: "tabler", label: "Tabler" },
+	{ id: "ph", label: "Phosphor" },
+	{ id: "heroicons", label: "Heroicons" },
+	{ id: "material-symbols", label: "Material" },
+];
+
+function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
+	const [open, setOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const [set, setSet] = useState("");
+	const [icons, setIcons] = useState<string[]>([]);
+	const [busy, setBusy] = useState(false);
+
+	useEffect(() => {
+		const search = query.trim();
+		if (!open || !search) return setIcons([]);
+		let stale = false;
+		const timer = setTimeout(
+			() =>
+				api
+					.searchIcons(search, set || undefined)
+					.then((found) => !stale && setIcons(found))
+					.catch((error) => toast.add({ title: "Could not search icons", description: errorMessage(error), type: "error" })),
+			250,
+		);
+		return () => {
+			stale = true;
+			clearTimeout(timer);
+		};
+	}, [open, query, set]);
+
+	return (
+		<Popover open={open} onOpenChange={setOpen}>
+			<PopoverTrigger render={<Button variant="outline" size="sm" />}>
+				<SmileIcon />
+				Icon
+			</PopoverTrigger>
+			<PopoverContent align="start" className="w-80 gap-0 p-0">
+				<div className="flex flex-col gap-2 p-2">
+					<Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search icons" className="h-8" />
+					<div className="flex flex-wrap gap-1">
+						{ICON_SETS.map((option) => (
+							<button
+								key={option.id}
+								type="button"
+								onClick={() => setSet(option.id)}
+								className={cn(
+									"h-6 rounded-full px-2 text-xs transition-colors duration-150 ease-out",
+									set === option.id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+								)}
+							>
+								{option.label}
+							</button>
+						))}
+					</div>
+				</div>
+				<div className="h-72 overflow-y-auto px-2 pb-2">
+					{icons.length === 0 && (
+						<p className="px-1 py-1.5 text-sm text-muted-foreground">
+							{query.trim() ? "No icons found." : "Type to search Iconify's open source icon sets."}
+						</p>
+					)}
+					<div className="grid grid-cols-7 gap-1">
+						{icons.map((name) => (
+							<button
+								key={name}
+								type="button"
+								title={name}
+								disabled={busy}
+								onClick={() => {
+									setBusy(true);
+									onPick(name).finally(() => {
+										setBusy(false);
+										setOpen(false);
+									});
+								}}
+								className="grid aspect-square place-items-center rounded-md transition-colors duration-150 ease-out hover:bg-muted disabled:opacity-50"
+							>
+								<img src={`https://api.iconify.design/${name.replace(":", "/")}.svg`} alt="" loading="lazy" className="size-5 dark:invert" />
+							</button>
+						))}
+					</div>
+				</div>
+			</PopoverContent>
+		</Popover>
+	);
+}
 
 function ComputedStyles({ id, part }: { id: string; part: string | null }) {
 	const root = useStore((state) => {
@@ -126,6 +221,24 @@ function Inspector() {
 		return apply({ op: "update", id: instance.id, overrides: { ...overrides, [part]: { ...overrides[part], [field]: value } } });
 	};
 
+	async function insertIcon(name: string) {
+		if (!node) return;
+		const svg = await api.iconSvg(name).catch((error) => {
+			toast.add({ title: "Could not load the icon", description: errorMessage(error), type: "error" });
+			return null;
+		});
+		const element = svg && new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+		const icon = element && toNode(element);
+		if (!icon) return;
+		delete icon.attrs?.width;
+		delete icon.attrs?.height;
+		if (node.tag !== "svg") return apply({ op: "insert", parent: node.id, node: { ...icon, class: "size-5 shrink-0" } });
+		const parent = node.parent ? snapshot.nodes.get(node.parent) : undefined;
+		if (!parent) return;
+		await apply({ op: "insert", parent: parent.id, index: parent.children.indexOf(node.id), node: { ...icon, class: node.class || "size-5 shrink-0" } });
+		await apply({ op: "delete", id: node.id });
+	}
+
 	async function apply(op: Op) {
 		if (!project) return;
 		const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
@@ -198,6 +311,7 @@ function Inspector() {
 			</FieldGroup>
 			{node.tag !== "instance" && <ComputedStyles id={selected} part={part} />}
 			<div className="flex flex-wrap gap-1.5">
+				{!part && node.tag !== "instance" && !node.text && <IconPicker onPick={insertIcon} />}
 				<Button variant="outline" size="sm" onClick={() => setSignalDraft({ nodeId: node.id, verdict: "like" })}>
 					<ThumbsUpIcon />
 					Like

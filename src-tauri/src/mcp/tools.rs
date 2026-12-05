@@ -58,7 +58,7 @@ pub fn definitions() -> Value {
                 {op:\"update\", id, tag?, class?, text? (\"\" clears), attrs? and style? (merged, null removes a key), overrides?, name?, frame?:{x,y,width,height}, page?, kind? and mode? (roots only; kind switches screen/slide/section; mode \"dark\" or \"light\" shows the frame in that color mode; to move or arrange frames, update frame and never rebuild the root)} · \
                 {op:\"move\", id, parent (null reorders a root), index?} · {op:\"delete\", id} · {op:\"duplicate\", id (a root), name?, beside?, below?}: an exact copy with new ids, the way to start a version or variation of an existing design · {op:\"make_component\", id (an element inside a screen), name, replace?: [ids of the same element copied on other screens]}: turns that element into a component root (ids kept) and puts an instance in its place and in place of each replaced element; then set overrides for what differs (the active nav link) · \
                 {op:\"add_page\", name} · {op:\"rename_page\", id, name} · {op:\"delete_page\", id} (empty pages only). Pages group roots like Figma pages: one flow or area per page. \
-                {op:\"set_tokens\", tokens:{\"--color-primary\":\"#0B5CFF\", \"--font-display\":\"'Inter', sans-serif\", \"--radius-card\":\"12px\", old:null}}: the design system as Tailwind theme variables (color, font, text, font-weight, radius, shadow, tracking, leading, spacing); every frame gets them, so classes like bg-primary or rounded-card follow the theme. A \"dark:--color-primary\" key sets that token's value for frames in dark mode, so one set of classes serves both modes; a dark:-prefixed Tailwind class also applies only in dark frames.",
+                {op:\"set_tokens\", tokens:{\"--color-primary\":\"#0B5CFF\", \"--font-display\":\"'Inter', sans-serif\", \"--radius-card\":\"12px\", old:null}}: the design system as Tailwind theme variables (color, font, text, font-weight, radius, shadow, tracking, leading, spacing); every frame gets them, so classes like bg-primary or rounded-card follow the theme. A \"dark:--color-primary\" key sets that token's value for frames in dark mode, so one set of classes serves both modes; a dark:-prefixed Tailwind class also applies only in dark frames. A \"google:Inter\" key with a weight spec (\"wght@400;500;700\" or \"wght@100..900\") loads that Google Fonts family in every frame; pair it with a --font-* token.",
             "inputSchema": { "type": "object", "properties": { "ops": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string" }, "node": node } } } }, "required": ["ops"] }
         },
         {
@@ -99,6 +99,18 @@ pub fn definitions() -> Value {
             "name": "read_skill",
             "description": "Read a skill from the index in your instructions. Always read the relevant skill before that kind of work.",
             "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "guide": { "type": "string", "description": "A sub-guide listed at the end of the skill" } }, "required": ["name"] },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "search_icons",
+            "description": "Search Iconify's open icon sets. Returns icon names like `lucide:home`. Pass `set` (e.g. `lucide`, `tabler`, `ph`, `heroicons`, `mdi`) to stay in the icon set the design already uses.",
+            "inputSchema": { "type": "object", "properties": { "query": { "type": "string", "description": "What the icon shows, in English (arrow, cart, user settings)" }, "set": { "type": "string", "description": "Comma-separated icon set prefixes" } }, "required": ["query"] },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "get_icon",
+            "description": "Get icons as ready-to-insert svg nodes (stroke/fill use currentColor, so text color classes color them). Put the returned node in edit_document as is, with your own size classes.",
+            "inputSchema": { "type": "object", "properties": { "names": { "type": "array", "items": { "type": "string" }, "description": "Icon names from search_icons, e.g. lucide:home" }, "class": { "type": "string", "description": "Tailwind classes for every icon, default `size-5 shrink-0`" } }, "required": ["names"] },
             "annotations": { "readOnlyHint": true }
         },
         {
@@ -600,6 +612,36 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                 required(args, "name")?,
                 args["guide"].as_str(),
             )?)])
+        }
+        "search_icons" => {
+            let icons =
+                crate::catalog::search_icons(required(args, "query")?, args["set"].as_str())
+                    .await?;
+            Ok(vec![text(match icons.is_empty() {
+                true => "No icons found; try a simpler English word.".to_string(),
+                false => icons.join("\n"),
+            })])
+        }
+        "get_icon" => {
+            let class = args["class"].as_str().unwrap_or("size-5 shrink-0");
+            let mut nodes = Vec::new();
+            for name in args["names"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .take(24)
+            {
+                let svg = crate::catalog::icon_svg(name).await?;
+                nodes.push(format!(
+                    "{name}: {}",
+                    crate::catalog::svg_node(&svg, class)?
+                ));
+            }
+            if nodes.is_empty() {
+                bail!("Pass at least one icon name in `names`");
+            }
+            Ok(vec![text(nodes.join("\n"))])
         }
         "get_style" => match args["name"].as_str() {
             Some(name) => Ok(vec![text(skills::style(&paths, name)?)]),

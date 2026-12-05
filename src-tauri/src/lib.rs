@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod catalog;
 pub mod codebase;
 pub mod doc;
 pub mod image;
@@ -517,6 +518,31 @@ fn paste_asset(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResu
     std::fs::create_dir_all(dir.join("assets/uploads")).map_err(fail)?;
     std::fs::write(dir.join(&asset), bytes).map_err(fail)?;
     Ok(asset)
+}
+
+#[tauri::command]
+async fn search_icons(query: String, set: Option<String>) -> CommandResult<Vec<String>> {
+    catalog::search_icons(&query, set.as_deref())
+        .await
+        .map_err(fail)
+}
+
+#[tauri::command]
+async fn icon_svg(name: String) -> CommandResult<String> {
+    catalog::icon_svg(&name).await.map_err(fail)
+}
+
+#[tauri::command]
+async fn google_fonts(paths: State<'_, Paths>) -> CommandResult<Vec<catalog::Font>> {
+    catalog::fonts(&paths.data).await.map_err(fail)
+}
+
+#[tauri::command(async)]
+fn preview_url(project_id: String, root: String, checkpoint: Option<String>) -> String {
+    match checkpoint {
+        Some(checkpoint) => preview::url(&project_id, &format!("{root}@{checkpoint}")),
+        None => preview::url(&project_id, &root),
+    }
 }
 
 #[tauri::command]
@@ -1103,6 +1129,10 @@ pub fn run() {
             attach_path,
             attach_bytes,
             paste_asset,
+            search_icons,
+            icon_svg,
+            google_fonts,
+            preview_url,
             image_data,
             search_skills,
             install_skill,

@@ -350,7 +350,10 @@ impl Document {
         } else if split {
             files.push(File {
                 path: "theme.css".to_string(),
-                content: format!("@import \"tailwindcss\";\n\n{theme}\n"),
+                content: match theme.contains("@import \"tailwindcss\"") {
+                    true => format!("{theme}\n"),
+                    false => format!("@import \"tailwindcss\";\n\n{theme}\n"),
+                },
             });
         }
         Ok(files)
