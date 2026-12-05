@@ -53,6 +53,7 @@ pub struct Rendered {
     pub next: Option<String>,
     pub html: String,
     pub theme: String,
+    pub dark: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -121,6 +122,7 @@ pub enum Op {
         frame: Option<Frame>,
         page: Option<String>,
         kind: Option<RootKind>,
+        mode: Option<String>,
     },
     Move {
         id: String,
@@ -129,6 +131,12 @@ pub enum Op {
     },
     Delete {
         id: String,
+    },
+    MakeComponent {
+        id: String,
+        name: String,
+        #[serde(default)]
+        replace: Vec<String>,
     },
 }
 
@@ -271,7 +279,7 @@ impl Document {
         (&self.nodes, &self.root, &self.pages, &self.tokens)
     }
 
-    fn tokens<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
+    fn all_tokens<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
         let mut tokens: Vec<(String, String)> = self
             .tokens
             .iter(txn)
@@ -282,6 +290,27 @@ impl Document {
             .collect();
         tokens.sort();
         tokens
+    }
+
+    fn tokens<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
+        self.all_tokens(txn)
+            .into_iter()
+            .filter(|(name, _)| !name.starts_with("dark:"))
+            .collect()
+    }
+
+    fn dark_tokens<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
+        self.all_tokens(txn)
+            .into_iter()
+            .filter_map(|(name, value)| Some((name.strip_prefix("dark:")?.to_string(), value)))
+            .collect()
+    }
+
+    fn is_dark<T: ReadTxn>(&self, txn: &T, id: &str) -> bool {
+        self.node(txn, &self.root_of(txn, id))
+            .and_then(|map| Self::string(&map, txn, "mode"))
+            .as_deref()
+            == Some("dark")
     }
 
     pub fn pages<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
@@ -749,12 +778,28 @@ impl Document {
                 frame,
                 page,
                 kind,
+                mode,
             } => {
                 let map = self.require(txn, &id)?;
                 let root = self.is_root(txn, &id);
-                if (name.is_some() || frame.is_some() || page.is_some() || kind.is_some()) && !root
+                if (name.is_some()
+                    || frame.is_some()
+                    || page.is_some()
+                    || kind.is_some()
+                    || mode.is_some())
+                    && !root
                 {
-                    bail!("`name`, `frame`, `page` and `kind` only apply to root nodes");
+                    bail!("`name`, `frame`, `page`, `kind` and `mode` only apply to root nodes");
+                }
+                match mode.as_deref() {
+                    Some("dark") => {
+                        map.insert(txn, "mode", any("dark"));
+                    }
+                    Some("light") => {
+                        map.remove(txn, "mode");
+                    }
+                    Some(other) => bail!("Invalid mode `{other}`: use \"light\" or \"dark\""),
+                    None => {}
                 }
                 if let Some(kind) = kind {
                     let current = Self::string(&map, txn, "kind");
@@ -893,13 +938,17 @@ impl Document {
             }
             Op::SetTokens { tokens } => {
                 for (name, value) in &tokens {
-                    let valid = name.strip_prefix("--").is_some_and(|rest| {
-                        rest.chars()
-                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-                            && TOKEN_NAMESPACES.iter().any(|space| {
-                                rest == *space || rest.starts_with(&format!("{space}-"))
-                            })
-                    });
+                    let valid = name
+                        .strip_prefix("dark:")
+                        .unwrap_or(name)
+                        .strip_prefix("--")
+                        .is_some_and(|rest| {
+                            rest.chars()
+                                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                                && TOKEN_NAMESPACES.iter().any(|space| {
+                                    rest == *space || rest.starts_with(&format!("{space}-"))
+                                })
+                        });
                     if !valid {
                         bail!(
                             "Invalid token `{name}`: use a Tailwind theme variable such as --color-primary, --font-display or --radius-card"
@@ -983,6 +1032,95 @@ impl Document {
                 map.insert(txn, "parent", any(parent));
                 created.push(id);
             }
+            Op::MakeComponent { id, name, replace } => {
+                let map = self.require(txn, &id)?;
+                if self.is_root(txn, &id) {
+                    bail!(
+                        "`{id}` is already a root; make_component takes an element inside a screen"
+                    );
+                }
+                if Self::string(&map, txn, "tag").as_deref() == Some("instance") {
+                    bail!("`{id}` is already an instance");
+                }
+                let mut covered = Vec::new();
+                self.descendants(txn, &id, &mut covered);
+                let mut targets = vec![id.clone()];
+                for other in &replace {
+                    self.require(txn, other)?;
+                    let mut nested = Vec::new();
+                    self.descendants(txn, other, &mut nested);
+                    if self.is_root(txn, other)
+                        || covered.contains(other)
+                        || nested.iter().any(|node| targets.contains(node))
+                    {
+                        bail!(
+                            "`{other}` cannot be replaced: pass elements inside screens that do not contain each other"
+                        );
+                    }
+                    covered.extend(nested);
+                    targets.push(other.clone());
+                }
+                let source = self.root_of(txn, &id);
+                let source_map = self.require(txn, &source)?;
+                let width = Self::frame(&source_map, txn).map_or(1440.0, |frame| frame.width);
+                let page = self.page_of(txn, &source_map);
+                let node = self
+                    .node_json(txn, &id)
+                    .ok_or_else(|| anyhow!("No node `{id}`"))?;
+                let slots: Vec<(String, u32)> = targets
+                    .iter()
+                    .map(|target| {
+                        let parent = self
+                            .node(txn, target)
+                            .and_then(|map| Self::string(&map, txn, "parent"))
+                            .unwrap_or_default();
+                        let index = self
+                            .node(txn, &parent)
+                            .and_then(|map| Self::children_ref(&map, txn))
+                            .and_then(|children| {
+                                Self::ids(&children, txn)
+                                    .iter()
+                                    .position(|child| child == target)
+                            })
+                            .unwrap_or(0) as u32;
+                        (parent, index)
+                    })
+                    .collect();
+                for target in &targets {
+                    self.apply_op(txn, Op::Delete { id: target.clone() })?;
+                }
+                self.apply_op(
+                    txn,
+                    Op::AddRoot {
+                        kind: RootKind::Component,
+                        name,
+                        frame: Some(Frame {
+                            x: 0.0,
+                            y: 0.0,
+                            width,
+                            height: 0.0,
+                        }),
+                        page: Some(page),
+                        beside: Some(source),
+                        below: None,
+                        node: serde_json::from_value(node)?,
+                    },
+                )?;
+                for (parent, index) in slots {
+                    let instance = serde_json::from_value(
+                        serde_json::json!({ "tag": "instance", "component": id }),
+                    )?;
+                    created.extend(self.apply_op(
+                        txn,
+                        Op::Insert {
+                            parent,
+                            index: Some(index),
+                            node: instance,
+                        },
+                    )?);
+                }
+                created.push(id);
+            }
             Op::Delete { id } => {
                 let map = self.require(txn, &id)?;
                 let mut removed = Vec::new();
@@ -1043,7 +1181,16 @@ impl Document {
                 "Design tokens (Tailwind theme variables; use their classes, e.g. --color-primary → bg-primary, --font-display → font-display, --radius-card → rounded-card):\n{}",
                 tokens
                     .iter()
-                    .map(|(name, value)| format!("{name}: {value}"))
+                    .map(|(name, value)| {
+                        match self
+                            .dark_tokens(&txn)
+                            .into_iter()
+                            .find(|(dark, _)| dark == name)
+                        {
+                            Some((_, dark)) => format!("{name}: {value} (dark: {dark})"),
+                            None => format!("{name}: {value}"),
+                        }
+                    })
                     .collect::<Vec<_>>()
                     .join("\n")
             ),
@@ -1070,8 +1217,12 @@ impl Document {
                             ),
                             false => String::new(),
                         };
+                        let mode = match self.is_dark(&txn, id) {
+                            true => ", dark mode",
+                            false => "",
+                        };
                         Some(format!(
-                            "- {id} {} \"{}\" at {},{} size {}x{}{mobile} ({} nodes)",
+                            "- {id} {} \"{}\" at {},{} size {}x{}{mobile}{mode} ({} nodes)",
                             Self::string(&map, &txn, "kind").unwrap_or_default(),
                             Self::string(&map, &txn, "name").unwrap_or_default(),
                             frame.x,
@@ -1139,18 +1290,27 @@ impl Document {
         let mut html = String::new();
         self.write_html(&txn, id, 0, false, None, usize::MAX, &mut html);
         Some(
-            serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": self.theme(&txn) }),
+            serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": self.theme(&txn), "dark": self.is_dark(&txn, id) }),
         )
     }
 
     fn theme<T: ReadTxn>(&self, txn: &T) -> String {
-        let theme = self
-            .tokens(txn)
-            .iter()
-            .map(|(name, value)| format!("{name}: {value};"))
-            .collect::<Vec<_>>()
-            .join(" ");
-        format!("@theme {{ {theme} }}")
+        let declare = |tokens: Vec<(String, String)>| {
+            tokens
+                .iter()
+                .map(|(name, value)| format!("{name}: {value};"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let dark = self.dark_tokens(txn);
+        let overrides = match dark.is_empty() {
+            true => String::new(),
+            false => format!(" .dark {{ {} }}", declare(dark)),
+        };
+        format!(
+            "@custom-variant dark (&:where(.dark, .dark *)); @theme {{ {} }}{overrides}",
+            declare(self.tokens(txn))
+        )
     }
 
     pub fn layout(&self) -> Value {
@@ -1235,6 +1395,7 @@ impl Document {
             next: neighbor(1),
             html,
             theme: self.theme(&txn),
+            dark: self.is_dark(&txn, id),
         })
     }
 
@@ -1479,7 +1640,7 @@ impl Document {
     pub fn design_system(&self) -> Value {
         let txn = self.doc.transact();
         let tokens: JsonMap<String, Value> = self
-            .tokens(&txn)
+            .all_tokens(&txn)
             .into_iter()
             .map(|(name, value)| (name, Value::String(value)))
             .collect();

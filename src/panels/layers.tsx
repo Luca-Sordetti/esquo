@@ -1,4 +1,4 @@
-import { BookmarkPlusIcon, LibraryIcon, PresentationIcon, SquareDashedIcon, TypeIcon } from "@/components/icons";
+import { BookmarkPlusIcon, LibraryIcon, MoonIcon, PresentationIcon, SquareDashedIcon, TypeIcon } from "@/components/icons";
 import {
 	ChevronRightIcon,
 	ComponentIcon,
@@ -291,10 +291,12 @@ export function PagesTab() {
 	);
 }
 
-function TokenRow({ name, value }: { name: string; value: string }) {
+function TokenRow({ name, value, dark }: { name: string; value: string; dark?: string }) {
 	const color = name.startsWith("--color-");
 	const hex = /^#[0-9a-f]{6}$/i.test(value);
 	const set = (next: string | null) => next !== value && apply([{ op: "set_tokens", tokens: { [name]: next } }]);
+	const setDark = (next: string | null) => next !== dark && apply([{ op: "set_tokens", tokens: { [`dark:${name}`]: next } }]);
+	const darkHex = /^#[0-9a-f]{6}$/i.test(dark ?? value);
 
 	return (
 		<ContextMenu>
@@ -312,6 +314,27 @@ function TokenRow({ name, value }: { name: string; value: string }) {
 						)}
 					</label>
 				)}
+				{color && (
+					<label
+						title={dark ? `Dark mode: ${dark}` : "Set a dark mode value"}
+						className={cn(
+							"relative size-5 shrink-0 cursor-pointer rounded-md",
+							dark ? "ring-1 ring-foreground/15" : "border border-dashed border-muted-foreground/50",
+						)}
+						style={{ background: dark }}
+					>
+						{!dark && <MoonIcon className="absolute inset-0.5 size-3.5 text-muted-foreground" />}
+						{darkHex && (
+							<input
+								type="color"
+								aria-label={`Change the dark mode value of ${name}`}
+								defaultValue={dark ?? value}
+								onChange={(event) => setDark(event.target.value)}
+								className="absolute inset-0 size-full cursor-pointer opacity-0"
+							/>
+						)}
+					</label>
+				)}
 				<Truncated text={name.replace(/^--(color|font|radius|shadow)-/, "")} className="w-24 shrink-0 text-[13px]" />
 				<input
 					key={value}
@@ -322,8 +345,12 @@ function TokenRow({ name, value }: { name: string; value: string }) {
 					className="min-w-0 flex-1 bg-transparent font-mono text-xs text-muted-foreground outline-none focus:text-foreground"
 				/>
 			</ContextMenuTrigger>
-			<ContextMenuContent className="w-44">
-				<ContextMenuItem variant="destructive" onClick={() => set(null)}>
+			<ContextMenuContent className="w-48">
+				{dark && <ContextMenuItem onClick={() => setDark(null)}>Remove dark value</ContextMenuItem>}
+				<ContextMenuItem
+					variant="destructive"
+					onClick={() => apply([{ op: "set_tokens", tokens: dark ? { [name]: null, [`dark:${name}`]: null } : { [name]: null } }])}
+				>
 					Delete token
 				</ContextMenuItem>
 			</ContextMenuContent>
@@ -388,7 +415,7 @@ export function DesignSystemTab() {
 
 	return (
 		<>
-			<div className="flex h-9 items-center justify-between pl-1">
+			<div className="flex h-9 items-center justify-between">
 				<span className="text-[15px] font-medium">{project?.name ? `${project.name} theme` : "Theme"}</span>
 				<Button variant="ghost" size="sm" disabled={running} onClick={generate}>
 					<SparklesIcon />
@@ -439,7 +466,7 @@ export function DesignSystemTab() {
 				<div key={group.title} className="flex flex-col">
 					<span className="px-1 pt-3 pb-1 text-[13px] font-medium text-muted-foreground">{group.title}</span>
 					{group.tokens.map(([name, value]) => (
-						<TokenRow key={name} name={name} value={value} />
+						<TokenRow key={name} name={name} value={value} dark={snapshot.darkTokens[name]} />
 					))}
 				</div>
 			))}

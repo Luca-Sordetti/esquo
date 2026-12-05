@@ -97,6 +97,7 @@ export type Op =
 			attrs?: Record<string, unknown>;
 			overrides?: Record<string, unknown>;
 			page?: string;
+			mode?: "light" | "dark";
 	  }
 	| { op: "move"; id: string; parent: string | null; index?: number }
 	| { op: "delete"; id: string }

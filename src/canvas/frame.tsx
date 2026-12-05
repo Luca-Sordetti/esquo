@@ -2,7 +2,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import tailwind from "@tailwindcss/browser?raw";
 import { toSvg } from "html-to-image";
 import { BookmarkPlusIcon } from "@/components/icons";
-import { ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
+import { MoonIcon, SunIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -194,6 +194,7 @@ export async function capture(
 		if (!doc || !mount) throw new Error("Could not render the frame");
 		doc.documentElement.style.setProperty("--screen-h", `${viewport}px`);
 		doc.documentElement.toggleAttribute("data-screen", isFixed(root));
+		doc.documentElement.classList.toggle("dark", root.mode === "dark");
 		doc.documentElement.style.setProperty("--screen-w", `${frameWidth}px`);
 		const theme = doc.getElementById("theme");
 		if (theme) theme.textContent = snapshot.theme;
@@ -477,8 +478,9 @@ export const Frame = memo(function Frame({
 		if (mobile) screenHeight = MOBILE_HEIGHT;
 		html.style.setProperty("--screen-h", `${screenHeight}px`);
 		html.toggleAttribute("data-screen", isFixed(root));
+		html.classList.toggle("dark", root.mode === "dark");
 		html.style.setProperty("--screen-w", `${mobile ? MOBILE_WIDTH : root.frame.width}px`);
-	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height]);
+	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height, root?.mode]);
 
 	useEffect(() => {
 		const theme = ref.current?.contentDocument?.getElementById("theme");
@@ -753,6 +755,20 @@ export const Frame = memo(function Frame({
 					</span>
 				)}
 				<div className="pointer-events-none ml-auto flex items-center text-transparent transition-colors group-hover/frame:pointer-events-auto group-hover/frame:text-muted-foreground [&_button]:text-inherit [&_button:hover]:text-foreground">
+					{!mobile && (root.mode === "dark" || Object.keys(snapshot.darkTokens).length > 0 || signature.includes("dark:")) && (
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							aria-label={root.mode === "dark" ? "Show in light mode" : "Show in dark mode"}
+							title={root.mode === "dark" ? "Show in light mode" : "Show in dark mode"}
+							onClick={() => {
+								const { project } = useStore.getState();
+								if (project) api.applyOps(project.id, [{ op: "update", id, mode: root.mode === "dark" ? "light" : "dark" }]);
+							}}
+						>
+							{root.mode === "dark" ? <SunIcon /> : <MoonIcon />}
+						</Button>
+					)}
 					<Button variant="ghost" size="icon-xs" aria-label="I like this" onClick={() => setSignalDraft({ nodeId: id, verdict: "like" })}>
 						<ThumbsUpIcon />
 					</Button>

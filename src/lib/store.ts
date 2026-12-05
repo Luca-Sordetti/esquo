@@ -21,11 +21,19 @@ export type DocNode = {
 	name?: string;
 	frame?: Frame;
 	page?: string;
+	mode?: "dark";
 };
 
 export type Page = { id: string; name: string };
 
-export type Snapshot = { roots: string[]; nodes: Map<string, DocNode>; pages: Page[]; tokens: [string, string][]; theme: string };
+export type Snapshot = {
+	roots: string[];
+	nodes: Map<string, DocNode>;
+	pages: Page[];
+	tokens: [string, string][];
+	darkTokens: Record<string, string>;
+	theme: string;
+};
 
 export function pageOf(snapshot: Snapshot, root: string) {
 	const page = snapshot.nodes.get(root)?.page;
@@ -87,7 +95,7 @@ export async function loadChat(projectId: string, chatId: string) {
 
 export const liveChats = new Map<string, { projectId: string; chat: Chat }>();
 
-const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], theme: "" };
+const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], darkTokens: {}, theme: "" };
 
 export function newChat(previous?: Chat): Chat {
 	const { settings, models } = useStore.getState();
@@ -163,14 +171,19 @@ function read(doc: Y.Doc): Snapshot {
 			name: node.get("name") as string | undefined,
 			frame: node.get("frame") as Frame | undefined,
 			page: node.get("page") as string | undefined,
+			mode: node.get("mode") === "dark" ? "dark" : undefined,
 		});
 	});
 	const pages = [...doc.getMap<{ name: string; order: number }>("pages").entries()]
 		.sort(([, a], [, b]) => a.order - b.order)
 		.map(([id, page]) => ({ id, name: page.name }));
-	const tokens = [...doc.getMap<string>("tokens").entries()].sort(([a], [b]) => a.localeCompare(b));
-	const theme = tokens.length > 0 ? `@theme { ${tokens.map(([name, value]) => `${name}: ${value};`).join(" ")} }` : "";
-	return { roots: doc.getArray<string>("root").toArray(), nodes, pages: pages.length > 0 ? pages : defaultPages, tokens, theme };
+	const entries = [...doc.getMap<string>("tokens").entries()].sort(([a], [b]) => a.localeCompare(b));
+	const tokens = entries.filter(([name]) => !name.startsWith("dark:"));
+	const darkTokens = Object.fromEntries(entries.flatMap(([name, value]) => (name.startsWith("dark:") ? [[name.slice(5), value]] : [])));
+	const declare = (list: [string, string][]) => list.map(([name, value]) => `${name}: ${value};`).join(" ");
+	const dark = Object.entries(darkTokens);
+	const theme = `@custom-variant dark (&:where(.dark, .dark *)); @theme { ${declare(tokens)} }${dark.length > 0 ? ` .dark { ${declare(dark)} }` : ""}`;
+	return { roots: doc.getArray<string>("root").toArray(), nodes, pages: pages.length > 0 ? pages : defaultPages, tokens, darkTokens, theme };
 }
 
 export const useStore = create<State>((set, get) => ({

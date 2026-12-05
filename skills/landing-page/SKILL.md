@@ -9,10 +9,9 @@ A landing page has one job: make a specific visitor understand what this is, bel
 
 ## Structure on the canvas
 
-- Build the page as one `section` root per page section (name them `Hero`, `Logos`, `Features`, ...), each 1440 wide with auto height, stacked vertically by frame `y` (previous y + previous height + 0; leave no gap between sections of one page). Use a `screen` root (1440x900) only when the user asks for an above-the-fold mock.
-- Alternative: one tall `section` root named after the page, with each page section as a direct child `<section>`. Prefer this when the page has under 8 sections; it keeps spacing consistent.
-- Build the nav, buttons, feature item, pricing card, testimonial and footer column as `component` roots first when they repeat 3+ times. Read the `design-system` skill for the instance/override mechanics.
-- Mobile version: a separate set at width 390, same section order, built after desktop is approved.
+- Build the whole page as one `screen` root named after the page (`Home`, `Pricing`), 1440 wide; its height grows with the content. Each page section is a direct child `<section>` added as its own insert op. Never split one page across several roots (`About – Top`, `About – Bottom`, `Part 2`), however long it gets.
+- Build the nav and footer as `component` roots first, always, and place them as instances (overrides mark the active nav link per page); buttons, feature items, pricing cards and testimonials become components when they repeat 3+ times. Existing plain headers or footers are converted with `make_component`. Read the `design-system` skill for the instance/override mechanics.
+- Mobile version: the canvas renders the same screen at 390 px beside it, so build mobile-first (base classes for phones, `md:`/`lg:` for larger) and check both views; never add a separate mobile root.
 
 ## Section order (default, cut what the product does not need)
 

@@ -87,6 +87,7 @@ struct Writer<'a, T: ReadTxn> {
     split: bool,
     names: HashMap<String, String>,
     used: Vec<String>,
+    dark: Option<String>,
 }
 
 impl<T: ReadTxn> Writer<'_, T> {
@@ -148,7 +149,10 @@ impl<T: ReadTxn> Writer<'_, T> {
                 .map(str::to_string)
                 .or_else(|| Document::string(&map, self.txn, key))
         };
-        let class = field("class").unwrap_or_default();
+        let mut class = field("class").unwrap_or_default();
+        if self.dark.as_deref() == Some(id) && self.format != Format::Html {
+            class = format!("dark {class}").trim().to_string();
+        }
         let text = field("text");
         let mut attrs = Document::object(&map, self.txn, "attrs");
         if let Some(extra) = patch
@@ -315,6 +319,7 @@ impl Document {
             split,
             names: HashMap::new(),
             used: Vec::new(),
+            dark: self.is_dark(&txn, root).then(|| root.to_string()),
         };
         let name = writer.name(root);
         let mut files = vec![writer.file(root, &name)];
@@ -335,7 +340,12 @@ impl Document {
                 &Document::string(&self.require(&txn, root)?, &txn, "name").unwrap_or_default(),
             );
             files[0].content = format!(
-                "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>{title}</title>\n  <script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n  <style type=\"text/tailwindcss\">\n    {theme}\n  </style>\n</head>\n<body>\n{body}</body>\n</html>\n"
+                "<!doctype html>\n<html lang=\"en\"{}>\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>{title}</title>\n  <script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n  <style type=\"text/tailwindcss\">\n    {theme}\n  </style>\n</head>\n<body>\n{body}</body>\n</html>\n",
+                if self.is_dark(&txn, root) {
+                    " class=\"dark\""
+                } else {
+                    ""
+                }
             );
         } else if split {
             files.push(File {
