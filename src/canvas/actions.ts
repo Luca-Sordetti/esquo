@@ -435,3 +435,25 @@ export async function pasteClipboard(data: DataTransfer | null) {
 		toast.add({ title: "Could not paste", description: errorMessage(error), type: "error" });
 	}
 }
+
+export async function pickFigmaFile() {
+	const path = await open({ filters: [{ name: "Figma file", extensions: ["fig"] }], title: "Choose a Figma file to import" });
+	return typeof path === "string" ? path : null;
+}
+
+export async function importFigma(projectId: string, path: string) {
+	const progress = toast.add({ title: `Importing ${path.split("/").pop()}…`, type: "loading", timeout: 0 });
+	try {
+		const report = await api.importFigma(projectId, path);
+		const pages = `${report.pages} page${report.pages === 1 ? "" : "s"}`;
+		const frames = `${report.frames} frame${report.frames === 1 ? "" : "s"}`;
+		toast.update(progress, {
+			title: `Imported ${frames} on ${pages}`,
+			description: report.failed.length > 0 ? `${report.failed.length} could not be imported: ${report.failed[0]}` : undefined,
+			type: report.frames > 0 ? "success" : "error",
+			timeout: 6000,
+		});
+	} catch (error) {
+		toast.update(progress, { title: "Could not import the Figma file", description: errorMessage(error), type: "error", timeout: 6000 });
+	}
+}

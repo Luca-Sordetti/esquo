@@ -127,6 +127,7 @@ export const api = {
 	defaultLocation: () => invoke<string>("default_location"),
 	createProject: (name: string, location: string) => invoke<ProjectMeta>("create_project", { name, location }),
 	importProject: (path: string) => invoke<ProjectMeta>("import_project", { path }),
+	importFigma: (projectId: string, path: string) => invoke<{ pages: number; frames: number; failed: string[] }>("import_figma", { projectId, path }),
 	pendingOpen: () => invoke<ProjectMeta | null>("pending_open"),
 	reportHeight: (projectId: string, id: string, height: number) => invoke<void>("report_height", { projectId, id, height }),
 	writeExport: (path: string, data: string) => invoke<void>("write_export", { path, data }),

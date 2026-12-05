@@ -1,6 +1,6 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { FolderCodeIcon, UnlinkIcon } from "@/components/icons";
+import { FolderCodeIcon, PenToolIcon, UnlinkIcon } from "@/components/icons";
 import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, Undo2Icon } from "@/components/icons";
 import { AgentPanel } from "@/agent/agent-panel";
 import { Rail } from "@/components/rail";
@@ -22,7 +22,7 @@ import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
-import { copyFrames, deleteSelection, pasteClipboard, previewScreen, shareScreens } from "@/canvas/actions";
+import { copyFrames, deleteSelection, importFigma, pasteClipboard, pickFigmaFile, previewScreen, shareScreens } from "@/canvas/actions";
 import { toggleComments, useComments } from "@/canvas/comments";
 import { api, errorMessage, type ProjectMeta, type ShareState } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -141,19 +141,33 @@ function DesignTitleBar({
 		<TitleBar
 			leadingClassName={cn("transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none", chat ? "w-104" : "w-50")}
 			projectMenu={
-				<DropdownMenuItem
-					disabled={running}
-					onClick={async () => {
-						const folder = await openDialog({ directory: true, title: "Choose the project folder to import" });
-						if (typeof folder === "string") importCodebase(folder);
-					}}
-				>
-					<FolderCodeIcon />
-					<div className="flex flex-col">
-						<span>Import from codebase…</span>
-						<span className="text-xs text-muted-foreground">Rebuild every page from its source code</span>
-					</div>
-				</DropdownMenuItem>
+				<>
+					<DropdownMenuItem
+						disabled={running}
+						onClick={async () => {
+							const folder = await openDialog({ directory: true, title: "Choose the project folder to import" });
+							if (typeof folder === "string") importCodebase(folder);
+						}}
+					>
+						<FolderCodeIcon />
+						<div className="flex flex-col">
+							<span>Import from codebase…</span>
+							<span className="text-xs text-muted-foreground">Rebuild every page from its source code</span>
+						</div>
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						onClick={async () => {
+							const path = await pickFigmaFile();
+							if (path) importFigma(project.id, path);
+						}}
+					>
+						<PenToolIcon />
+						<div className="flex flex-col">
+							<span>Import Figma file…</span>
+							<span className="text-xs text-muted-foreground">Add the pages and frames of a .fig file</span>
+						</div>
+					</DropdownMenuItem>
+				</>
 			}
 			actions={
 				<>

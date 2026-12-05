@@ -2,6 +2,7 @@ pub mod agent;
 pub mod catalog;
 pub mod codebase;
 pub mod doc;
+pub mod fig;
 pub mod image;
 pub mod mcp;
 pub mod memory;
@@ -518,6 +519,122 @@ fn paste_asset(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResu
     std::fs::create_dir_all(dir.join("assets/uploads")).map_err(fail)?;
     std::fs::write(dir.join(&asset), bytes).map_err(fail)?;
     Ok(asset)
+}
+
+#[derive(serde::Serialize)]
+struct FigmaImport {
+    pages: usize,
+    frames: usize,
+    failed: Vec<String>,
+}
+
+#[tauri::command]
+async fn import_figma(
+    app: AppHandle,
+    paths: State<'_, Paths>,
+    projects: State<'_, Projects>,
+    project_id: String,
+    path: String,
+) -> CommandResult<FigmaImport> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    let dir = project.dir.clone();
+    let source = PathBuf::from(&path);
+    let imported = tokio::task::spawn_blocking(move || fig::read(&source, &dir))
+        .await
+        .map_err(fail)?
+        .map_err(fail)?;
+    let google = catalog::fonts(&paths.data).await.unwrap_or_default();
+    let tokens: serde_json::Map<String, Value> = imported
+        .fonts
+        .iter()
+        .filter_map(|family| {
+            google
+                .iter()
+                .find(|font| font.family.eq_ignore_ascii_case(family))
+        })
+        .map(|font| (format!("google:{}", font.family), json!(font.spec)))
+        .collect();
+    let previous: Vec<String> = {
+        use yrs::Transact;
+        let txn = project.document.doc.transact();
+        project
+            .document
+            .pages(&txn)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    };
+    let replace = project.document.roots().is_empty();
+    let mut failed = Vec::new();
+    if !tokens.is_empty() {
+        project.edit(
+            vec![json!({ "op": "set_tokens", "tokens": tokens })],
+            doc::LOCAL,
+        );
+    }
+    let pages = project.edit(
+        imported
+            .pages
+            .iter()
+            .map(|page| json!({ "op": "add_page", "name": page.name }))
+            .collect(),
+        doc::LOCAL,
+    );
+    let mut frames = 0;
+    for (index, page) in imported.pages.iter().enumerate() {
+        let Some(page_id) = pages
+            .applied
+            .iter()
+            .find(|applied| applied.index == index)
+            .and_then(|applied| applied.ids.first())
+        else {
+            continue;
+        };
+        let left = page
+            .roots
+            .iter()
+            .map(|root| root.x)
+            .fold(f64::INFINITY, f64::min);
+        let top = page
+            .roots
+            .iter()
+            .map(|root| root.y)
+            .fold(f64::INFINITY, f64::min);
+        let mut ops = Vec::new();
+        for root in &page.roots {
+            let frame = json!({ "x": root.x - left, "y": root.y - top, "width": root.width, "height": root.height });
+            ops.push(json!({ "op": "add_root", "kind": root.kind, "name": root.name, "page": page_id, "frame": frame, "node": root.node }));
+            ops.push(json!({ "op": "update", "id": root.node["id"], "frame": frame }));
+        }
+        let report = project.edit(ops, doc::LOCAL);
+        frames += report
+            .applied
+            .iter()
+            .filter(|applied| applied.index % 2 == 0)
+            .count();
+        for error in report.failed.iter().filter(|failed| failed.index % 2 == 0) {
+            failed.push(format!(
+                "{}: {}",
+                page.roots[error.index / 2].name,
+                error.error
+            ));
+        }
+    }
+    if replace && frames > 0 {
+        project.edit(
+            previous
+                .iter()
+                .map(|id| json!({ "op": "delete_page", "id": id }))
+                .collect(),
+            doc::LOCAL,
+        );
+    }
+    share::schedule(&app, &project_id);
+    Ok(FigmaImport {
+        pages: imported.pages.len(),
+        frames,
+        failed,
+    })
 }
 
 #[tauri::command]
@@ -1130,6 +1247,7 @@ pub fn run() {
             attach_bytes,
             paste_asset,
             search_icons,
+            import_figma,
             icon_svg,
             google_fonts,
             preview_url,

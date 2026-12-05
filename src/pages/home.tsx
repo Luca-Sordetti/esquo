@@ -14,7 +14,8 @@ import {
 	PresentationIcon,
 	SmartphoneIcon,
 } from "@/components/icons";
-import { ArrowUpIcon, ChevronDownIcon, FileIcon, PlusIcon, ScanIcon, Trash2Icon, XIcon } from "@/components/icons";
+import { ArrowUpIcon, ChevronDownIcon, FileIcon, PenToolIcon, PlusIcon, ScanIcon, Trash2Icon, XIcon } from "@/components/icons";
+import { importFigma, pickFigmaFile } from "@/canvas/actions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { importCodebase, newChat, type Part, send } from "@/agent/chat";
 import { AgentsPicker, ModelPicker } from "@/agent/composer";
@@ -179,6 +180,19 @@ export function HomePage() {
 	async function importFolder() {
 		const folder = await openFile({ directory: true, title: "Choose the project folder to import" });
 		if (typeof folder === "string") start(folder.split("/").filter(Boolean).pop() ?? "Import", () => importCodebase(folder));
+	}
+
+	async function importFigmaFile() {
+		const path = await pickFigmaFile();
+		if (path)
+			start(
+				path
+					.split("/")
+					.pop()
+					?.replace(/\.fig$/i, "")
+					.trim() || "Figma import",
+				(project) => importFigma(project.id, path),
+			);
 	}
 
 	async function recreateScreenshot() {
@@ -416,6 +430,7 @@ export function HomePage() {
 						<div className="mt-4 flex flex-wrap justify-center gap-2">
 							{[
 								{ label: "Import from codebase", icon: FolderCodeIcon, onClick: importFolder, disabled: starting },
+								{ label: "Import Figma file", icon: PenToolIcon, onClick: importFigmaFile, disabled: starting },
 								{ label: "Recreate a screenshot", icon: ScanIcon, onClick: recreateScreenshot, disabled: starting },
 								{ label: "Open project…", icon: FolderOpenIcon, onClick: openExisting, disabled: false },
 							].map((action) => (

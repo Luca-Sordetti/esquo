@@ -217,6 +217,9 @@ pub struct Document {
 
 const DEFAULT_PAGE: &str = "page";
 const GOOGLE_FONT: &str = "google:";
+const INLINE_TAGS: [&str; 14] = [
+    "span", "br", "strong", "em", "b", "i", "a", "code", "small", "sub", "sup", "mark", "s", "u",
+];
 const TOKEN_NAMESPACES: [&str; 9] = [
     "color",
     "font",
@@ -1866,6 +1869,25 @@ impl Document {
             return;
         }
         let children = Self::children(&map, txn);
+        let inline = text.is_none()
+            && !children.is_empty()
+            && children.iter().all(|child| {
+                self.node(txn, child).is_some_and(|node| {
+                    Self::children(&node, txn).is_empty()
+                        && Self::string(&node, txn, "tag")
+                            .is_some_and(|tag| INLINE_TAGS.contains(&tag.as_str()))
+                })
+            });
+        if inline {
+            out.push('>');
+            for child in children {
+                let mut part = String::new();
+                self.write_html(txn, &child, 0, ids, overrides, collapse, &mut part);
+                out.push_str(part.trim_end_matches('\n'));
+            }
+            out.push_str(&format!("</{tag}>\n"));
+            return;
+        }
         match (&text, children.is_empty()) {
             (Some(text), true) => out.push_str(&format!(">{}</{tag}>\n", escape(text))),
             (None, true) => out.push_str(&format!("></{tag}>\n")),

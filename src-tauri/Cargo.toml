@@ -29,6 +29,8 @@ tauri-plugin-process = "2"
 tauri-plugin-clipboard-manager = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 roxmltree = "0.21"
+flate2 = "1.1.11"
+ruzstd = "0.9.1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
