@@ -86,6 +86,16 @@ export type DesignSystem = {
 	components: { name: string; width: number; node: unknown }[];
 };
 
+export type NodeInput = {
+	id?: string;
+	tag: string;
+	class?: string;
+	text?: string;
+	attrs?: Record<string, string>;
+	style?: Record<string, string>;
+	children?: NodeInput[];
+};
+
 export type Op =
 	| {
 			op: "update";
@@ -99,6 +109,7 @@ export type Op =
 			page?: string;
 			mode?: "light" | "dark";
 	  }
+	| { op: "add_root"; kind: RootKind; name: string; frame?: Frame; page?: string; node: NodeInput }
 	| { op: "move"; id: string; parent: string | null; index?: number }
 	| { op: "delete"; id: string }
 	| { op: "add_page"; name: string }
@@ -146,6 +157,8 @@ export const api = {
 		const extension = named ?? ({ "video/quicktime": "mov", "image/jpeg": "jpg" }[file.type] || file.type.split("/")[1]);
 		return invoke<Attached>("attach_bytes", new Uint8Array(await file.arrayBuffer()), { headers: { project: projectId, extension } });
 	},
+	pasteAsset: async (projectId: string, data: Blob, extension: string) =>
+		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension } }),
 	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),
 	installSkill: (source: string, skill: string) => invoke<string>("install_skill", { source, skill }),
 	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),

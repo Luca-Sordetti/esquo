@@ -443,7 +443,7 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                         })
                         .collect();
                     content.push(text(format!(
-                        "Accessibility issues to fix (node id: issue; inside an instance fix the component or set overrides):\n{}",
+                        "Accessibility and consistency issues to fix (node id: issue; inside an instance fix the component or set overrides):\n{}",
                         lines.join("\n")
                     )));
                 }

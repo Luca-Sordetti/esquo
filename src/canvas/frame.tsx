@@ -10,6 +10,7 @@ import { agentColors } from "@/agent/chat";
 import { useComments } from "@/canvas/comments";
 import { Truncated } from "@/components/truncated";
 import { audit } from "@/canvas/audit";
+import { consistency } from "@/canvas/consistency";
 import { toVector } from "@/canvas/vector";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, type Snapshot, snapshotOf, useStore } from "@/lib/store";
@@ -23,6 +24,8 @@ const svgNamespace = "http://www.w3.org/2000/svg";
 export const MOBILE_WIDTH = 390;
 export const MOBILE_HEIGHT = 844;
 export const MOBILE_GAP = 80;
+
+export const pointer: { client: { x: number; y: number } | null; at: (() => { x: number; y: number }) | null } = { client: null, at: null };
 
 export function isResponsive(node: { kind?: string; frame?: { width: number } } | undefined) {
 	return node?.kind === "screen" && (node.frame?.width ?? 0) >= 1024;
@@ -158,7 +161,7 @@ export async function capture(
 	format: "png" | "jpeg" = "png",
 	pixelRatio = 1,
 	mobile = false,
-	options: { measure?: boolean; audit?: boolean; vector?: boolean; project?: string } = {},
+	options: { measure?: boolean; audit?: boolean; consistency?: boolean; vector?: boolean; project?: string } = {},
 ) {
 	const previous = captures;
 	let release = () => {};
@@ -229,7 +232,7 @@ export async function capture(
 			),
 			new Promise((resolve) => setTimeout(resolve, 5000)),
 		]);
-		if (options.audit) return JSON.stringify(audit(target));
+		if (options.audit) return JSON.stringify([...audit(target), ...(options.consistency ? consistency(snapshot, id) : [])]);
 		if (options.measure) {
 			const origin = target.getBoundingClientRect();
 			const round = (value: number) => Math.round(value * 100) / 100;
@@ -613,6 +616,11 @@ export const Frame = memo(function Frame({
 				{ once: true },
 			);
 		});
+		doc.addEventListener("pointermove", (event) => {
+			const rect = frame.getBoundingClientRect();
+			const scale = rect.width / frame.offsetWidth;
+			pointer.client = { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
+		});
 		doc.addEventListener(
 			"wheel",
 			(event) => {
@@ -633,6 +641,7 @@ export const Frame = memo(function Frame({
 		for (const type of ["keydown", "keyup"] as const) {
 			doc.addEventListener(type, (event) => {
 				if (typing.current) return;
+				if (event.target instanceof view.Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
 				const forwarded = new KeyboardEvent(type, {
 					key: event.key,
 					code: event.code,

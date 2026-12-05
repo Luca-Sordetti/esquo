@@ -1,8 +1,10 @@
-import { writeImage, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { readImage, readText, writeImage, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { canvasWidth, capture, isResponsive, MOBILE_HEIGHT } from "@/canvas/frame";
+import { send } from "@/agent/chat";
+import { canvasWidth, capture, isResponsive, MOBILE_HEIGHT, pointer } from "@/canvas/frame";
+import { svgToHtml } from "@/canvas/svg-html";
 import { toast } from "@/components/ui/toast";
-import { api, errorMessage, type Op } from "@/lib/api";
+import { api, errorMessage, type NodeInput, type Op } from "@/lib/api";
 import { pageOf, useStore } from "@/lib/store";
 
 export async function deleteSelection() {
@@ -31,13 +33,15 @@ export async function deleteSelection() {
 	select(null);
 }
 
-let copied: { project: string; ids: string[] } | null = null;
+let copied: { project: string; ids: string[]; marker: string } | null = null;
 
 export function copyFrames() {
 	const { project, snapshot, selection } = useStore.getState();
 	const ids = selection.filter((id) => snapshot.roots.includes(id));
 	if (!project || ids.length === 0) return false;
-	copied = { project: project.id, ids };
+	const marker = ids.map((id) => snapshot.nodes.get(id)?.name || id).join("\n");
+	copied = { project: project.id, ids, marker };
+	writeText(marker).catch(() => {});
 	toast.add({ title: ids.length === 1 ? "Frame copied" : `${ids.length} frames copied`, type: "success" });
 	return true;
 }
@@ -298,5 +302,136 @@ export async function exportCode(root: string, format: keyof typeof formats, sav
 		toast.add({ title: `Exported ${files.length === 1 ? "1 file" : `${files.length} files`}`, description: dir ?? undefined, type: "success" });
 	} catch (error) {
 		toast.add({ title: "Could not export the code", description: errorMessage(error), type: "error" });
+	}
+}
+
+export async function designStates(root: string) {
+	const node = useStore.getState().snapshot.nodes.get(root);
+	if (!node) return;
+	await send([
+		{ type: "text", text: "Read the states skill and design the missing states of " },
+		{ type: "chip", kind: "node", id: root, name: node.name || `<${node.tag}>` },
+		{ type: "text", text: " as copies beside it, keeping everything else identical." },
+	]);
+}
+
+async function addFrame(name: string, width: number, height: number, node: NodeInput) {
+	const { project, snapshot, page, selectMany } = useStore.getState();
+	if (!project) return false;
+	const target = snapshot.pages.some((item) => item.id === page) ? (page as string) : snapshot.pages[0].id;
+	const id = `pasted-${crypto.randomUUID().slice(0, 8)}`;
+	const frame = { x: 0, y: 0, width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+	const point = pointer.at?.();
+	const ops: Op[] = [{ op: "add_root", kind: "section", name, frame, page: target, node: { ...node, id } }];
+	if (point) ops.push({ op: "update", id, frame: { ...frame, x: Math.round(point.x - frame.width / 2), y: Math.round(point.y - frame.height / 2) } });
+	const report = await api.applyOps(project.id, ops);
+	if (report.failed.some((failed) => failed.index === 0)) throw new Error(report.failed[0].error);
+	selectMany([id]);
+	if (!point) useStore.setState({ reveal: { id, at: Date.now() } });
+	return true;
+}
+
+async function pasteImage(blob: Blob, name: string) {
+	const { project } = useStore.getState();
+	if (!project) return;
+	const extension = { "image/jpeg": "jpg", "image/svg+xml": "svg" }[blob.type] ?? blob.type.split("/")[1] ?? "png";
+	const bitmap = await createImageBitmap(blob).catch(() => null);
+	const scale = bitmap ? Math.min(1, 1920 / bitmap.width) : 1;
+	const width = bitmap ? bitmap.width * scale : 400;
+	const height = bitmap ? bitmap.height * scale : 400;
+	bitmap?.close();
+	const src = await api.pasteAsset(project.id, blob, extension);
+	await addFrame(name, width, height, { tag: "div", children: [{ tag: "img", class: "block h-auto w-full", attrs: { src, alt: "" } }] });
+}
+
+async function pasteSvg(markup: string, name: string) {
+	const parsed = new DOMParser().parseFromString(markup, "image/svg+xml").documentElement;
+	if (parsed.tagName !== "svg" || parsed.querySelector("parsererror")) throw new Error("The clipboard SVG is not valid");
+	const original = new XMLSerializer().serializeToString(parsed);
+	const viewBox = parsed
+		.getAttribute("viewBox")
+		?.split(/[\s,]+/)
+		.map(Number);
+	const size = (key: "width" | "height", index: number) => {
+		const value = parsed.getAttribute(key) ?? "";
+		if (/^[\d.]+(px)?$/.test(value.trim())) return parseFloat(value);
+		return viewBox?.length === 4 && viewBox[index] > 0 ? viewBox[index] : 400;
+	};
+	const width = size("width", 2);
+	const height = size("height", 3);
+	if (!viewBox) parsed.setAttribute("viewBox", `0 0 ${width} ${height}`);
+	parsed.setAttribute("width", String(width));
+	parsed.setAttribute("height", String(height));
+
+	const prefix = `p${crypto.randomUUID().slice(0, 6)}-`;
+	const ids = new Set([...parsed.querySelectorAll("[id]")].map((element) => element.id));
+	const scope = (value: string) =>
+		value.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g, (match, quote, id) => (ids.has(id) ? `url(${quote}#${prefix}${id}${quote})` : match));
+	const { project } = useStore.getState();
+	const images = new Map<string, string>();
+	for (const element of parsed.querySelectorAll("*")) {
+		for (const attribute of [...element.attributes]) {
+			const value = attribute.value;
+			if (attribute.name === "id") element.setAttribute("id", `${prefix}${value}`);
+			else if ((attribute.name === "href" || attribute.name === "xlink:href") && value.startsWith("#") && ids.has(value.slice(1)))
+				element.setAttribute(attribute.name, `#${prefix}${value.slice(1)}`);
+			else if ((attribute.name === "href" || attribute.name === "xlink:href") && value.startsWith("data:image/") && project) {
+				if (!images.has(value)) {
+					const blob = await (await fetch(value)).blob();
+					const extension = { "image/jpeg": "jpg", "image/svg+xml": "svg" }[blob.type] ?? blob.type.split("/")[1] ?? "png";
+					images.set(value, await api.pasteAsset(project.id, blob, extension));
+				}
+				element.setAttribute(attribute.name, images.get(value) as string);
+			} else if (value.includes("url(")) element.setAttribute(attribute.name, scope(value));
+		}
+		if (element.tagName === "style" && element.textContent)
+			element.textContent = scope(element.textContent.replace(/#([\w-]+)/g, (match, id) => (ids.has(id) ? `#${prefix}${id}` : match)));
+	}
+
+	const host = document.createElement("div");
+	host.style.cssText = "position:fixed;left:-100000px;top:0;opacity:0;pointer-events:none;contain:strict;width:100000px;height:100000px";
+	const svg = document.importNode(parsed, true) as unknown as SVGSVGElement;
+	host.append(svg);
+	document.body.append(host);
+	let node: NodeInput | null = null;
+	try {
+		node = svgToHtml(svg);
+	} finally {
+		host.remove();
+	}
+	const count = (item: NodeInput): number => 1 + (item.children ?? []).reduce((total, child) => total + count(child), 0);
+	if (node && count(node) <= 5000 && (await addFrame(name, width, height, node).catch(() => false))) return;
+	await pasteImage(new Blob([original], { type: "image/svg+xml" }), name);
+}
+
+function isSvg(text: string) {
+	return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype[^>]*>\s*)?<svg[\s>]/i.test(text.trim());
+}
+
+export async function pasteClipboard(data: DataTransfer | null) {
+	try {
+		const file = [...(data?.files ?? [])].find((item) => item.type.startsWith("image/"));
+		const label = file?.name.replace(/\.[^.]+$/, "");
+		if (file?.type === "image/svg+xml") return await pasteSvg(await file.text(), label || "Pasted SVG");
+		if (file) return await pasteImage(file, label || "Pasted image");
+		const text = data?.getData("text/plain") ?? "";
+		if (isSvg(text)) return await pasteSvg(text, "Pasted SVG");
+		if (copied && text === copied.marker) return await pasteFrames();
+		const plain = data ? text : await readText().catch(() => "");
+		if (isSvg(plain)) return await pasteSvg(plain, "Pasted SVG");
+		if (copied && plain === copied.marker) return await pasteFrames();
+		const image = await readImage().catch(() => null);
+		if (image) {
+			const { width, height } = await image.size();
+			const canvas = document.createElement("canvas");
+			canvas.width = width;
+			canvas.height = height;
+			canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(await image.rgba()), width, height), 0, 0);
+			const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+			if (png) return await pasteImage(png, "Pasted image");
+		}
+		if (copied && !plain) await pasteFrames();
+	} catch (error) {
+		toast.add({ title: "Could not paste", description: errorMessage(error), type: "error" });
 	}
 }

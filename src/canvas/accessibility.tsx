@@ -1,7 +1,8 @@
-import { AccessibilityIcon } from "lucide-react";
+import { AccessibilityIcon, RulerIcon } from "lucide-react";
 import { create } from "zustand";
 import { isRunning, type Part, send } from "@/agent/chat";
 import type { Issue } from "@/canvas/audit";
+import { consistency } from "@/canvas/consistency";
 import { capture, isResponsive } from "@/canvas/frame";
 import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,14 @@ import { toast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 
-const useAudit = create<{ root: string | null; issues: Issue[]; checking: boolean }>(() => ({ root: null, issues: [], checking: false }));
+type Kind = "accessibility" | "consistency";
+
+const useAudit = create<{ root: string | null; kind: Kind; issues: Issue[]; checking: boolean }>(() => ({
+	root: null,
+	kind: "accessibility",
+	issues: [],
+	checking: false,
+}));
 
 const RULES: Record<string, string> = {
 	contrast: "Contrast",
@@ -20,11 +28,27 @@ const RULES: Record<string, string> = {
 	h1: "Headings",
 	heading: "Headings",
 	target: "Tap target",
+	token: "Color token",
+	spacing: "Spacing",
+	type: "Type scale",
+	radius: "Radius",
+	component: "Component",
+	button: "Buttons",
 };
+
+const FIX: Record<Kind, string> = {
+	accessibility: "Fix these accessibility issues without changing the look more than needed:",
+	consistency:
+		"Fix these consistency issues without changing the look more than needed (use the design tokens and the spacing and type scales, turn copied blocks into components with make_component):",
+};
+
+export function checkConsistency(root: string) {
+	useAudit.setState({ root, kind: "consistency", issues: consistency(useStore.getState().snapshot, root), checking: false });
+}
 
 export async function checkAccessibility(root: string) {
 	const node = useStore.getState().snapshot.nodes.get(root);
-	useAudit.setState({ root, issues: [], checking: true });
+	useAudit.setState({ root, kind: "accessibility", issues: [], checking: true });
 	try {
 		const issues: Issue[] = [];
 		for (const mobile of isResponsive(node) ? [false, true] : [false]) {
@@ -39,10 +63,10 @@ export async function checkAccessibility(root: string) {
 }
 
 async function fix() {
-	const { issues } = useAudit.getState();
+	const { issues, kind } = useAudit.getState();
 	const { snapshot, chat } = useStore.getState();
 	if (issues.length === 0 || isRunning(chat)) return;
-	const parts: Part[] = [{ type: "text", text: "Fix these accessibility issues without changing the look more than needed:" }];
+	const parts: Part[] = [{ type: "text", text: FIX[kind] }];
 	issues.forEach((issue, index) => {
 		const node = snapshot.nodes.get(issue.node);
 		parts.push({ type: "text", text: `\n${index + 1}. ` });
@@ -57,19 +81,27 @@ export function AccessibilityPanel() {
 	const root = useAudit((state) => state.root);
 	const issues = useAudit((state) => state.issues);
 	const checking = useAudit((state) => state.checking);
+	const kind = useAudit((state) => state.kind);
+	const Icon = kind === "accessibility" ? AccessibilityIcon : RulerIcon;
+	const title = kind === "accessibility" ? "Accessibility" : "Consistency";
 	const name = useStore((state) => (root ? state.snapshot.nodes.get(root)?.name : ""));
 	const running = useStore((state) => isRunning(state.chat));
 	if (!root) return null;
 	return (
 		<section
-			aria-label="Accessibility check"
+			aria-label={`${title} check`}
 			className="absolute top-4 right-4 z-10 flex max-h-[calc(100%-6rem)] w-80 flex-col rounded-xl border bg-background shadow-lg dark:bg-card"
 			onPointerDown={(event) => event.stopPropagation()}
 		>
 			<header className="flex h-11 shrink-0 items-center gap-2 border-b pr-1.5 pl-3">
-				<AccessibilityIcon className="size-4 text-muted-foreground" />
-				<h2 className="min-w-0 flex-1 truncate text-sm font-medium">{name || "Accessibility"}</h2>
-				<Button variant="ghost" size="icon-sm" aria-label="Close accessibility check" onClick={() => useAudit.setState({ root: null, issues: [] })}>
+				<Icon className="size-4 text-muted-foreground" />
+				<h2 className="min-w-0 flex-1 truncate text-sm font-medium">{name || title}</h2>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					aria-label={`Close ${title.toLowerCase()} check`}
+					onClick={() => useAudit.setState({ root: null, issues: [] })}
+				>
 					<XIcon />
 				</Button>
 			</header>
@@ -101,7 +133,7 @@ export function AccessibilityPanel() {
 					</ul>
 					<footer className="flex shrink-0 items-center gap-2 border-t p-2 pl-3">
 						<span className="flex-1 text-sm text-muted-foreground">{issues.length === 1 ? "1 issue" : `${issues.length} issues`}</span>
-						<Button variant="ghost" size="sm" onClick={() => checkAccessibility(root)}>
+						<Button variant="ghost" size="sm" onClick={() => (kind === "accessibility" ? checkAccessibility(root) : checkConsistency(root))}>
 							Check again
 						</Button>
 						<Button size="sm" disabled={running} onClick={fix}>

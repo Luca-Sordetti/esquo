@@ -1,12 +1,36 @@
 import { DownloadIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
-import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIcon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
-import { AccessibilityIcon, HistoryIcon } from "lucide-react";
-import { AccessibilityPanel, checkAccessibility } from "@/canvas/accessibility";
+import {
+	CheckIcon,
+	ChevronDownIcon,
+	CopyIcon,
+	FileIcon,
+	LayoutGridIcon,
+	LinkIcon,
+	MinusIcon,
+	PlayIcon,
+	PlusIcon,
+	ScanIcon,
+	Trash2Icon,
+} from "@/components/icons";
+import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, RulerIcon } from "lucide-react";
+import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { copySelection, copySvg, deleteSelection, exportCode, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
+import {
+	copySelection,
+	copySvg,
+	deleteSelection,
+	designStates,
+	exportCode,
+	exportPdf,
+	exportSelection,
+	previewScreen,
+	restoreCheckpoint,
+	tidyUp,
+} from "@/canvas/actions";
+import { FlowArrows } from "@/canvas/flows";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
-import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
-import { agentColors } from "@/agent/chat";
+import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
+import { agentColors, isRunning } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -111,6 +135,34 @@ export function Canvas() {
 	const [versions, setVersions] = useState<Checkpoint[] | null>(null);
 	const project = useStore((state) => state.project);
 	const commenting = useComments((state) => state.active);
+	const running = useStore((state) => isRunning(state.chat));
+	const [flows, setFlows] = useState(() => {
+		try {
+			return localStorage.getItem("canvas:flows") === "true";
+		} catch {
+			return false;
+		}
+	});
+
+	useEffect(() => {
+		const track = (event: PointerEvent) => {
+			pointer.client = { x: event.clientX, y: event.clientY };
+		};
+		pointer.at = () => {
+			const rect = ref.current?.getBoundingClientRect() ?? new DOMRect();
+			const client = pointer.client;
+			const inside = client && client.x >= rect.left && client.x <= rect.right && client.y >= rect.top && client.y <= rect.bottom;
+			const x = inside ? client.x : rect.left + rect.width / 2;
+			const y = inside ? client.y : rect.top + rect.height / 2;
+			const { x: left, y: top, zoom } = view.current;
+			return { x: (x - rect.left - left) / zoom, y: (y - rect.top - top) / zoom };
+		};
+		window.addEventListener("pointermove", track);
+		return () => {
+			window.removeEventListener("pointermove", track);
+			pointer.at = null;
+		};
+	}, []);
 
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
@@ -449,7 +501,7 @@ export function Canvas() {
 				setMarquee(null);
 			}}
 		>
-			<div ref={world} className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
+			<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
 				<div className="pointer-events-auto">
 					{roots.map((id) =>
 						mounted.has(id) ? (
@@ -461,6 +513,7 @@ export function Canvas() {
 							<Placeholder key={id} id={id} />
 						),
 					)}
+					{flows && <FlowArrows page={page} />}
 					<AgentCursors page={page} />
 					<CommentPins page={page} projectId={projectId} />
 				</div>
@@ -569,6 +622,18 @@ export function Canvas() {
 									<DropdownMenuItem onClick={() => checkAccessibility(versionRoot)}>
 										<AccessibilityIcon />
 										Check accessibility
+									</DropdownMenuItem>
+								)}
+								{versionRoot && (
+									<DropdownMenuItem onClick={() => checkConsistency(versionRoot)}>
+										<RulerIcon />
+										Check consistency
+									</DropdownMenuItem>
+								)}
+								{versionRoot && (
+									<DropdownMenuItem disabled={running} onClick={() => designStates(versionRoot)}>
+										<CopyPlusIcon />
+										Design states
 									</DropdownMenuItem>
 								)}
 								{versionRoot && (
@@ -694,6 +759,22 @@ export function Canvas() {
 					onClick={() => toggleComments()}
 				>
 					<MessageSquarePlusIcon />
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					className={cn("rounded-full text-muted-foreground", flows && "bg-selected text-selected-foreground")}
+					aria-label="Show prototype links"
+					aria-pressed={flows}
+					title="Show prototype links"
+					onClick={() => {
+						setFlows(!flows);
+						try {
+							localStorage.setItem("canvas:flows", String(!flows));
+						} catch {}
+					}}
+				>
+					<LinkIcon />
 				</Button>
 				<span className="mx-0.5 h-4 w-px bg-border" />
 				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>

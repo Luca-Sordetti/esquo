@@ -22,7 +22,7 @@ import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
-import { copyFrames, deleteSelection, pasteFrames, previewScreen, shareScreens } from "@/canvas/actions";
+import { copyFrames, deleteSelection, pasteClipboard, previewScreen, shareScreens } from "@/canvas/actions";
 import { toggleComments, useComments } from "@/canvas/comments";
 import { api, errorMessage, type ProjectMeta, type ShareState } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -200,10 +200,13 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 	}, [chat, panel]);
 
 	useEffect(() => {
+		let fallback = 0;
 		const listener = (event: KeyboardEvent) => {
 			const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
 			if (typing) return;
-			if (event.key === "Delete") {
+			if (event.key === "Delete" || event.key === "Backspace") {
+				const editing = document.activeElement?.closest("input, textarea, select, [contenteditable]");
+				if (editing || event.metaKey || event.ctrlKey || event.altKey || useStore.getState().selection.length === 0) return;
 				event.preventDefault();
 				deleteSelection();
 				return;
@@ -214,16 +217,28 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 			if (key === "c" && !event.metaKey && !event.ctrlKey && !event.altKey) return toggleComments();
 			if ((event.metaKey || event.ctrlKey) && key === "c" && copyFrames()) return event.preventDefault();
 			if ((event.metaKey || event.ctrlKey) && key === "v" && !event.shiftKey) {
-				event.preventDefault();
-				pasteFrames();
+				clearTimeout(fallback);
+				fallback = window.setTimeout(() => pasteClipboard(null), 100);
 				return;
 			}
 			if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
 			event.preventDefault();
 			api.undo(project.id, event.shiftKey);
 		};
+		const paste = (event: ClipboardEvent) => {
+			const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
+			if (typing) return;
+			clearTimeout(fallback);
+			event.preventDefault();
+			pasteClipboard(event.clipboardData);
+		};
 		window.addEventListener("keydown", listener);
-		return () => window.removeEventListener("keydown", listener);
+		window.addEventListener("paste", paste);
+		return () => {
+			clearTimeout(fallback);
+			window.removeEventListener("keydown", listener);
+			window.removeEventListener("paste", paste);
+		};
 	}, [project.id]);
 
 	return (

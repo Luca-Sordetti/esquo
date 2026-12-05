@@ -59,6 +59,7 @@ export default function App() {
 					const result = await capture(payload.root, "png", payload.scale, payload.mobile, {
 						measure: payload.mode === "measure",
 						audit: payload.mode === "audit",
+						consistency: payload.mode === "audit",
 						project: payload.project,
 					});
 					await api.captureDone(payload.request, result, null);

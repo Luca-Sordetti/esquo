@@ -492,6 +492,33 @@ fn attach_bytes(paths: State<Paths>, request: tauri::ipc::Request) -> CommandRes
     Ok(json!({ "path": target, "size": bytes.len() }))
 }
 
+#[tauri::command(async)]
+fn paste_asset(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResult<String> {
+    let header = |key: &str| {
+        request
+            .headers()
+            .get(key)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected raw bytes".to_string());
+    };
+    let kind = header("extension");
+    if !agent::IMAGE_TYPES.contains(&kind.as_str()) && kind != "svg" {
+        return Err("Only images can be pasted on the canvas".to_string());
+    }
+    let asset = format!(
+        "assets/uploads/pasted-{}.{kind}",
+        &uuid::Uuid::new_v4().simple().to_string()[..8]
+    );
+    let dir = Projects::dir(&paths.data, &header("project")).map_err(fail)?;
+    std::fs::create_dir_all(dir.join("assets/uploads")).map_err(fail)?;
+    std::fs::write(dir.join(&asset), bytes).map_err(fail)?;
+    Ok(asset)
+}
+
 #[tauri::command]
 async fn search_skills(query: String) -> CommandResult<Value> {
     let url = reqwest::Url::parse_with_params("https://skills.sh/api/search", [("q", query)])
@@ -1075,6 +1102,7 @@ pub fn run() {
             delete_project,
             attach_path,
             attach_bytes,
+            paste_asset,
             image_data,
             search_skills,
             install_skill,

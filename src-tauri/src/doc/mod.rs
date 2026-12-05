@@ -247,8 +247,53 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+const SVG_TAGS: [&str; 39] = [
+    "altGlyph",
+    "altGlyphDef",
+    "altGlyphItem",
+    "animateColor",
+    "animateMotion",
+    "animateTransform",
+    "clipPath",
+    "feBlend",
+    "feColorMatrix",
+    "feComponentTransfer",
+    "feComposite",
+    "feConvolveMatrix",
+    "feDiffuseLighting",
+    "feDisplacementMap",
+    "feDistantLight",
+    "feDropShadow",
+    "feFlood",
+    "feFuncA",
+    "feFuncB",
+    "feFuncG",
+    "feFuncR",
+    "feGaussianBlur",
+    "feImage",
+    "feMerge",
+    "feMergeNode",
+    "feMorphology",
+    "feOffset",
+    "fePointLight",
+    "feSpecularLighting",
+    "feSpotLight",
+    "feTile",
+    "feTurbulence",
+    "foreignObject",
+    "glyphRef",
+    "linearGradient",
+    "radialGradient",
+    "textPath",
+    "solidColor",
+    "hatchPath",
+];
+
 fn check_tag(tag: &str) -> Result<String> {
     let tag = tag.trim().to_ascii_lowercase();
+    if let Some(svg) = SVG_TAGS.iter().find(|svg| svg.eq_ignore_ascii_case(&tag)) {
+        return Ok(svg.to_string());
+    }
     if tag.is_empty() || !tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         bail!("Invalid tag `{tag}`");
     }
