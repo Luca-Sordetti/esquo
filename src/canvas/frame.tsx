@@ -10,6 +10,7 @@ import { agentColors } from "@/agent/chat";
 import { useComments } from "@/canvas/comments";
 import { Truncated } from "@/components/truncated";
 import { audit } from "@/canvas/audit";
+import { toVector } from "@/canvas/vector";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -157,7 +158,7 @@ export async function capture(
 	format: "png" | "jpeg" = "png",
 	pixelRatio = 1,
 	mobile = false,
-	options: { measure?: boolean; audit?: boolean; project?: string } = {},
+	options: { measure?: boolean; audit?: boolean; vector?: boolean; project?: string } = {},
 ) {
 	const previous = captures;
 	let release = () => {};
@@ -316,6 +317,11 @@ export async function capture(
 				element.style.backgroundImage = next;
 			}),
 		);
+		if (options.vector)
+			return toVector(target, (element) => {
+				const node = snapshot.nodes.get(element.getAttribute("data-node") ?? element.getAttribute("data-id") ?? "");
+				return node?.name || element.tagName.toLowerCase();
+			});
 		for (const element of /Chrome|Edg\//.test(navigator.userAgent) ? [] : elements) {
 			const shadow = doc.defaultView?.getComputedStyle(element).boxShadow;
 			if (!shadow || shadow === "none") continue;

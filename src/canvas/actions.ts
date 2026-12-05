@@ -56,10 +56,10 @@ export async function pasteFrames() {
 	return true;
 }
 
-export async function exportSelection(format: "png" | "jpeg") {
+export async function exportSelection(format: "png" | "jpeg" | "svg") {
 	const { snapshot, selection } = useStore.getState();
 	if (selection.length === 0) return;
-	const extension = format === "png" ? "png" : "jpg";
+	const extension = format === "jpeg" ? "jpg" : format;
 	const names = new Map<string, number>();
 	const files = selection.map((id) => {
 		const node = snapshot.nodes.get(id);
@@ -79,7 +79,20 @@ export async function exportSelection(format: "png" | "jpeg") {
 			if (typeof folder !== "string") return;
 			paths = files.map((file) => `${folder}/${file.name}`);
 		}
-		for (const [index, file] of files.entries()) await api.writeExport(paths[index], await capture(file.id, format, 2));
+		for (const [index, file] of files.entries()) {
+			if (format !== "svg") {
+				await api.writeExport(paths[index], await capture(file.id, format, 2));
+				continue;
+			}
+			const svg = await capture(file.id, "png", 2, false, { vector: true });
+			const data: string = await new Promise((resolve, reject) => {
+				const reader = new FileReader();
+				reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+				reader.onerror = () => reject(reader.error);
+				reader.readAsDataURL(new Blob([svg], { type: "image/svg+xml" }));
+			});
+			await api.writeExport(paths[index], data);
+		}
 		toast.add({ title: files.length === 1 ? `Exported ${files[0].name}` : `Exported ${files.length} images`, type: "success" });
 	} catch (error) {
 		toast.add({ title: "Could not export", description: errorMessage(error), type: "error" });
@@ -167,6 +180,17 @@ export async function copySelection() {
 		const png = Uint8Array.from(atob(await capture(selection[0], "png", 2)), (char) => char.charCodeAt(0));
 		await writeImage(png);
 		toast.add({ title: "Copied as PNG", type: "success" });
+	} catch (error) {
+		toast.add({ title: "Could not copy", description: errorMessage(error), type: "error" });
+	}
+}
+
+export async function copySvg() {
+	const { selection } = useStore.getState();
+	if (selection.length !== 1) return;
+	try {
+		await writeText(await capture(selection[0], "png", 2, false, { vector: true }));
+		toast.add({ title: "Copied as SVG", description: "Paste it in Figma to get editable layers.", type: "success" });
 	} catch (error) {
 		toast.add({ title: "Could not copy", description: errorMessage(error), type: "error" });
 	}

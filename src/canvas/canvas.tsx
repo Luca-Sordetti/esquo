@@ -3,7 +3,7 @@ import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIc
 import { AccessibilityIcon, HistoryIcon } from "lucide-react";
 import { AccessibilityPanel, checkAccessibility } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { copySelection, deleteSelection, exportCode, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
+import { copySelection, copySvg, deleteSelection, exportCode, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput } from "@/canvas/frame";
 import { agentColors } from "@/agent/chat";
@@ -515,6 +515,10 @@ export function Canvas() {
 											PNG
 											<DropdownMenuShortcut>2x</DropdownMenuShortcut>
 										</DropdownMenuItem>
+										<DropdownMenuItem disabled={count !== 1} onClick={copySvg}>
+											SVG
+											<DropdownMenuShortcut className="tracking-normal">Figma</DropdownMenuShortcut>
+										</DropdownMenuItem>
 										{versionRoot && (
 											<>
 												<DropdownMenuSeparator />
@@ -542,6 +546,7 @@ export function Canvas() {
 											JPG
 											<DropdownMenuShortcut>2x</DropdownMenuShortcut>
 										</DropdownMenuItem>
+										<DropdownMenuItem onClick={() => exportSelection("svg")}>SVG</DropdownMenuItem>
 										{pdfTargets.length > 0 && (
 											<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
 												{pdfTargets === slides ? "PDF (all slides)" : "PDF"}
