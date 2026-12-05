@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { memo, useEffect, useState } from "react";
 import { create } from "zustand";
 import { MousePointer2Icon } from "@/components/icons";
+import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { pageOf, useStore } from "@/lib/store";
 
@@ -27,9 +28,10 @@ export function peerColor(peer: string) {
 }
 
 export function listenCollab() {
-	const status = listen<{ project: string; status: CollabStatus }>("collab-status", ({ payload }) =>
-		useCollab.setState((state) => ({ status: { ...state.status, [payload.project]: payload.status } })),
-	);
+	const status = listen<{ project: string; status: CollabStatus }>("collab-status", ({ payload }) => {
+		useCollab.setState((state) => ({ status: { ...state.status, [payload.project]: payload.status } }));
+		if (payload.status === "removed") toast.add({ title: "Collaboration ended", description: "This project is now a local copy.", type: "info" });
+	});
 	const peers = listen<{ project: string; peers: Record<string, Presence> }>("collab-peers", ({ payload }) =>
 		useCollab.setState((state) => ({ peers: { ...state.peers, [payload.project]: payload.peers } })),
 	);

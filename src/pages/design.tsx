@@ -47,7 +47,6 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 		api.collabState(project.id)
 			.then(setCollab)
 			.catch(() => setCollab(null));
-		if (status === "removed") toast.add({ title: "Collaboration ended", description: "This project is now a local copy.", type: "info" });
 	}, [project.id, status]);
 
 	useEffect(() => {

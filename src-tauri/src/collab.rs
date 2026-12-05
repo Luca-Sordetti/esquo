@@ -388,8 +388,8 @@ async fn run(
             drop(sessions);
             project.connect(None);
             let _ = std::fs::remove_file(project.dir.join("collab.json"));
+            set_status(&app, &project_id, &status, "removed");
         }
-        set_status(&app, &project_id, &status, "removed");
     }
 }
 
