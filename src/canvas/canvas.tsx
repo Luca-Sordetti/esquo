@@ -1,6 +1,7 @@
-import { DownloadIcon, FileCodeIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
+import { DownloadIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
 import { CheckIcon, ChevronDownIcon, CopyIcon, FileIcon, LayoutGridIcon, MinusIcon, PlayIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
-import { HistoryIcon } from "lucide-react";
+import { AccessibilityIcon, HistoryIcon } from "lucide-react";
+import { AccessibilityPanel, checkAccessibility } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copySelection, deleteSelection, exportCode, exportPdf, exportSelection, previewScreen, restoreCheckpoint, tidyUp } from "@/canvas/actions";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
@@ -504,43 +505,66 @@ export function Canvas() {
 									<PlayIcon />
 									Preview
 								</DropdownMenuItem>
-								<DropdownMenuItem disabled={count !== 1} onClick={copySelection}>
-									<CopyIcon />
-									Copy as PNG
-									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
-								</DropdownMenuItem>
-								<DropdownMenuItem onClick={() => exportSelection("png")}>
-									<DownloadIcon />
-									Export as PNG
-									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
-								</DropdownMenuItem>
-								<DropdownMenuItem onClick={() => exportSelection("jpeg")}>
-									<DownloadIcon />
-									Export as JPG
-									<DropdownMenuShortcut>2x</DropdownMenuShortcut>
-								</DropdownMenuItem>
+								<DropdownMenuSub>
+									<DropdownMenuSubTrigger>
+										<CopyIcon />
+										Copy as
+									</DropdownMenuSubTrigger>
+									<DropdownMenuSubContent className="w-48">
+										<DropdownMenuItem disabled={count !== 1} onClick={copySelection}>
+											PNG
+											<DropdownMenuShortcut>2x</DropdownMenuShortcut>
+										</DropdownMenuItem>
+										{versionRoot && (
+											<>
+												<DropdownMenuSeparator />
+												<DropdownMenuGroup>
+													<DropdownMenuLabel>Code</DropdownMenuLabel>
+													<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", false)}>React</DropdownMenuItem>
+													<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", false)}>Vue</DropdownMenuItem>
+													<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", false)}>HTML</DropdownMenuItem>
+												</DropdownMenuGroup>
+											</>
+										)}
+									</DropdownMenuSubContent>
+								</DropdownMenuSub>
+								<DropdownMenuSub>
+									<DropdownMenuSubTrigger>
+										<DownloadIcon />
+										Export as
+									</DropdownMenuSubTrigger>
+									<DropdownMenuSubContent className="w-48">
+										<DropdownMenuItem onClick={() => exportSelection("png")}>
+											PNG
+											<DropdownMenuShortcut>2x</DropdownMenuShortcut>
+										</DropdownMenuItem>
+										<DropdownMenuItem onClick={() => exportSelection("jpeg")}>
+											JPG
+											<DropdownMenuShortcut>2x</DropdownMenuShortcut>
+										</DropdownMenuItem>
+										{pdfTargets.length > 0 && (
+											<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
+												{pdfTargets === slides ? "PDF (all slides)" : "PDF"}
+											</DropdownMenuItem>
+										)}
+										{versionRoot && (
+											<>
+												<DropdownMenuSeparator />
+												<DropdownMenuGroup>
+													<DropdownMenuLabel>Code to folder</DropdownMenuLabel>
+													<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", true)}>React…</DropdownMenuItem>
+													<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", true)}>Vue…</DropdownMenuItem>
+													<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", true)}>HTML…</DropdownMenuItem>
+												</DropdownMenuGroup>
+											</>
+										)}
+									</DropdownMenuSubContent>
+								</DropdownMenuSub>
 								{versionRoot && (
-									<DropdownMenuSub>
-										<DropdownMenuSubTrigger>
-											<FileCodeIcon />
-											Export code
-										</DropdownMenuSubTrigger>
-										<DropdownMenuSubContent className="w-48">
-											<DropdownMenuGroup>
-												<DropdownMenuLabel>Copy</DropdownMenuLabel>
-												<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", false)}>React</DropdownMenuItem>
-												<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", false)}>Vue</DropdownMenuItem>
-												<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", false)}>HTML</DropdownMenuItem>
-											</DropdownMenuGroup>
-											<DropdownMenuSeparator />
-											<DropdownMenuGroup>
-												<DropdownMenuLabel>Save to folder</DropdownMenuLabel>
-												<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", true)}>React…</DropdownMenuItem>
-												<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", true)}>Vue…</DropdownMenuItem>
-												<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", true)}>HTML…</DropdownMenuItem>
-											</DropdownMenuGroup>
-										</DropdownMenuSubContent>
-									</DropdownMenuSub>
+									<DropdownMenuItem onClick={() => checkAccessibility(versionRoot)}>
+										<AccessibilityIcon />
+										Check accessibility
+									</DropdownMenuItem>
 								)}
 								{versionRoot && (
 									<DropdownMenuSub
@@ -574,7 +598,7 @@ export function Canvas() {
 							<DropdownMenuSeparator />
 						</>
 					)}
-					{pdfTargets.length > 0 && (
+					{count === 0 && pdfTargets.length > 0 && (
 						<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
 							<DownloadIcon />
 							{pdfTargets === slides ? "Export slides as PDF" : "Export as PDF"}
@@ -652,6 +676,7 @@ export function Canvas() {
 			</DropdownMenu>
 
 			<CommentBar />
+			<AccessibilityPanel />
 
 			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button

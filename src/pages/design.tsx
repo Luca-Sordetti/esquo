@@ -20,7 +20,6 @@ import { useEffect, useState } from "react";
 import { SignalDialog } from "@/components/signal-dialog";
 import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
 import { copyFrames, deleteSelection, pasteFrames, previewScreen, shareScreens } from "@/canvas/actions";
@@ -76,9 +75,18 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger render={<Button variant="ghost" disabled={busy} />}>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label="Share"
+						className="text-muted-foreground [&_svg:not([class*='size-'])]:size-4.5 data-popup-open:bg-muted data-popup-open:text-foreground"
+						disabled={busy}
+					/>
+				}
+			>
 				{busy ? <Spinner /> : <ShareIcon />}
-				Share
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-64">
 				<DropdownMenuItem onClick={publish}>
@@ -149,13 +157,9 @@ function DesignTitleBar({
 			}
 			actions={
 				<>
-					<Tooltip>
-						<TooltipTrigger render={<Button variant="ghost" onClick={previewScreen} />}>
-							<PlayIcon />
-							Preview
-						</TooltipTrigger>
-						<TooltipContent side="bottom">Open the selected screen as a clickable prototype in your browser</TooltipContent>
-					</Tooltip>
+					<TitleBarButton label="Preview in browser" onClick={previewScreen}>
+						<PlayIcon />
+					</TitleBarButton>
 					<ShareMenu project={project} />
 					<TitleBarButton label="Toggle panel" active={panel} onClick={onTogglePanel}>
 						<SidebarIcon side="right" filled={panel} />

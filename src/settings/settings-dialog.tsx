@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { ImageIcon, SlidersHorizontalIcon } from "@/components/icons";
 import { BookOpenIcon, ConnectIcon, CopyIcon, SparklesIcon } from "@/components/icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -224,7 +225,10 @@ export function SettingsDialog() {
 		<Dialog open={open} onOpenChange={(settingsOpen) => useStore.setState({ settingsOpen })}>
 			<DialogContent className="h-[min(48rem,calc(100dvh-4rem))] grid-cols-[260px_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-5xl">
 				<nav className="flex flex-col gap-0.5 border-r px-4 pt-8">
-					<div className="px-3 pb-4 text-[22px] font-semibold tracking-tight">Settings</div>
+					<div className="flex items-center gap-2 px-3 pb-4">
+						<span className="text-[22px] font-semibold tracking-tight">Settings</span>
+						{import.meta.env.DEV && <Badge variant="secondary">DEV</Badge>}
+					</div>
 					{tabs.map((item) => (
 						<button
 							key={item.id}
