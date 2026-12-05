@@ -11,6 +11,7 @@ import { HomePage } from "@/pages/home";
 import { SettingsDialog } from "@/settings/settings-dialog";
 import { ImagePreview } from "@/agent/chip";
 import { capture, renderHtml } from "@/canvas/frame";
+import { listenCollab } from "@/canvas/collab";
 
 let boot: Promise<unknown> | null = null;
 
@@ -113,6 +114,7 @@ export default function App() {
 				await api.captureDone(payload.request, null, errorMessage(error));
 			}
 		});
+		const stopCollab = listenCollab();
 		const opened = listen<ProjectMeta>("open-project", (event) => useStore.getState().openProject(event.payload));
 		const assetReady = listen<{ project: string; path: string; error: string | null }>("asset-ready", ({ payload }) => {
 			if (payload.error) {
@@ -123,6 +125,7 @@ export default function App() {
 		});
 		return () => {
 			window.removeEventListener("keydown", listener);
+			stopCollab();
 			opened.then((stop) => stop());
 			captured.then((stop) => stop());
 			rendered.then((stop) => stop());

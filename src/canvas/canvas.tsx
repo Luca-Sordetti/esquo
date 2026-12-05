@@ -17,6 +17,7 @@ import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canv
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
 import { FlowArrows } from "@/canvas/flows";
+import { PeerCursors, useCollab } from "@/canvas/collab";
 import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
@@ -154,6 +155,28 @@ export function Canvas() {
 			pointer.at = null;
 		};
 	}, []);
+
+	useEffect(() => {
+		let last = "";
+		const timer = setInterval(() => {
+			if (!projectId || useCollab.getState().status[projectId] !== "online") return;
+			const rect = ref.current?.getBoundingClientRect();
+			const client = pointer.client;
+			const inside = rect && client && client.x >= rect.left && client.x <= rect.right && client.y >= rect.top && client.y <= rect.bottom;
+			const { x, y, zoom } = view.current;
+			const state = {
+				page,
+				x: inside ? Math.round((client.x - rect.left - x) / zoom) : null,
+				y: inside ? Math.round((client.y - rect.top - y) / zoom) : null,
+				selection: useStore.getState().selection,
+			};
+			const key = JSON.stringify(state);
+			if (key === last) return;
+			last = key;
+			api.collabPresence(projectId, state);
+		}, 80);
+		return () => clearInterval(timer);
+	}, [projectId, page]);
 
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
@@ -506,6 +529,7 @@ export function Canvas() {
 					)}
 					{flows && <FlowArrows page={page} />}
 					<AgentCursors page={page} />
+					<PeerCursors page={page} projectId={projectId} />
 					<CommentPins page={page} projectId={projectId} />
 				</div>
 			</div>

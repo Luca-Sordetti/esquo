@@ -13,7 +13,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use yrs::updates::decoder::Decode;
 use yrs::{Origin, ReadTxn, StateVector, Transact, UndoManager, Update};
 
-use super::{AGENT, Document, EditReport, LOAD, LOCAL};
+use super::{AGENT, Document, EditReport, LOAD, LOCAL, REMOTE};
 
 const COMPACT_AFTER: usize = 300;
 
@@ -51,6 +51,7 @@ pub struct Project {
     edit: Mutex<UndoManager>,
     log: Arc<Mutex<Log>>,
     subscribers: Arc<Mutex<Vec<Channel>>>,
+    outbox: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>>>,
     this: OnceLock<Weak<Project>>,
     preview_queued: AtomicBool,
 }
@@ -91,10 +92,18 @@ impl Project {
         file.seek(SeekFrom::End(0))?;
         let log = Arc::new(Mutex::new(Log { file, entries }));
         let subscribers: Arc<Mutex<Vec<Channel>>> = Arc::default();
-        let (writer, listeners) = (log.clone(), subscribers.clone());
+        let outbox: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>>> =
+            Arc::default();
+        let (writer, listeners, sender) = (log.clone(), subscribers.clone(), outbox.clone());
+        let remote = Origin::from(REMOTE);
         document
             .doc
-            .observe_update_v1("persist", move |_, event| {
+            .observe_update_v1("persist", move |txn, event| {
+                if txn.origin() != Some(&remote)
+                    && let Some(sender) = sender.lock().expect("outbox poisoned").as_ref()
+                {
+                    let _ = sender.send(event.update.clone());
+                }
                 let mut log = writer.lock().expect("log poisoned");
                 let size = (event.update.len() as u32).to_le_bytes();
                 if log
@@ -130,6 +139,7 @@ impl Project {
             edit: Mutex::new(undo),
             log,
             subscribers,
+            outbox,
             this: OnceLock::new(),
             preview_queued: AtomicBool::new(false),
         })
@@ -160,6 +170,31 @@ impl Project {
         self.touch();
         self.compact();
         report
+    }
+
+    pub fn connect(&self, sender: Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>) {
+        *self.outbox.lock().expect("outbox poisoned") = sender;
+    }
+
+    pub fn apply_remote(&self, update: &[u8]) -> Result<()> {
+        let update = Update::decode_v1(update)?;
+        {
+            let _undo = self.edit.lock().expect("edit poisoned");
+            self.document
+                .doc
+                .transact_mut_with(REMOTE)
+                .apply_update(update)?;
+        }
+        self.touch();
+        self.compact();
+        Ok(())
+    }
+
+    pub fn diff(&self, state_vector: &StateVector) -> Vec<u8> {
+        self.document
+            .doc
+            .transact()
+            .encode_state_as_update_v1(state_vector)
     }
 
     pub fn separate(&self, ids: &[String], origin: &str) -> Vec<String> {

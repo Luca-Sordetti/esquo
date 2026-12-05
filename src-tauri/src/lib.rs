@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod catalog;
 pub mod codebase;
+pub mod collab;
 pub mod doc;
 pub mod fig;
 pub mod image;
@@ -306,13 +307,62 @@ fn set_share_live(
 
 #[tauri::command(async)]
 fn open_project(
+    app: AppHandle,
     paths: State<Paths>,
     projects: State<Projects>,
     id: String,
     updates: Channel,
 ) -> CommandResult<Response> {
     let project = projects.get(&paths.data, &id).map_err(fail)?;
-    Ok(Response::new(project.subscribe(updates)))
+    let state = project.subscribe(updates);
+    collab::ensure(&app, project, &id);
+    Ok(Response::new(state))
+}
+
+#[tauri::command(async)]
+fn collab_state(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+) -> CommandResult<Option<collab::CollabState>> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    Ok(collab::state(&project, &project_id))
+}
+
+#[tauri::command]
+async fn start_collab(
+    app: AppHandle,
+    paths: State<'_, Paths>,
+    projects: State<'_, Projects>,
+    project_id: String,
+) -> CommandResult<Option<collab::CollabState>> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    collab::start(&app, project.clone(), &project_id)
+        .await
+        .map_err(fail)?;
+    Ok(collab::state(&project, &project_id))
+}
+
+#[tauri::command(async)]
+fn join_collab(app: AppHandle, invite: String, location: PathBuf) -> CommandResult<ProjectMeta> {
+    let meta = collab::join(&app, &invite, &location).map_err(fail)?;
+    allow_assets(&app, &meta);
+    Ok(meta)
+}
+
+#[tauri::command]
+async fn leave_collab(
+    paths: State<'_, Paths>,
+    projects: State<'_, Projects>,
+    project_id: String,
+) -> CommandResult<()> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    collab::leave(&project, &project_id).await.map_err(fail)
+}
+
+#[tauri::command(async)]
+fn collab_presence(project_id: String, state: Value) {
+    collab::presence(&project_id, state);
 }
 
 #[tauri::command(async)]
@@ -1212,6 +1262,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            collab_state,
+            start_collab,
+            join_collab,
+            leave_collab,
+            collab_presence,
             list_design_systems,
             save_design_system,
             apply_design_system,

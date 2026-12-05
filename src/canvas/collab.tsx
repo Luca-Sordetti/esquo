@@ -1,0 +1,148 @@
+import { listen } from "@tauri-apps/api/event";
+import { memo, useEffect, useState } from "react";
+import { create } from "zustand";
+import { MousePointer2Icon } from "@/components/icons";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { pageOf, useStore } from "@/lib/store";
+
+export type Presence = { name?: string; page?: string | null; x?: number | null; y?: number | null; selection?: string[] };
+
+export type CollabStatus = "connecting" | "online" | "offline" | "removed";
+
+export const useCollab = create<{ status: Record<string, CollabStatus>; peers: Record<string, Record<string, Presence>> }>(() => ({ status: {}, peers: {} }));
+
+const peerColors = [
+	"var(--color-orange-500)",
+	"var(--color-fuchsia-500)",
+	"var(--color-cyan-500)",
+	"var(--color-lime-500)",
+	"var(--color-pink-500)",
+	"var(--color-indigo-400)",
+];
+
+export function peerColor(peer: string) {
+	let hash = 0;
+	for (const char of peer) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+	return peerColors[Math.abs(hash) % peerColors.length];
+}
+
+export function listenCollab() {
+	const status = listen<{ project: string; status: CollabStatus }>("collab-status", ({ payload }) =>
+		useCollab.setState((state) => ({ status: { ...state.status, [payload.project]: payload.status } })),
+	);
+	const peers = listen<{ project: string; peers: Record<string, Presence> }>("collab-peers", ({ payload }) =>
+		useCollab.setState((state) => ({ peers: { ...state.peers, [payload.project]: payload.peers } })),
+	);
+	const peer = listen<{ project: string; peer: string; state: Presence | null }>("collab-peer", ({ payload }) =>
+		useCollab.setState((state) => {
+			const current = { ...state.peers[payload.project] };
+			if (payload.state) current[payload.peer] = payload.state;
+			else delete current[payload.peer];
+			return { peers: { ...state.peers, [payload.project]: current } };
+		}),
+	);
+	return () => {
+		for (const stop of [status, peers, peer]) stop.then((unlisten) => unlisten());
+	};
+}
+
+export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page: string; projectId: string }) {
+	const peers = useCollab((state) => state.peers[projectId]);
+	const snapshot = useStore((state) => state.snapshot);
+	const [boxes, setBoxes] = useState<{ key: string; color: string; x: number; y: number; width: number; height: number }[]>([]);
+
+	useEffect(() => {
+		const frame = requestAnimationFrame(() => {
+			const next: typeof boxes = [];
+			for (const [peer, presence] of Object.entries(peers ?? {})) {
+				for (const id of presence.selection ?? []) {
+					let owner = id;
+					while (snapshot.nodes.get(owner)?.parent && snapshot.nodes.has(snapshot.nodes.get(owner)!.parent))
+						owner = snapshot.nodes.get(owner)!.parent;
+					const root = owner ? snapshot.nodes.get(owner)?.frame : undefined;
+					if (!root || pageOf(snapshot, owner) !== page) continue;
+					const iframe = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${owner}"]`);
+					if (id === owner) {
+						next.push({
+							key: `${peer}:${id}`,
+							color: peerColor(peer),
+							x: root.x,
+							y: root.y,
+							width: root.width,
+							height: iframe?.offsetHeight ?? root.height,
+						});
+						continue;
+					}
+					const rect = iframe?.contentDocument?.querySelector(`[data-id="${id}"]`)?.getBoundingClientRect();
+					if (rect)
+						next.push({
+							key: `${peer}:${id}`,
+							color: peerColor(peer),
+							x: root.x + rect.left,
+							y: root.y + rect.top,
+							width: rect.width,
+							height: rect.height,
+						});
+				}
+			}
+			setBoxes(next);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [peers, snapshot, page]);
+
+	return (
+		<>
+			{boxes.map((box) => (
+				<div
+					key={box.key}
+					className="pointer-events-none absolute z-10 rounded-[1px]"
+					style={{ left: box.x, top: box.y, width: box.width, height: box.height, boxShadow: `0 0 0 calc(2px / var(--zoom)) ${box.color}` }}
+				/>
+			))}
+			{Object.entries(peers ?? {}).map(([peer, presence]) => {
+				if (presence.page !== page || presence.x == null || presence.y == null) return null;
+				const color = peerColor(peer);
+				return (
+					<div
+						key={peer}
+						className="pointer-events-none absolute z-10 flex origin-top-left items-start transition-[left,top] duration-100 ease-linear"
+						style={{ left: presence.x, top: presence.y, transform: "scale(calc(1 / var(--zoom)))", color }}
+					>
+						<MousePointer2Icon className="size-5 fill-current stroke-black/40" />
+						<span
+							className="mt-4 -ml-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap text-white shadow-sm"
+							style={{ background: color }}
+						>
+							{presence.name ?? "Guest"}
+						</span>
+					</div>
+				);
+			})}
+		</>
+	);
+});
+
+export function PeerAvatars({ projectId }: { projectId: string }) {
+	const peers = useCollab((state) => state.peers[projectId]);
+	const entries = Object.entries(peers ?? {});
+	if (entries.length === 0) return null;
+	return (
+		<div className="flex items-center -space-x-1.5 px-1">
+			{entries.slice(0, 5).map(([peer, presence]) => (
+				<Tooltip key={peer}>
+					<TooltipTrigger
+						render={
+							<span
+								className="flex size-6 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-background"
+								style={{ background: peerColor(peer) }}
+							/>
+						}
+					>
+						{(presence.name ?? "G").slice(0, 1).toUpperCase()}
+					</TooltipTrigger>
+					<TooltipContent>{presence.name ?? "Guest"}</TooltipContent>
+				</Tooltip>
+			))}
+		</div>
+	);
+}

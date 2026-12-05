@@ -9,7 +9,7 @@ use crate::doc::{AGENT, EditReport};
 use crate::memory::{self, Front, Kind, Scope, Status};
 use crate::{Paths, SettingsState, skills};
 
-const PLACEHOLDER: &[u8] = include_bytes!("../placeholder.png");
+pub const PLACEHOLDER: &[u8] = include_bytes!("../placeholder.png");
 static IMAGE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
 
 pub fn definitions() -> Value {

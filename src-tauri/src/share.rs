@@ -35,7 +35,7 @@ pub struct ShareState {
 static PUBLISHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static SCHEDULED: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
 
-fn service() -> String {
+pub fn service() -> String {
     std::env::var("UI_DESIGNER_SHARE_URL")
         .ok()
         .filter(|url| !url.is_empty())
@@ -96,7 +96,7 @@ pub fn schedule(app: &AppHandle, project_id: &str) {
     });
 }
 
-async fn check(response: reqwest::Response) -> Result<reqwest::Response> {
+pub async fn check(response: reqwest::Response) -> Result<reqwest::Response> {
     if response.status().is_success() {
         return Ok(response);
     }
@@ -115,6 +115,23 @@ async fn create(client: &reqwest::Client, base: &str, dir: &Path) -> Result<Shar
         .await?;
     crate::write_json(&dir.join("share.json"), &share)?;
     Ok(share)
+}
+
+pub fn encode_path(path: &str) -> String {
+    path.split('/')
+        .map(|segment| {
+            segment
+                .bytes()
+                .map(|byte| match byte {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                        (byte as char).to_string()
+                    }
+                    _ => format!("%{byte:02X}"),
+                })
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 pub async fn publish(project: &Project) -> Result<String> {
@@ -186,23 +203,12 @@ pub async fn publish(project: &Project) -> Result<String> {
                 index += 1;
                 continue;
             }
-            let encoded: String = path
-                .split('/')
-                .map(|segment| {
-                    segment
-                        .bytes()
-                        .map(|byte| match byte {
-                            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                                (byte as char).to_string()
-                            }
-                            _ => format!("%{byte:02X}"),
-                        })
-                        .collect::<String>()
-                })
-                .collect::<Vec<_>>()
-                .join("/");
             let response = client
-                .put(format!("{base}/api/shares/{}/files/{encoded}", share.id))
+                .put(format!(
+                    "{base}/api/shares/{}/files/{}",
+                    share.id,
+                    encode_path(path)
+                ))
                 .bearer_auth(&share.secret)
                 .header(reqwest::header::CONTENT_TYPE, *mime)
                 .body(bytes.clone())

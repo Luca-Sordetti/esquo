@@ -1,8 +1,15 @@
 import { MoonIcon, SunIcon } from "@/components/icons";
-import { AgentIcon, BookOpenIcon, ConnectIcon, HomeIcon, SettingsIcon, SparklesIcon } from "@/components/icons";
+import { AgentIcon, BookOpenIcon, ConnectIcon, HomeIcon, JoinIcon, SettingsIcon, SparklesIcon } from "@/components/icons";
+import { open as openFile } from "@tauri-apps/plugin-dialog";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import { useEffect, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { setTheme, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -31,6 +38,75 @@ function RailButton({ label, active, onClick, children }: { label: string; activ
 	);
 }
 
+function JoinDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+	const openProject = useStore((state) => state.openProject);
+	const refreshProjects = useStore((state) => state.refreshProjects);
+	const [location, setLocation] = useState("");
+	const [joining, setJoining] = useState(false);
+
+	useEffect(() => {
+		if (open) api.defaultLocation().then(setLocation);
+	}, [open]);
+
+	async function submit(event: React.FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		const invite = String(new FormData(event.currentTarget).get("invite"));
+		setJoining(true);
+		try {
+			const project = await api.joinCollab(invite, location);
+			await refreshProjects();
+			await openProject(project);
+			onClose();
+		} catch (error) {
+			toast.add({ title: "Could not join the project", description: errorMessage(error), type: "error" });
+		} finally {
+			setJoining(false);
+		}
+	}
+
+	return (
+		<Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+			<DialogContent className="sm:max-w-sm">
+				<form onSubmit={submit} className="flex flex-col gap-4">
+					<DialogHeader>
+						<DialogTitle>Join a shared project</DialogTitle>
+						<DialogDescription>Paste the invite code a collaborator copied from their Share menu.</DialogDescription>
+					</DialogHeader>
+					<Field>
+						<FieldLabel htmlFor="invite-code">Invite code</FieldLabel>
+						<Input id="invite-code" name="invite" required autoFocus placeholder="Paste the code you received" />
+					</Field>
+					<Field>
+						<FieldLabel>Location</FieldLabel>
+						<div className="flex items-center gap-2">
+							<div className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground" title={location}>
+								{location.replace(/^\/Users\/[^/]+/, "~")}
+							</div>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={async () => {
+									const picked = await openFile({ directory: true, defaultPath: location, title: "Choose where to save the project" });
+									if (typeof picked === "string") setLocation(picked);
+								}}
+							>
+								Change…
+							</Button>
+						</div>
+					</Field>
+					<DialogFooter>
+						<Button type="submit" disabled={joining || !location}>
+							{joining && <Spinner />}
+							Join
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
 export function Rail({ onAgent }: { onAgent?: () => void }) {
 	const project = useStore((state) => state.project);
 	const closeProject = useStore((state) => state.closeProject);
@@ -39,6 +115,7 @@ export function Rail({ onAgent }: { onAgent?: () => void }) {
 	const theme = useTheme();
 	const dark = theme === "dark" || (theme === "system" && document.documentElement.classList.contains("dark"));
 	const [pending, setPending] = useState(0);
+	const [joining, setJoining] = useState(false);
 	const projectId = project?.id ?? null;
 
 	useEffect(() => {
@@ -71,6 +148,9 @@ export function Rail({ onAgent }: { onAgent?: () => void }) {
 				<ConnectIcon />
 			</RailButton>
 			<div className="mt-auto flex flex-col items-center gap-2">
+				<RailButton label="Join a shared project" active={joining} onClick={() => setJoining(true)}>
+					<JoinIcon filled={joining} />
+				</RailButton>
 				<RailButton label={dark ? "Light theme" : "Dark theme"} onClick={() => setTheme(dark ? "light" : "dark")}>
 					{dark ? <SunIcon /> : <MoonIcon />}
 				</RailButton>
@@ -78,6 +158,7 @@ export function Rail({ onAgent }: { onAgent?: () => void }) {
 					<SettingsIcon />
 				</RailButton>
 			</div>
+			<JoinDialog open={joining} onClose={() => setJoining(false)} />
 		</aside>
 	);
 }

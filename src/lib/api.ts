@@ -6,6 +6,8 @@ export type Provider = "claude" | "codex";
 
 export type ShareState = { url: string; live: boolean };
 
+export type CollabState = { invite: string; status: "connecting" | "online" | "offline" | "removed"; owner: boolean };
+
 export type ProjectMeta = { id: string; name: string; created: number; updated: number; icon: string | null; path: string };
 
 export type SkillHit = { id: string; source: string; skillId: string; name: string; installs: number };
@@ -148,6 +150,11 @@ export const api = {
 	unpublishShare: (projectId: string) => invoke<void>("unpublish_share", { projectId }),
 	shareState: (projectId: string) => invoke<ShareState | null>("share_state", { projectId }),
 	setShareLive: (projectId: string, live: boolean) => invoke<void>("set_share_live", { projectId, live }),
+	collabState: (projectId: string) => invoke<CollabState | null>("collab_state", { projectId }),
+	startCollab: (projectId: string) => invoke<CollabState | null>("start_collab", { projectId }),
+	joinCollab: (invite: string, location: string) => invoke<ProjectMeta>("join_collab", { invite, location }),
+	leaveCollab: (projectId: string) => invoke<void>("leave_collab", { projectId }),
+	collabPresence: (projectId: string, state: unknown) => invoke<void>("collab_presence", { projectId, state }),
 	openProject: (id: string, updates: Channel<ArrayBuffer>) => invoke<ArrayBuffer>("open_project", { id, updates }),
 	dataDir: () => invoke<string>("data_dir"),
 	executable: () => invoke<string>("executable"),

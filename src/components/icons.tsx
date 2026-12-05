@@ -226,6 +226,17 @@ export function UsersIcon(props: IconProps) {
 	);
 }
 
+export function JoinIcon({ filled, ...props }: FillableProps) {
+	return (
+		<Svg {...props}>
+			<circle fill={fill(filled)} cx="9.5" cy="8" r="3.5" />
+			<path fill={fill(filled)} d={filled ? "M3 19.5a6.5 6.5 0 0 1 13 0z" : "M3 19.5a6.5 6.5 0 0 1 13 0"} />
+			<path d="M19 7.5v5" />
+			<path d="M16.5 10h5" />
+		</Svg>
+	);
+}
+
 export function BrainIcon({ filled, ...props }: FillableProps) {
 	return (
 		<Svg {...props}>

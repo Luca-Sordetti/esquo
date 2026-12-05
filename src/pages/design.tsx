@@ -1,6 +1,7 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { FolderCodeIcon, PenToolIcon, UnlinkIcon } from "@/components/icons";
+import { FolderCodeIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
+import { LogOutIcon } from "lucide-react";
 import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, Undo2Icon } from "@/components/icons";
 import { AgentPanel } from "@/agent/agent-panel";
 import { Rail } from "@/components/rail";
@@ -24,13 +25,30 @@ import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
 import { copyFrames, deleteSelection, importFigma, pasteClipboard, pickFigmaFile, previewScreen, shareScreens } from "@/canvas/actions";
 import { toggleComments, useComments } from "@/canvas/comments";
-import { api, errorMessage, type ProjectMeta, type ShareState } from "@/lib/api";
+import { api, errorMessage, type CollabState, type ProjectMeta, type ShareState } from "@/lib/api";
+import { PeerAvatars, useCollab } from "@/canvas/collab";
 import { useStore } from "@/lib/store";
 import { SidePanel } from "@/panels/side-panel";
+
+const collabLabels: Record<CollabState["status"], string> = {
+	connecting: "Connecting…",
+	online: "Live with collaborators",
+	offline: "Offline, edits sync when back online",
+	removed: "Collaboration ended",
+};
 
 function ShareMenu({ project }: { project: ProjectMeta }) {
 	const [share, setShare] = useState<ShareState | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [collab, setCollab] = useState<CollabState | null>(null);
+	const status = useCollab((state) => state.status[project.id]);
+
+	useEffect(() => {
+		api.collabState(project.id)
+			.then(setCollab)
+			.catch(() => setCollab(null));
+		if (status === "removed") toast.add({ title: "Collaboration ended", description: "This project is now a local copy.", type: "info" });
+	}, [project.id, status]);
 
 	useEffect(() => {
 		api.shareState(project.id)
@@ -59,6 +77,37 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 			setShare({ ...share, live: !live });
 			toast.add({ title: "Could not change live updates", description: errorMessage(error), type: "error" });
 		});
+	}
+
+	async function invite() {
+		setBusy(true);
+		try {
+			const state = await api.startCollab(project.id);
+			setCollab(state);
+			if (state) {
+				await writeText(state.invite);
+				toast.add({
+					title: "Invite code copied",
+					description: "Send it to your collaborators: they join from the Join button in the sidebar.",
+					type: "success",
+				});
+			}
+		} catch (error) {
+			toast.add({ title: "Could not start collaborating", description: errorMessage(error), type: "error" });
+		}
+		setBusy(false);
+	}
+
+	async function leave() {
+		setBusy(true);
+		try {
+			await api.leaveCollab(project.id);
+			setCollab(null);
+			useCollab.setState((state) => ({ peers: { ...state.peers, [project.id]: {} } }));
+		} catch (error) {
+			toast.add({ title: "Could not stop collaborating", description: errorMessage(error), type: "error" });
+		}
+		setBusy(false);
 	}
 
 	async function unpublish() {
@@ -96,8 +145,43 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 						<span className="text-xs text-muted-foreground">Anyone with the link can view every screen</span>
 					</div>
 				</DropdownMenuItem>
+				<DropdownMenuSeparator />
+				{collab ? (
+					<>
+						<DropdownMenuItem
+							onClick={() =>
+								writeText(collab.invite).then(() =>
+									toast.add({
+										title: "Invite code copied",
+										description: "Collaborators join from the Join button in the sidebar.",
+										type: "success",
+									}),
+								)
+							}
+						>
+							<UsersIcon />
+							<div className="flex flex-col">
+								<span>Copy invite code</span>
+								<span className="text-xs text-muted-foreground">{collabLabels[status ?? collab.status]}</span>
+							</div>
+						</DropdownMenuItem>
+						<DropdownMenuItem variant="destructive" onClick={leave}>
+							<LogOutIcon />
+							{collab.owner ? "Stop collaborating" : "Leave collaboration"}
+						</DropdownMenuItem>
+					</>
+				) : (
+					<DropdownMenuItem onClick={invite}>
+						<UsersIcon />
+						<div className="flex flex-col">
+							<span>Invite collaborators</span>
+							<span className="text-xs text-muted-foreground">Edit this project together in real time</span>
+						</div>
+					</DropdownMenuItem>
+				)}
 				{share && (
 					<>
+						<DropdownMenuSeparator />
 						<DropdownMenuItem
 							onClick={() => writeText(share.url).then(() => toast.add({ title: "Link copied", description: share.url, type: "success" }))}
 						>
@@ -174,6 +258,7 @@ function DesignTitleBar({
 					<TitleBarButton label="Preview in browser" onClick={previewScreen}>
 						<PlayIcon />
 					</TitleBarButton>
+					<PeerAvatars projectId={project.id} />
 					<ShareMenu project={project} />
 					<TitleBarButton label="Toggle panel" active={panel} onClick={onTogglePanel}>
 						<SidebarIcon side="right" filled={panel} />

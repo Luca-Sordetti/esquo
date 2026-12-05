@@ -15,6 +15,7 @@ use yrs::{
 pub const LOCAL: &str = "local";
 pub const AGENT: &str = "agent";
 pub const LOAD: &str = "load";
+pub const REMOTE: &str = "remote";
 
 const BLOCKED_TAGS: [&str; 5] = ["script", "iframe", "object", "embed", "base"];
 const HTML_BUDGET: usize = 40_000;
