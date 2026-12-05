@@ -66,7 +66,9 @@ export function usePrompt({
 		close: () => false,
 	});
 
-	const editor = useEditor({
+	const upload = useRef(attach);
+	upload.current = attach;
+	const [options] = useState<Parameters<typeof useEditor>[0]>(() => ({
 		extensions: [
 			Document,
 			Paragraph,
@@ -103,7 +105,7 @@ export function usePrompt({
 				const project = useStore.getState().project;
 				const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
 				if (files.length === 0 || !project) return false;
-				attach(files.map(async (file) => ({ ...(await api.attachFile(project.id, file)), name: file.name || "Pasted image.png" })));
+				upload.current(files.map(async (file) => ({ ...(await api.attachFile(project.id, file)), name: file.name || "Pasted image.png" })));
 				return true;
 			},
 		},
@@ -128,7 +130,8 @@ export function usePrompt({
 				return { from: from - match[1].length - 1, to: from, query: match[1].toLowerCase() };
 			});
 		},
-	});
+	}));
+	const editor = useEditor(options);
 
 	useEffect(() => {
 		if (!editor || !draftKey) return;
@@ -367,8 +370,7 @@ export function usePrompt({
 		attachButton,
 		overlays,
 		content: (
-			<div className="relative">
-				<EditorContent editor={editor} />
+			<div className="relative isolate">
 				{empty && (
 					<div
 						aria-hidden
@@ -377,6 +379,7 @@ export function usePrompt({
 						{placeholder}
 					</div>
 				)}
+				<EditorContent editor={editor} className="relative" />
 			</div>
 		),
 		submit: () => submit.current(),
