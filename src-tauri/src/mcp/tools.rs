@@ -15,7 +15,7 @@ static IMAGE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3
 pub fn definitions() -> Value {
     let node = json!({
         "type": "object",
-        "description": "An HTML node. Children nest. Use tag \"instance\" with `component` (a component root id) and `overrides` ({descendantId: {text?, class?, attrs?}}) to place a component.",
+        "description": "An HTML node. Children nest. Use tag \"instance\" with `component` (a component root id), `props` (values for the component's props, e.g. {size:\"sm\", label:\"Buy\"}) and `overrides` ({descendantId: {text?, class?, attrs?, hidden?}}) to place a component. On a component root's node (add_root kind component), `props` defines its props instead (see update).",
         "properties": {
             "id": { "type": "string", "description": "Optional stable id so later ops in the same batch can reference it" },
             "tag": { "type": "string" },
@@ -25,7 +25,8 @@ pub fn definitions() -> Value {
             "style": { "type": "object", "description": "Inline CSS only when Tailwind cannot express it" },
             "children": { "type": "array", "items": { "type": "object" } },
             "component": { "type": "string" },
-            "overrides": { "type": "object" }
+            "overrides": { "type": "object" },
+            "props": { "type": "object" }
         },
         "required": ["tag"]
     });
@@ -55,7 +56,7 @@ pub fn definitions() -> Value {
             "name": "edit_document",
             "description": "Apply a batch of ops. Each op applies or fails on its own and a failed op changes nothing; fix and resend only the failed ops. \
                 Ops: {op:\"add_root\", kind:\"screen\"|\"slide\"|\"section\"|\"component\" (slide: a 1920x1080 presentation slide; no mobile view, exported as PDF and shown as a slideshow), name, frame?:{width,height}, beside? or below? (a root id; the new root goes to its right or under it. By default the first new root of your turn starts a new row under everything on the page and the next ones follow it in that row, so one request forms one group; x/y are chosen by the canvas), page? (defaults to the page the user is viewing), node} · {op:\"insert\", parent, index?, node} · \
-                {op:\"update\", id, tag?, class?, text? (\"\" clears), attrs? and style? (merged, null removes a key), overrides?, name?, frame?:{x,y,width,height}, page?, kind? and mode? (roots only; kind switches screen/slide/section; mode \"dark\" or \"light\" shows the frame in that color mode; to move or arrange frames, update frame and never rebuild the root)} · \
+                {op:\"update\", id, tag?, class?, text? (\"\" clears), attrs? and style? (merged, null removes a key), overrides?, props? (on a component root: its props definition, replacing the old one: {name: {type:\"variant\", options:[\"sm\",\"md\"], default:\"md\"} sets data-<name> on the component root, so style variants with data-[name=value]: on the root and in-data-[name=value]: inside it | {type:\"text\", node:<element id inside>, default?} sets that element's text | {type:\"boolean\", node?:<element id>, default:true} hides that element when false and sets data-<name>=\"true\"|\"false\"}; on an instance: its values, replacing the old ones), name?, frame?:{x,y,width,height}, page?, kind? and mode? (roots only; kind switches screen/slide/section; mode \"dark\" or \"light\" shows the frame in that color mode; to move or arrange frames, update frame and never rebuild the root)} · \
                 {op:\"move\", id, parent (null reorders a root), index?} · {op:\"delete\", id} · {op:\"duplicate\", id (a root), name?, beside?, below?}: an exact copy with new ids, the way to start a version or variation of an existing design · {op:\"make_component\", id (an element inside a screen), name, replace?: [ids of the same element copied on other screens]}: turns that element into a component root (ids kept) and puts an instance in its place and in place of each replaced element; then set overrides for what differs (the active nav link) · \
                 {op:\"add_page\", name} · {op:\"rename_page\", id, name} · {op:\"delete_page\", id} (empty pages only). Pages group roots like Figma pages: one flow or area per page. \
                 {op:\"set_tokens\", tokens:{\"--color-primary\":\"#0B5CFF\", \"--font-display\":\"'Inter', sans-serif\", \"--radius-card\":\"12px\", old:null}}: the design system as Tailwind theme variables (color, font, text, font-weight, radius, shadow, tracking, leading, spacing); every frame gets them, so classes like bg-primary or rounded-card follow the theme. A \"dark:--color-primary\" key sets that token's value for frames in dark mode, so one set of classes serves both modes; a dark:-prefixed Tailwind class also applies only in dark frames. A \"google:Inter\" key with a weight spec (\"wght@400;500;700\" or \"wght@100..900\") loads that Google Fonts family in every frame; pair it with a --font-* token.",

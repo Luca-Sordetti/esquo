@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map as JsonMap, Value};
 use yrs::{ReadTxn, Transact};
 
-use super::{Document, VOID_TAGS, escape};
+use super::{Document, VOID_TAGS, escape, resolve};
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -128,20 +128,36 @@ impl<T: ReadTxn> Writer<'_, T> {
         if tag == "instance" {
             let component = Document::string(&map, self.txn, "component").unwrap_or_default();
             let own = Document::object(&map, self.txn, "overrides");
-            if self.split && own.is_empty() && self.format != Format::Html {
+            let values = Document::object(&map, self.txn, "props");
+            if self.split && own.is_empty() && values.is_empty() && self.format != Format::Html {
                 let name = self.name(&component);
                 if !self.used.contains(&component) {
                     self.used.push(component);
                 }
                 out.push_str(&format!("{indent}<{name} />\n"));
             } else {
-                self.node(&component, depth, Some(&own), out);
+                let definition = self
+                    .document
+                    .node(self.txn, &component)
+                    .map(|root| Document::object(&root, self.txn, "props"))
+                    .unwrap_or_default();
+                let resolved = resolve(&component, &definition, &values, &own);
+                self.node(&component, depth, Some(&resolved), out);
             }
+            return;
+        }
+        let definition = Document::object(&map, self.txn, "props");
+        if overrides.is_none() && !definition.is_empty() {
+            let resolved = resolve(id, &definition, &JsonMap::new(), &JsonMap::new());
+            self.node(id, depth, Some(&resolved), out);
             return;
         }
         let patch = overrides
             .and_then(|overrides| overrides.get(id))
             .and_then(Value::as_object);
+        if patch.and_then(|patch| patch.get("hidden")) == Some(&Value::Bool(true)) {
+            return;
+        }
         let field = |key: &str| {
             patch
                 .and_then(|patch| patch.get(key))

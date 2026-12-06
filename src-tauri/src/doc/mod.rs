@@ -73,6 +73,8 @@ pub struct NodeInput {
     pub component: Option<String>,
     #[serde(default)]
     pub overrides: JsonMap<String, Value>,
+    #[serde(default)]
+    pub props: JsonMap<String, Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +121,7 @@ pub enum Op {
         attrs: Option<JsonMap<String, Value>>,
         style: Option<JsonMap<String, Value>>,
         overrides: Option<JsonMap<String, Value>>,
+        props: Option<JsonMap<String, Value>>,
         name: Option<String>,
         frame: Option<Frame>,
         page: Option<String>,
@@ -243,6 +246,101 @@ fn json_in(value: JsonMap<String, Value>) -> Result<In> {
 
 fn new_id() -> String {
     format!("n{}", &uuid::Uuid::new_v4().simple().to_string()[..8])
+}
+
+fn renew(node: &mut Value) {
+    fn walk(node: &mut Value, ids: &mut HashMap<String, String>) {
+        let fresh = new_id();
+        if let Some(old) = node["id"].as_str() {
+            ids.insert(old.to_string(), fresh.clone());
+        }
+        node["id"] = Value::String(fresh);
+        if let Some(children) = node["children"].as_array_mut() {
+            children.iter_mut().for_each(|child| walk(child, ids));
+        }
+    }
+    let mut ids = HashMap::new();
+    walk(node, &mut ids);
+    if let Some(props) = node.get_mut("props").and_then(Value::as_object_mut) {
+        for prop in props.values_mut() {
+            if let Some(target) = prop.get_mut("node")
+                && let Some(fresh) = target.as_str().and_then(|old| ids.get(old))
+            {
+                *target = Value::String(fresh.clone());
+            }
+        }
+    }
+}
+
+fn merge_patch(out: &mut JsonMap<String, Value>, node: &str, patch: &JsonMap<String, Value>) {
+    let Value::Object(target) = out
+        .entry(node.to_string())
+        .or_insert_with(|| Value::Object(JsonMap::new()))
+    else {
+        return;
+    };
+    for (key, value) in patch {
+        match (target.get_mut(key), value) {
+            (Some(Value::Object(current)), Value::Object(extra)) if key == "attrs" => {
+                current.extend(extra.clone())
+            }
+            _ => {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+    }
+}
+
+pub fn resolve(
+    component: &str,
+    definition: &JsonMap<String, Value>,
+    values: &JsonMap<String, Value>,
+    overrides: &JsonMap<String, Value>,
+) -> JsonMap<String, Value> {
+    let mut out = JsonMap::new();
+    let mut root = JsonMap::new();
+    for (name, prop) in definition {
+        let value = values.get(name).or_else(|| prop.get("default"));
+        let node = prop.get("node").and_then(Value::as_str);
+        match (prop.get("type").and_then(Value::as_str), value) {
+            (Some("variant"), Some(Value::String(value))) => {
+                root.insert(format!("data-{name}"), Value::String(value.clone()));
+            }
+            (Some("boolean"), Some(Value::Bool(on))) => {
+                root.insert(format!("data-{name}"), Value::String(on.to_string()));
+                if let (Some(node), false) = (node, on) {
+                    merge_patch(
+                        &mut out,
+                        node,
+                        &JsonMap::from_iter([("hidden".to_string(), Value::Bool(true))]),
+                    );
+                }
+            }
+            (Some("text"), Some(Value::String(text))) => {
+                if let Some(node) = node {
+                    merge_patch(
+                        &mut out,
+                        node,
+                        &JsonMap::from_iter([("text".to_string(), Value::String(text.clone()))]),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    if !root.is_empty() {
+        merge_patch(
+            &mut out,
+            component,
+            &JsonMap::from_iter([("attrs".to_string(), Value::Object(root))]),
+        );
+    }
+    for (node, patch) in overrides {
+        if let Value::Object(patch) = patch {
+            merge_patch(&mut out, node, patch);
+        }
+    }
+    out
 }
 
 fn escape(text: &str) -> String {
@@ -642,9 +740,106 @@ impl Document {
             if !input.children.is_empty() {
                 bail!("An instance has no children; use `overrides` to change its content");
             }
+            self.check_values(txn, component, &input.props)?;
+        } else if !input.props.is_empty() {
+            bail!(
+                "Only instances and component roots take `props`; set a component's props on its root"
+            );
         }
         for child in &input.children {
             self.validate(txn, child, host, seen)?;
+        }
+        Ok(())
+    }
+
+    fn check_values<T: ReadTxn>(
+        &self,
+        txn: &T,
+        component: &str,
+        values: &JsonMap<String, Value>,
+    ) -> Result<()> {
+        let definition = self
+            .node(txn, component)
+            .map(|map| Self::object(&map, txn, "props"))
+            .unwrap_or_default();
+        for (name, value) in values {
+            let Some(prop) = definition.get(name) else {
+                bail!(
+                    "`{component}` has no prop `{name}` (its props: {})",
+                    definition.keys().cloned().collect::<Vec<_>>().join(", ")
+                );
+            };
+            let valid = match prop.get("type").and_then(Value::as_str) {
+                Some("variant") => value.as_str().is_some_and(|value| {
+                    prop.get("options")
+                        .and_then(Value::as_array)
+                        .is_some_and(|options| {
+                            options.iter().any(|option| option.as_str() == Some(value))
+                        })
+                }),
+                Some("text") => value.is_string(),
+                Some("boolean") => value.is_boolean(),
+                _ => false,
+            };
+            if !valid {
+                bail!("Invalid value {value} for prop `{name}` ({prop})");
+            }
+        }
+        Ok(())
+    }
+
+    fn check_definition<T: ReadTxn>(
+        &self,
+        txn: &T,
+        id: &str,
+        definition: &JsonMap<String, Value>,
+    ) -> Result<()> {
+        let slug = |value: &str| {
+            value.starts_with(|c: char| c.is_ascii_lowercase())
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        };
+        let mut inside = Vec::new();
+        self.descendants(txn, id, &mut inside);
+        for (name, prop) in definition {
+            if !slug(name) {
+                bail!("Invalid prop name `{name}`: use lowercase letters, digits and -");
+            }
+            let node = prop.get("node").and_then(Value::as_str);
+            if let Some(node) = node
+                && (node == id || !inside.iter().any(|inner| inner == node))
+            {
+                bail!("Prop `{name}`: `{node}` is not an element inside this component");
+            }
+            let default = prop.get("default");
+            match prop.get("type").and_then(Value::as_str) {
+                Some("variant") => {
+                    let options: Vec<&str> = prop
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .map(|options| options.iter().filter_map(Value::as_str).collect())
+                        .unwrap_or_default();
+                    if options.is_empty() || !options.iter().all(|option| slug(option)) {
+                        bail!(
+                            "Variant `{name}` needs `options`: a list of values (lowercase letters, digits, -)"
+                        );
+                    }
+                    if !default
+                        .and_then(Value::as_str)
+                        .is_some_and(|default| options.contains(&default))
+                    {
+                        bail!("Variant `{name}` needs a `default` from its options");
+                    }
+                }
+                Some("text") if node.is_some() && default.is_none_or(Value::is_string) => {}
+                Some("text") => bail!(
+                    "Text prop `{name}` needs `node` (the element whose text it sets) and a string `default` if any"
+                ),
+                Some("boolean") if default.is_some_and(Value::is_boolean) => {}
+                Some("boolean") => bail!("Boolean prop `{name}` needs a true or false `default`"),
+                _ => bail!("Prop `{name}` needs `type`: \"variant\", \"text\" or \"boolean\""),
+            }
         }
         Ok(())
     }
@@ -684,6 +879,9 @@ impl Document {
         }
         if !input.overrides.is_empty() {
             fields.push(("overrides", json_in(input.overrides)?));
+        }
+        if !input.props.is_empty() {
+            fields.push(("props", json_in(input.props)?));
         }
         self.nodes
             .insert(txn, id.clone(), MapPrelim::from_iter(fields));
@@ -737,10 +935,14 @@ impl Document {
                 page,
                 beside,
                 below,
-                node,
+                mut node,
             } => {
                 let page = page.unwrap_or_else(|| self.pages(txn)[0].0.clone());
                 self.require_page(txn, &page)?;
+                let definition = match kind {
+                    RootKind::Component => std::mem::take(&mut node.props),
+                    _ => JsonMap::new(),
+                };
                 self.validate(txn, &node, "", &mut HashSet::new())?;
                 if node.tag == "instance" {
                     bail!("A root must be an element, not an instance");
@@ -800,6 +1002,10 @@ impl Document {
                 );
                 map.insert(txn, "name", any(name));
                 map.insert(txn, "page", any(page));
+                if !definition.is_empty() {
+                    self.check_definition(txn, &id, &definition)?;
+                    map.insert(txn, "props", json_in(definition)?);
+                }
                 map.insert(
                     txn,
                     "frame",
@@ -831,6 +1037,7 @@ impl Document {
                 attrs,
                 style,
                 overrides,
+                props,
                 name,
                 frame,
                 page,
@@ -906,6 +1113,28 @@ impl Document {
                 if let Some(overrides) = overrides {
                     map.insert(txn, "overrides", json_in(overrides)?);
                 }
+                if let Some(props) = props {
+                    match Self::string(&map, txn, "tag").as_deref() {
+                        Some("instance") => {
+                            let component =
+                                Self::string(&map, txn, "component").unwrap_or_default();
+                            self.check_values(txn, &component, &props)?;
+                        }
+                        _ if root
+                            && Self::string(&map, txn, "kind").as_deref() == Some("component") =>
+                        {
+                            self.check_definition(txn, &id, &props)?;
+                        }
+                        _ => bail!(
+                            "`props` applies to component roots (the definition) and instances (the values)"
+                        ),
+                    }
+                    if props.is_empty() {
+                        map.remove(txn, "props");
+                    } else {
+                        map.insert(txn, "props", json_in(props)?);
+                    }
+                }
                 if let Some(name) = name {
                     map.insert(txn, "name", any(name));
                 }
@@ -970,12 +1199,6 @@ impl Document {
                 let mut node = self
                     .node_json(txn, &id)
                     .ok_or_else(|| anyhow!("No node `{id}`"))?;
-                fn renew(node: &mut Value) {
-                    node["id"] = Value::String(new_id());
-                    if let Some(children) = node["children"].as_array_mut() {
-                        children.iter_mut().for_each(renew);
-                    }
-                }
                 renew(&mut node);
                 let copy = Op::AddRoot {
                     kind,
@@ -1312,8 +1535,26 @@ impl Document {
                             true => ", dark mode",
                             false => "",
                         };
+                        let props = Self::object(&map, &txn, "props")
+                            .iter()
+                            .map(|(name, prop)| match prop.get("type").and_then(Value::as_str) {
+                                Some("variant") => format!(
+                                    "{name} ({})",
+                                    prop.get("options")
+                                        .and_then(Value::as_array)
+                                        .map(|options| options.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("|"))
+                                        .unwrap_or_default()
+                                ),
+                                Some(kind) => format!("{name} ({kind})"),
+                                None => name.clone(),
+                            })
+                            .collect::<Vec<_>>();
+                        let props = match props.is_empty() {
+                            true => String::new(),
+                            false => format!(", props: {}", props.join(", ")),
+                        };
                         Some(format!(
-                            "- {id} {} \"{}\" at {},{} size {}x{}{mobile}{mode} ({} nodes)",
+                            "- {id} {} \"{}\" at {},{} size {}x{}{mobile}{mode}{props} ({} nodes)",
                             Self::string(&map, &txn, "kind").unwrap_or_default(),
                             Self::string(&map, &txn, "name").unwrap_or_default(),
                             frame.x,
@@ -1532,6 +1773,7 @@ impl Document {
             "style": Self::object(&map, txn, "style"),
             "component": Self::string(&map, txn, "component"),
             "overrides": Self::object(&map, txn, "overrides"),
+            "props": Self::object(&map, txn, "props"),
             "children": children,
         }))
     }
@@ -1692,21 +1934,15 @@ impl Document {
         Ok(restored)
     }
 
-    pub fn copy_ops(&self, ids: &[String], renew: bool) -> Vec<Value> {
+    pub fn copy_ops(&self, ids: &[String], fresh: bool) -> Vec<Value> {
         let txn = self.doc.transact();
         ids.iter()
             .filter(|id| self.is_root(&txn, id))
             .filter_map(|id| {
                 let map = self.node(&txn, id)?;
                 let mut node = self.node_json(&txn, id)?;
-                fn fresh(node: &mut Value) {
-                    node["id"] = Value::String(new_id());
-                    if let Some(children) = node["children"].as_array_mut() {
-                        children.iter_mut().for_each(fresh);
-                    }
-                }
-                if renew {
-                    fresh(&mut node);
+                if fresh {
+                    renew(&mut node);
                 }
                 Some(serde_json::json!({
                     "op": "add_root",
@@ -1799,17 +2035,36 @@ impl Document {
         let patch = overrides
             .and_then(|overrides| overrides.get(id))
             .and_then(Value::as_object);
+        let props = Self::object(&map, txn, "props");
         if tag == "instance" {
+            let values = props;
             let component = Self::string(&map, txn, "component").unwrap_or_default();
             let own = Self::object(&map, txn, "overrides");
             if ids {
+                let attr = match values.is_empty() {
+                    true => String::new(),
+                    false => format!(" props=\"{}\"", escape(&Value::Object(values).to_string())),
+                };
                 out.push_str(&format!(
-                    "{indent}<instance data-id=\"{id}\" component=\"{component}\" overrides=\"{}\"></instance>\n",
+                    "{indent}<instance data-id=\"{id}\" component=\"{component}\"{attr} overrides=\"{}\"></instance>\n",
                     escape(&Value::Object(own).to_string())
                 ));
             } else {
-                self.write_html(txn, &component, depth, ids, Some(&own), collapse, out);
+                let definition = self
+                    .node(txn, &component)
+                    .map(|root| Self::object(&root, txn, "props"))
+                    .unwrap_or_default();
+                let resolved = resolve(&component, &definition, &values, &own);
+                self.write_html(txn, &component, depth, ids, Some(&resolved), collapse, out);
             }
+            return;
+        }
+        if overrides.is_none() && !ids && !props.is_empty() {
+            let resolved = resolve(id, &props, &JsonMap::new(), &JsonMap::new());
+            self.write_html(txn, id, depth, ids, Some(&resolved), collapse, out);
+            return;
+        }
+        if patch.and_then(|patch| patch.get("hidden")) == Some(&Value::Bool(true)) {
             return;
         }
         let class = patch
@@ -1833,6 +2088,12 @@ impl Document {
         out.push_str(&format!("{indent}<{tag}"));
         if ids {
             out.push_str(&format!(" data-id=\"{id}\""));
+            if !props.is_empty() {
+                out.push_str(&format!(
+                    " props=\"{}\"",
+                    escape(&Value::Object(props).to_string())
+                ));
+            }
         }
         if !class.is_empty() {
             out.push_str(&format!(" class=\"{}\"", escape(&class)));

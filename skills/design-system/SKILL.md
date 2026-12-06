@@ -1,6 +1,6 @@
 ---
 name: design-system
-description: Design tokens (set_tokens theme variables), reusable components (buttons, inputs, cards, nav, badges) as component roots, instances, variants via overrides, design system documentation, and generating a design system from existing frames (inventory, tokens, rewriting every frame to token classes). Read before creating any component root, before placing instances, before changing a theme, or when the user asks for a UI kit, style guide, theme or design system.
+description: Design tokens (set_tokens theme variables), reusable components (buttons, inputs, cards, nav, badges) as component roots, instances, variants and props, design system documentation, and generating a design system from existing frames (inventory, tokens, rewriting every frame to token classes). Read before creating any component root, before placing instances, before changing a theme, or when the user asks for a UI kit, style guide, theme or design system.
 ---
 
 # Design systems on the canvas
@@ -17,7 +17,18 @@ Components are the source of truth. Build each once as a `component` root, then 
 - Overrides per descendant id accept `text`, `class`, `attrs`. A `class` override replaces the whole class string of that node, so repeat the base classes and change only what differs. Overriding the component root id changes the outer element (e.g. width: add `w-full`).
 - Change an existing instance with `{op:"update", id:<instance id>, overrides:{...}}` (replaces its overrides object, so resend all keys).
 - A component cannot be deleted while instances use it. Components can contain instances of other components (a card containing a button instance).
-- Only content and small visual tweaks belong in overrides. If an override changes more than 2-3 classes, it is a variant: make a separate component.
+- Only content and small visual tweaks belong in overrides. Size, tone, state and other systematic differences are props, never overrides or separate components.
+
+## Props and variants
+
+A component root defines typed props, like Figma variants and properties. Instances pick values; anything not set uses the default.
+
+- Define them on the root: `{op:"update", id:"btn", props:{size:{type:"variant", options:["sm","md","lg"], default:"md"}, tone:{type:"variant", options:["primary","secondary","danger"], default:"primary"}, state:{type:"variant", options:["default","hover","disabled"], default:"default"}, label:{type:"text", node:"btn-label", default:"Button"}, icon:{type:"boolean", node:"btn-icon", default:false}}}` (or `props` on the node of `add_root` kind `component`). Each update replaces the whole definition.
+- A variant sets `data-<name>="<value>"` on the component root, so one class string covers every combination: `data-[size=sm]:h-8 data-[size=sm]:px-3 data-[size=lg]:h-12` on the root, `in-data-[tone=danger]:text-red-600` on elements inside it. Write the default's look as the base classes and only the other values with `data-[...]:`. A `state` variant lets the gallery show hover, focus and disabled states statically; keep the real `hover:` classes too.
+- A text prop sets the text of one element (`node`); a boolean prop hides `node` when false and sets `data-<name>="true"|"false"`.
+- Place with values: `{tag:"instance", component:"btn", props:{tone:"danger", label:"Delete"}}`; change them with `{op:"update", id:<instance id>, props:{...}}` (replaces all values).
+- Prop names and variant values are lowercase letters, digits and `-`. Nested components keep distinct prop names (a card's `tone` would also match a button's `in-data-[tone=…]` inside it), so prefix when they could collide (`card-tone`).
+- In the showcase, show each variant prop as a row of instances, one per value, labeled with the value.
 
 ## Naming
 

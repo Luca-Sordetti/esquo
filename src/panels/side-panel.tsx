@@ -12,11 +12,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Op } from "@/lib/api";
-import { useStore } from "@/lib/store";
+import { type PropDef, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const ICON_SETS = [
@@ -193,9 +194,13 @@ function Inspector() {
 	if (!node || !instance || !project || !selected)
 		return <p className="flex h-9 items-center px-3 text-sm text-muted-foreground">Select a layer to inspect it.</p>;
 
+	const component = instance.tag === "instance" ? snapshot.nodes.get(instance.component ?? "") : undefined;
+	const definition = (component?.props ?? {}) as Record<string, PropDef>;
+	const values = instance.props ?? {};
+	const bound = Object.keys(definition).find((name) => definition[name].type === "text" && definition[name].node === part);
 	const patch = part ? instance.overrides?.[part] : undefined;
 	const className = patch?.class ?? node.class;
-	const text = patch?.text ?? node.text ?? "";
+	const text = patch?.text ?? (bound ? String(values[bound] ?? definition[bound].default ?? node.text ?? "") : (node.text ?? ""));
 
 	const link = String(patch?.attrs?.["data-link"] ?? node.attrs["data-link"] ?? "none");
 	const screens = snapshot.roots.flatMap((id) => {
@@ -215,8 +220,11 @@ function Inspector() {
 		});
 	};
 
+	const setProp = (name: string, value: unknown) => apply({ op: "update", id: instance.id, props: { ...values, [name]: value } });
+
 	const change = (field: "class" | "text", value: string) => {
 		if (!part) return apply({ op: "update", id: node.id, [field]: value });
+		if (field === "text" && bound && patch?.text === undefined) return setProp(bound, value);
 		const overrides = instance.overrides ?? {};
 		return apply({ op: "update", id: instance.id, overrides: { ...overrides, [part]: { ...overrides[part], [field]: value } } });
 	};
@@ -246,13 +254,72 @@ function Inspector() {
 	}
 
 	return (
-		<div key={`${instance.id}:${node.id}:${className}:${text}`} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4">
+		<div
+			key={`${instance.id}:${node.id}:${className}:${text}:${JSON.stringify(values)}`}
+			className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4"
+		>
 			<div className="flex h-9 shrink-0 items-center gap-2">
 				<Badge variant="outline" className="font-mono">
 					{node.tag}
 				</Badge>
 				<span className="truncate font-mono text-xs text-muted-foreground">{part ? `in ${instance.name || "component instance"}` : node.id}</span>
 			</div>
+			{Object.keys(definition).length > 0 && (
+				<section className="flex flex-col gap-3">
+					<h3 className="text-[13px] font-medium text-muted-foreground">{component?.name || "Component"} props</h3>
+					{Object.entries(definition).map(([name, prop]) => {
+						const value = values[name] ?? prop.default;
+						if (prop.type === "boolean")
+							return (
+								<Field key={name} orientation="horizontal" className="justify-between">
+									<FieldLabel htmlFor={`prop-${name}`}>{name}</FieldLabel>
+									<Switch id={`prop-${name}`} checked={value === true} onCheckedChange={(checked) => setProp(name, checked)} />
+								</Field>
+							);
+						if (prop.type === "text")
+							return (
+								<Field key={name}>
+									<FieldLabel htmlFor={`prop-${name}`}>{name}</FieldLabel>
+									<Input
+										id={`prop-${name}`}
+										defaultValue={String(value ?? "")}
+										onBlur={(event) => event.target.value !== String(value ?? "") && setProp(name, event.target.value)}
+									/>
+								</Field>
+							);
+						return (
+							<Field key={name}>
+								<FieldLabel>{name}</FieldLabel>
+								<Select value={String(value)} onValueChange={(option) => option !== value && setProp(name, option)}>
+									<SelectTrigger className="w-full">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{prop.options.map((option) => (
+											<SelectItem key={option} value={option}>
+												{option}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
+						);
+					})}
+				</section>
+			)}
+			{node.kind === "component" && node.props && (
+				<section className="flex flex-col gap-2">
+					<h3 className="text-[13px] font-medium text-muted-foreground">Props</h3>
+					<dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
+						{Object.entries(node.props as Record<string, PropDef>).map(([name, prop]) => (
+							<div key={name} className="contents">
+								<dt className="truncate text-muted-foreground">{name}</dt>
+								<dd className="truncate font-mono">{prop.type === "variant" ? prop.options.join(" · ") : prop.type}</dd>
+							</div>
+						))}
+					</dl>
+				</section>
+			)}
 			<FieldGroup>
 				{node.kind && (
 					<Field>

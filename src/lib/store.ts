@@ -4,7 +4,33 @@ import { create } from "zustand";
 import type { Chat } from "@/agent/chat";
 import { api, type Frame, type ModelOption, type ProjectMeta, type Provider, type RootKind, type Settings } from "@/lib/api";
 
-export type Override = { text?: string; class?: string; attrs?: Record<string, unknown> };
+export type Override = { text?: string; class?: string; attrs?: Record<string, unknown>; hidden?: boolean };
+
+export type PropDef =
+	| { type: "variant"; options: string[]; default: string }
+	| { type: "text"; node: string; default?: string }
+	| { type: "boolean"; node?: string; default: boolean };
+
+export function resolveProps(component: string, definition: Record<string, PropDef>, values: Record<string, unknown>, overrides: Record<string, Override>) {
+	const out: Record<string, Override> = {};
+	const merge = (node: string, patch: Override) => {
+		const current = out[node];
+		out[node] = { ...current, ...patch, attrs: { ...current?.attrs, ...patch.attrs } };
+	};
+	const root: Record<string, string> = {};
+	for (const [name, prop] of Object.entries(definition)) {
+		const value = values[name] ?? prop.default;
+		if (prop.type === "variant" && typeof value === "string") root[`data-${name}`] = value;
+		if (prop.type === "text" && typeof value === "string") merge(prop.node, { text: value });
+		if (prop.type === "boolean" && typeof value === "boolean") {
+			root[`data-${name}`] = String(value);
+			if (prop.node && !value) merge(prop.node, { hidden: true });
+		}
+	}
+	if (Object.keys(root).length > 0) merge(component, { attrs: root });
+	for (const [node, patch] of Object.entries(overrides)) merge(node, patch);
+	return out;
+}
 
 export type DocNode = {
 	id: string;
@@ -17,6 +43,7 @@ export type DocNode = {
 	parent: string;
 	component?: string;
 	overrides?: Record<string, Override>;
+	props?: Record<string, unknown>;
 	kind?: RootKind;
 	name?: string;
 	frame?: Frame;
@@ -168,6 +195,7 @@ function read(doc: Y.Doc): Snapshot {
 			parent: (node.get("parent") as string) ?? "",
 			component: node.get("component") as string | undefined,
 			overrides: node.get("overrides") as Record<string, Override> | undefined,
+			props: node.get("props") as Record<string, unknown> | undefined,
 			kind: node.get("kind") as RootKind | undefined,
 			name: node.get("name") as string | undefined,
 			frame: node.get("frame") as Frame | undefined,

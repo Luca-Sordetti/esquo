@@ -13,7 +13,7 @@ import { audit } from "@/canvas/audit";
 import { consistency } from "@/canvas/consistency";
 import { toVector } from "@/canvas/vector";
 import { api, errorMessage, type Op } from "@/lib/api";
-import { type Override, type Snapshot, snapshotOf, useStore } from "@/lib/store";
+import { type Override, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export type WheelInput = { deltaX: number; deltaY: number; zoom: boolean; pinch: boolean; clientX: number; clientY: number };
@@ -58,11 +58,17 @@ function build(doc: Document, id: string, context: Context): Element | null {
 	const node = context.snapshot.nodes.get(id);
 	if (!node || context.depth > 64) return null;
 	if (node.tag === "instance") {
-		const element = node.component ? build(doc, node.component, { ...context, depth: context.depth + 1, instance: id, overrides: node.overrides }) : null;
+		const component = node.component ? context.snapshot.nodes.get(node.component) : undefined;
+		if (!component) return null;
+		const overrides = resolveProps(component.id, (component.props ?? {}) as Record<string, PropDef>, node.props ?? {}, node.overrides ?? {});
+		const element = build(doc, component.id, { ...context, depth: context.depth + 1, instance: id, overrides });
 		if (element && context.selection.includes(id) && !(id === context.selected && context.part)) element.setAttribute("data-selected", "");
 		return element;
 	}
+	if (!context.overrides && node.props && node.kind === "component")
+		return build(doc, id, { ...context, overrides: resolveProps(id, node.props as Record<string, PropDef>, {}, {}) });
 	const patch = context.overrides?.[id];
+	if (patch?.hidden) return null;
 	const svg = context.svg || node.tag === "svg";
 	const element = svg ? doc.createElementNS(svgNamespace, node.tag) : doc.createElement(node.tag);
 	element.setAttribute("data-id", context.instance ?? id);
@@ -604,11 +610,13 @@ export const Frame = memo(function Frame({
 					}
 					const { project, snapshot } = useStore.getState();
 					if (!project) return;
-					const overrides = snapshot.nodes.get(owner)?.overrides ?? {};
-					const op: Op =
-						owner === node
-							? { op: "update", id: node, text }
-							: { op: "update", id: owner, overrides: { ...overrides, [node]: { ...overrides[node], text } } };
+					const instance = snapshot.nodes.get(owner);
+					const overrides = instance?.overrides ?? {};
+					const definition = (snapshot.nodes.get(instance?.component ?? "")?.props ?? {}) as Record<string, PropDef>;
+					const bound = Object.keys(definition).find((name) => definition[name].type === "text" && definition[name].node === node);
+					let op: Op = { op: "update", id: owner, overrides: { ...overrides, [node]: { ...overrides[node], text } } };
+					if (owner === node) op = { op: "update", id: node, text };
+					else if (bound) op = { op: "update", id: owner, props: { ...instance?.props, [bound]: text } };
 					const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
 					for (const failed of report.failed) toast.add({ title: "Could not edit the text", description: failed.error, type: "error" });
 					if (report.failed.length > 0) target.textContent = original;

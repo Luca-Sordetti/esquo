@@ -109,6 +109,7 @@ export type Op =
 			frame?: Frame;
 			attrs?: Record<string, unknown>;
 			overrides?: Record<string, unknown>;
+			props?: Record<string, unknown>;
 			page?: string;
 			mode?: "light" | "dark";
 	  }
