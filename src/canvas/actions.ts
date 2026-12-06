@@ -235,20 +235,22 @@ export async function tidyUp(ids: string[]) {
 	for (const failed of report.failed) toast.add({ title: "Could not tidy up", description: failed.error, type: "error" });
 }
 
-export async function previewScreen() {
-	const { project, snapshot, selected, page } = useStore.getState();
-	if (!project) return;
+export function previewRoot() {
+	const { snapshot, selected, page } = useStore.getState();
 	let root = selected ?? "";
 	while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
-	if (!snapshot.roots.includes(root)) {
-		const current = page ?? snapshot.pages[0].id;
-		const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === current);
-		root = roots.find((id) => snapshot.nodes.get(id)?.kind === "screen") ?? roots[0] ?? "";
-	}
-	if (!root) {
-		toast.add({ title: "Nothing to preview", description: "Add a screen to this page first.", type: "error" });
-		return;
-	}
+	if (snapshot.roots.includes(root)) return root;
+	const current = page ?? snapshot.pages[0].id;
+	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === current);
+	const found = roots.find((id) => snapshot.nodes.get(id)?.kind === "screen") ?? roots[0];
+	if (!found) toast.add({ title: "Nothing to preview", description: "Add a screen to this page first.", type: "error" });
+	return found ?? null;
+}
+
+export async function previewScreen() {
+	const { project } = useStore.getState();
+	const root = previewRoot();
+	if (!project || !root) return;
 	await api
 		.openPreview(project.id, root)
 		.catch((error) => toast.add({ title: "Could not open the preview", description: errorMessage(error), type: "error" }));

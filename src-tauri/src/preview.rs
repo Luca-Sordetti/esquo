@@ -453,6 +453,48 @@ pub fn url(project: &str, root: &str) -> String {
     format!("http://{address}/{token}/{project}/{root}")
 }
 
+static LAN: std::sync::Mutex<Option<(std::net::IpAddr, String)>> = std::sync::Mutex::new(None);
+
+pub fn lan_url(app: &AppHandle, project: &str, root: &str) -> Result<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0")?;
+    let ip = socket
+        .connect("8.8.8.8:80")
+        .and_then(|_| socket.local_addr())
+        .map(|address| address.ip())
+        .ok()
+        .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+        .ok_or_else(|| {
+            anyhow::anyhow!("Connect this computer to a Wi-Fi or local network first")
+        })?;
+    let mut lan = LAN.lock().expect("lan poisoned");
+    let address = match lan.as_ref() {
+        Some((bound, address)) if *bound == ip => address.clone(),
+        _ => {
+            let listener = std::net::TcpListener::bind((ip, 0))?;
+            listener.set_nonblocking(true)?;
+            let address = listener.local_addr()?.to_string();
+            tauri::async_runtime::spawn(listen(app.clone(), listener));
+            *lan = Some((ip, address.clone()));
+            address
+        }
+    };
+    let token = SERVER
+        .get()
+        .map(|(_, token)| token.as_str())
+        .unwrap_or_default();
+    Ok(format!("http://{address}/{token}/{project}/{root}"))
+}
+
+pub fn qr_svg(text: &str) -> Result<String> {
+    Ok(qrcode::QrCode::new(text.as_bytes())
+        .map_err(|error| anyhow::anyhow!("{error}"))?
+        .render::<qrcode::render::svg::Color>()
+        .quiet_zone(false)
+        .dark_color(qrcode::render::svg::Color("#000"))
+        .light_color(qrcode::render::svg::Color("#fff"))
+        .build())
+}
+
 pub async fn listen(app: AppHandle, listener: std::net::TcpListener) {
     let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
         return;
@@ -578,7 +620,9 @@ fn route(app: &AppHandle, target: &str) -> (&'static str, &'static str, bool, Ve
                 Err(_) => not_found,
             }
         }
-        [root, rest @ ..] if !root.is_empty() && (rest.is_empty() || rest == ["version"]) => {
+        [root, rest @ ..]
+            if !root.is_empty() && root != "index" && (rest.is_empty() || rest == ["version"]) =>
+        {
             let rendered = match root.split_once('@') {
                 Some((root, checkpoint)) => project
                     .checkpoint_document(checkpoint)

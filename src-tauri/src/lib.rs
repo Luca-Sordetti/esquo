@@ -253,6 +253,24 @@ fn reveal_project(paths: State<Paths>, id: String) -> CommandResult<()> {
     Ok(())
 }
 
+#[derive(serde::Serialize)]
+struct PhonePreview {
+    url: String,
+    qr: String,
+}
+
+#[tauri::command(async)]
+fn phone_preview(app: AppHandle, project_id: String, root: String) -> CommandResult<PhonePreview> {
+    let url = preview::lan_url(&app, &project_id, &root).map_err(fail)?;
+    let qr = preview::qr_svg(&url).map_err(fail)?;
+    Ok(PhonePreview { url, qr })
+}
+
+#[tauri::command(async)]
+fn qr_code(text: String) -> CommandResult<String> {
+    preview::qr_svg(&text).map_err(fail)
+}
+
 #[tauri::command(async)]
 fn open_preview(project_id: String, root: String) -> CommandResult<String> {
     let url = preview::url(&project_id, &root);
@@ -1313,6 +1331,57 @@ pub fn run() {
         })
         .setup(|app| {
             window::restore(app.handle());
+            #[cfg(target_os = "macos")]
+            {
+                use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+                let handle = app.handle();
+                let undo = MenuItemBuilder::with_id("undo", "Undo")
+                    .accelerator("CmdOrCtrl+Z")
+                    .build(handle)?;
+                let redo = MenuItemBuilder::with_id("redo", "Redo")
+                    .accelerator("CmdOrCtrl+Shift+Z")
+                    .build(handle)?;
+                let about = SubmenuBuilder::new(handle, "UI Designer")
+                    .about(None)
+                    .separator()
+                    .services()
+                    .separator()
+                    .hide()
+                    .hide_others()
+                    .show_all()
+                    .separator()
+                    .quit()
+                    .build()?;
+                let edit = SubmenuBuilder::new(handle, "Edit")
+                    .item(&undo)
+                    .item(&redo)
+                    .separator()
+                    .cut()
+                    .copy()
+                    .paste()
+                    .select_all()
+                    .build()?;
+                let view = SubmenuBuilder::new(handle, "View").fullscreen().build()?;
+                let window = SubmenuBuilder::new(handle, "Window")
+                    .minimize()
+                    .maximize()
+                    .separator()
+                    .close_window()
+                    .build()?;
+                app.set_menu(
+                    MenuBuilder::new(handle)
+                        .items(&[&about, &edit, &view, &window])
+                        .build()?,
+                )?;
+                app.on_menu_event(|app, event| {
+                    let redo = match event.id().as_ref() {
+                        "undo" => false,
+                        "redo" => true,
+                        _ => return,
+                    };
+                    let _ = tauri::Emitter::emit(app, "menu-undo", redo);
+                });
+            }
             let data = app.path().app_data_dir()?;
             let bundled = match cfg!(debug_assertions) {
                 true => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."),
@@ -1395,6 +1464,8 @@ pub fn run() {
             icon_svg,
             google_fonts,
             preview_url,
+            phone_preview,
+            qr_code,
             image_data,
             search_skills,
             install_skill,

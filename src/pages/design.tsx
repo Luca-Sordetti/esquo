@@ -2,7 +2,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { FolderCodeIcon, GlobeIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
 import { LogOutIcon } from "lucide-react";
-import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, Undo2Icon } from "@/components/icons";
+import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, SmartphoneIcon, Undo2Icon } from "@/components/icons";
+import { PhoneDialog, viewOnPhone } from "@/canvas/phone";
 import { AgentPanel } from "@/agent/agent-panel";
 import { Rail } from "@/components/rail";
 import { cn } from "@/lib/utils";
@@ -265,6 +266,9 @@ function DesignTitleBar({
 					<TitleBarButton label="Preview in browser" onClick={previewScreen}>
 						<PlayIcon />
 					</TitleBarButton>
+					<TitleBarButton label="View on phone" onClick={viewOnPhone}>
+						<SmartphoneIcon />
+					</TitleBarButton>
 					<PeerAvatars projectId={project.id} />
 					<ShareMenu project={project} />
 					<TitleBarButton label="Toggle panel" active={panel} onClick={onTogglePanel}>
@@ -372,6 +376,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				<ImportBrowser projectId={project.id} />
 			</div>
 			<SignalDialog />
+			<PhoneDialog />
 		</div>
 	);
 }

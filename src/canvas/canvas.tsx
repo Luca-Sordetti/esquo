@@ -12,7 +12,8 @@ import {
 	ScanIcon,
 	Trash2Icon,
 } from "@/components/icons";
-import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RefreshCwIcon, RulerIcon, SmartphoneIcon } from "lucide-react";
+import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RefreshCwIcon, QrCodeIcon, RulerIcon, SmartphoneIcon } from "lucide-react";
+import { viewOnPhone } from "@/canvas/phone";
 import { TranslateDialog } from "@/canvas/translate";
 import { VideoDialog } from "@/canvas/video";
 import { exportStoreShots, refreshStoreShots, StoreDialog, storeShots } from "@/canvas/store-shots";
@@ -586,6 +587,10 @@ export function Canvas() {
 								<DropdownMenuItem disabled={count !== 1} onClick={previewScreen}>
 									<PlayIcon />
 									Preview
+								</DropdownMenuItem>
+								<DropdownMenuItem disabled={count !== 1} onClick={viewOnPhone}>
+									<QrCodeIcon />
+									View on phone
 								</DropdownMenuItem>
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger>
