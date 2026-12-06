@@ -12,9 +12,10 @@ import {
 	ScanIcon,
 	Trash2Icon,
 } from "@/components/icons";
-import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RulerIcon } from "lucide-react";
+import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RefreshCwIcon, RulerIcon, SmartphoneIcon } from "lucide-react";
 import { TranslateDialog } from "@/canvas/translate";
 import { VideoDialog } from "@/canvas/video";
+import { exportStoreShots, refreshStoreShots, StoreDialog, storeShots } from "@/canvas/store-shots";
 import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
@@ -129,6 +130,7 @@ export function Canvas() {
 	const [comparison, setComparison] = useState<Comparison | null>(null);
 	const [translating, setTranslating] = useState<string[] | null>(null);
 	const [filming, setFilming] = useState<string[] | null>(null);
+	const [marketing, setMarketing] = useState<string[] | null>(null);
 	const project = useStore((state) => state.project);
 	const commenting = useComments((state) => state.active);
 	const running = useStore((state) => isRunning(state.chat));
@@ -485,6 +487,7 @@ export function Canvas() {
 	const slides = roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide");
 	const versionRoot = count === 1 && pickedRoots.length === 1 ? pickedRoots[0] : null;
 	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
+	const store = menu.open ? storeShots(snapshot) : { sources: [], frames: [] };
 	const filmable = pickedRoots.filter((id) => isFixed(snapshot.nodes.get(id)));
 	const translatable = pickedRoots.filter((id) => snapshot.nodes.get(id)?.kind !== "component");
 
@@ -634,6 +637,7 @@ export function Canvas() {
 										{filmable.length > 0 && filmable.length === count && (
 											<DropdownMenuItem onClick={() => setFilming(filmable)}>Video…</DropdownMenuItem>
 										)}
+										{store.frames.length > 0 && <DropdownMenuItem onClick={exportStoreShots}>Store screenshots…</DropdownMenuItem>}
 										{versionRoot && (
 											<>
 												<DropdownMenuSeparator />
@@ -663,6 +667,18 @@ export function Canvas() {
 									<DropdownMenuItem disabled={running} onClick={() => designStates(versionRoot)}>
 										<CopyPlusIcon />
 										Design states
+									</DropdownMenuItem>
+								)}
+								{filmable.length > 0 && filmable.length === count && (
+									<DropdownMenuItem disabled={running} onClick={() => setMarketing(filmable)}>
+										<SmartphoneIcon />
+										Store screenshots…
+									</DropdownMenuItem>
+								)}
+								{store.sources.length > 0 && (
+									<DropdownMenuItem onClick={refreshStoreShots}>
+										<RefreshCwIcon />
+										Refresh store screenshots
 									</DropdownMenuItem>
 								)}
 								{translatable.length > 0 && translatable.length === count && (
@@ -785,6 +801,7 @@ export function Canvas() {
 			<CompareDialog comparison={comparison} onClose={() => setComparison(null)} />
 			<TranslateDialog roots={translating} onClose={() => setTranslating(null)} />
 			<VideoDialog roots={filming} onClose={() => setFilming(null)} />
+			<StoreDialog roots={marketing} onClose={() => setMarketing(null)} />
 
 			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button

@@ -200,6 +200,9 @@ fn write_export(path: PathBuf, data: String) -> CommandResult<()> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
         .map_err(fail)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(fail)?;
+    }
     std::fs::write(path, bytes).map_err(fail)
 }
 
@@ -564,12 +567,25 @@ fn paste_asset(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResu
     if !agent::IMAGE_TYPES.contains(&kind.as_str()) && kind != "svg" {
         return Err("Only images can be pasted on the canvas".to_string());
     }
-    let asset = format!(
-        "assets/uploads/pasted-{}.{kind}",
-        &uuid::Uuid::new_v4().simple().to_string()[..8]
-    );
+    let name = header("name");
+    let asset = match name.is_empty() {
+        true => format!(
+            "assets/uploads/pasted-{}.{kind}",
+            &uuid::Uuid::new_v4().simple().to_string()[..8]
+        ),
+        false
+            if name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') =>
+        {
+            format!("assets/store/{name}.{kind}")
+        }
+        false => return Err(format!("Invalid asset name `{name}`")),
+    };
     let dir = Projects::dir(&paths.data, &header("project")).map_err(fail)?;
-    std::fs::create_dir_all(dir.join("assets/uploads")).map_err(fail)?;
+    if let Some(parent) = std::path::Path::new(&asset).parent() {
+        std::fs::create_dir_all(dir.join(parent)).map_err(fail)?;
+    }
     std::fs::write(dir.join(&asset), bytes).map_err(fail)?;
     Ok(asset)
 }

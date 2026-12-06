@@ -177,8 +177,8 @@ export const api = {
 		const extension = named ?? ({ "video/quicktime": "mov", "image/jpeg": "jpg" }[file.type] || file.type.split("/")[1]);
 		return invoke<Attached>("attach_bytes", new Uint8Array(await file.arrayBuffer()), { headers: { project: projectId, extension } });
 	},
-	pasteAsset: async (projectId: string, data: Blob, extension: string) =>
-		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension } }),
+	pasteAsset: async (projectId: string, data: Blob, extension: string, name = "") =>
+		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension, name } }),
 	searchIcons: (query: string, set?: string) => invoke<string[]>("search_icons", { query, set }),
 	iconSvg: (name: string) => invoke<string>("icon_svg", { name }),
 	googleFonts: () => invoke<GoogleFont[]>("google_fonts"),
