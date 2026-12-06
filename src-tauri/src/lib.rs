@@ -53,6 +53,7 @@ pub struct Settings {
     pub codex_model: Option<String>,
     pub claude_effort: Option<String>,
     pub codex_effort: Option<String>,
+    pub opencode_model: Option<String>,
     pub disabled_skills: Vec<String>,
     pub image_provider: image::ImageProvider,
     pub name: String,
@@ -1096,7 +1097,7 @@ fn agent_cancel(agent: State<Agent>, session_id: String) {
 
 #[tauri::command(async)]
 fn agent_status() -> Value {
-    json!({ "claude": agent::binary(Provider::Claude), "codex": agent::binary(Provider::Codex) })
+    json!({ "claude": agent::binary(Provider::Claude), "codex": agent::binary(Provider::Codex), "opencode": agent::binary(Provider::Opencode) })
 }
 
 #[tauri::command(async)]

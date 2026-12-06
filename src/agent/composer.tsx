@@ -12,14 +12,17 @@ import {
 	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { api, type Provider } from "@/lib/api";
-import { useStore } from "@/lib/store";
+import { api, type ModelOption, type Provider, type Settings } from "@/lib/api";
+import { savedChoice, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const providers: Record<Provider, string> = { claude: "Claude", codex: "Codex" };
+const providers: Record<Provider, string> = { claude: "Claude", codex: "Codex", opencode: "opencode" };
 const focuses: { id: AgentOptions["focus"]; label: string }[] = [
 	{ id: "layout", label: "Layout" },
 	{ id: "style", label: "Style" },
@@ -35,10 +38,12 @@ function updateChat(patch: Partial<Chat>) {
 function rememberChoice(provider: Provider, model: string, effort: string) {
 	const { settings } = useStore.getState();
 	if (!settings) return;
-	const next =
-		provider === "claude"
-			? { ...settings, provider, claudeModel: model, claudeEffort: effort }
-			: { ...settings, provider, codexModel: model, codexEffort: effort };
+	const choices: Record<Provider, Partial<Settings>> = {
+		claude: { claudeModel: model, claudeEffort: effort },
+		codex: { codexModel: model, codexEffort: effort },
+		opencode: { opencodeModel: model },
+	};
+	const next = { ...settings, provider, ...choices[provider] };
 	useStore.setState({ settings: next });
 	api.saveSettings(next).catch(() => undefined);
 }
@@ -163,10 +168,9 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 	useEffect(() => {
 		const list = models?.[chat.provider];
 		if (!list?.length || list.some((model) => model.id === chat.model)) return;
-		const saved = chat.provider === "claude" ? settings?.claudeModel : settings?.codexModel;
-		const savedEffort = (chat.provider === "claude" ? settings?.claudeEffort : settings?.codexEffort) ?? "";
-		const pick = list.find((model) => model.id === saved) ?? list[0];
-		onChange({ model: pick.id, effort: pick.efforts.includes(savedEffort) ? savedEffort : pick.defaultEffort });
+		const saved = savedChoice(settings, chat.provider);
+		const pick = list.find((model) => model.id === saved.model) ?? list[0];
+		onChange({ model: pick.id, effort: pick.efforts.includes(saved.effort) ? saved.effort : pick.defaultEffort });
 	}, [models, chat.provider, chat.model, settings, onChange]);
 
 	return (
@@ -179,11 +183,12 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 					<ChevronDownIcon />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent side="top" align="start" className="max-h-80 w-56">
-					{(Object.keys(providers) as Provider[]).map((provider, index) => (
-						<DropdownMenuGroup key={provider}>
-							{index > 0 && <DropdownMenuSeparator />}
-							<DropdownMenuLabel>{providers[provider]}</DropdownMenuLabel>
-							{models?.[provider].map((model) => (
+					{(Object.keys(providers) as Provider[])
+						.filter((provider) => models?.[provider].length)
+						.map((provider, index) => {
+							const list = models?.[provider] ?? [];
+							const groups = [...new Set(list.flatMap((model) => (model.group ? [model.group] : [])))];
+							const item = (model: ModelOption) => (
 								<DropdownMenuItem
 									key={model.id}
 									onClick={() => {
@@ -192,12 +197,29 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 										rememberChoice(provider, model.id, effort);
 									}}
 								>
-									{model.label}
+									<span className="truncate">{model.label}</span>
 									{chat.provider === provider && chat.model === model.id && <CheckIcon className="ml-auto" />}
 								</DropdownMenuItem>
-							))}
-						</DropdownMenuGroup>
-					))}
+							);
+							return (
+								<DropdownMenuGroup key={provider}>
+									{index > 0 && <DropdownMenuSeparator />}
+									<DropdownMenuLabel>{providers[provider]}</DropdownMenuLabel>
+									{list.filter((model) => !model.group).map(item)}
+									{groups.map((group) => (
+										<DropdownMenuSub key={group}>
+											<DropdownMenuSubTrigger>
+												{group}
+												{chat.provider === provider && current?.group === group && <CheckIcon className="ml-auto" />}
+											</DropdownMenuSubTrigger>
+											<DropdownMenuSubContent className="max-h-80 w-64">
+												{list.filter((model) => model.group === group).map(item)}
+											</DropdownMenuSubContent>
+										</DropdownMenuSub>
+									))}
+								</DropdownMenuGroup>
+							);
+						})}
 				</DropdownMenuContent>
 			</DropdownMenu>
 			{current && current.efforts.length > 0 && (

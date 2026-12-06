@@ -27,7 +27,7 @@ const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ filled
 	{ id: "connect", label: "Connect agents", icon: ConnectIcon },
 ];
 
-const providers: Record<Provider, string> = { claude: "Claude Code", codex: "Codex" };
+const providers: Record<Provider, string> = { claude: "Claude Code", codex: "Codex", opencode: "opencode" };
 
 const themes: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
 

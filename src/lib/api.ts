@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type RootKind = "screen" | "slide" | "section" | "component";
 export type Frame = { x: number; y: number; width: number; height: number };
-export type Provider = "claude" | "codex";
+export type Provider = "claude" | "codex" | "opencode";
 
 export type ShareState = { url: string; live: boolean };
 
@@ -40,6 +40,7 @@ export type Settings = {
 	codexModel: string | null;
 	claudeEffort: string | null;
 	codexEffort: string | null;
+	opencodeModel: string | null;
 	disabledSkills: string[];
 	imageProvider: "codex" | "openAi";
 	name: string;
@@ -74,7 +75,7 @@ export type AgentEvent =
 
 export type Brief = { name: string; brief: string };
 
-export type ModelOption = { id: string; label: string; efforts: string[]; defaultEffort: string };
+export type ModelOption = { id: string; label: string; group?: string; efforts: string[]; defaultEffort: string };
 
 export type Attached = { path: string; size: number };
 

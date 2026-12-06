@@ -125,13 +125,24 @@ export const liveChats = new Map<string, { projectId: string; chat: Chat }>();
 
 const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], darkTokens: {}, fonts: [], theme: "" };
 
+export function savedChoice(settings: Settings | null, provider: Provider) {
+	switch (provider) {
+		case "claude":
+			return { model: settings?.claudeModel, effort: settings?.claudeEffort ?? "" };
+		case "codex":
+			return { model: settings?.codexModel, effort: settings?.codexEffort ?? "" };
+		case "opencode":
+			return { model: settings?.opencodeModel, effort: "" };
+	}
+}
+
 export function newChat(previous?: Chat): Chat {
 	const { settings, models } = useStore.getState();
 	const provider = settings?.provider ?? previous?.provider ?? "claude";
 	const list = models?.[provider] ?? [];
-	const model = list.find((item) => item.id === (provider === "claude" ? settings?.claudeModel : settings?.codexModel)) ?? list[0];
-	const savedEffort = (provider === "claude" ? settings?.claudeEffort : settings?.codexEffort) ?? "";
-	const effort = model?.efforts.includes(savedEffort) ? savedEffort : model?.defaultEffort;
+	const saved = savedChoice(settings, provider);
+	const model = list.find((item) => item.id === saved.model) ?? list[0];
+	const effort = model?.efforts.includes(saved.effort) ? saved.effort : model?.defaultEffort;
 	return {
 		id: crypto.randomUUID(),
 		title: "New chat",

@@ -1,5 +1,6 @@
 mod claude;
 mod codex;
+mod opencode;
 pub mod stream;
 
 use std::collections::HashMap;
@@ -24,6 +25,7 @@ pub enum Provider {
     #[default]
     Claude,
     Codex,
+    Opencode,
 }
 
 impl Provider {
@@ -31,6 +33,7 @@ impl Provider {
         match self {
             Provider::Claude => "claude",
             Provider::Codex => "codex",
+            Provider::Opencode => "opencode",
         }
     }
 }
@@ -391,7 +394,22 @@ pub fn models() -> Value {
             })
         })
         .collect();
-    serde_json::json!({ "claude": claude, "codex": codex })
+    let opencode: Vec<Value> = binary(Provider::Opencode)
+        .and_then(|path| {
+            std::process::Command::new(path)
+                .arg("models")
+                .env("PATH", login_path())
+                .stderr(Stdio::null())
+                .output()
+                .ok()
+        })
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.trim().split_once('/').map(|(group, label)| (line.trim(), group, label)))
+        .map(|(id, group, label)| serde_json::json!({ "id": id, "label": label, "group": group, "efforts": [], "defaultEffort": "" }))
+        .collect();
+    serde_json::json!({ "claude": claude, "codex": codex, "opencode": opencode })
 }
 
 impl Agent {
@@ -684,6 +702,7 @@ async fn run(
     let prompt = match provider {
         Provider::Claude => claude::configure(&mut child, launch),
         Provider::Codex => codex::configure(&mut child, launch),
+        Provider::Opencode => opencode::configure(&mut child, launch),
     };
     let mut process = child
         .spawn()
@@ -718,6 +737,7 @@ async fn run(
                 match provider {
                     Provider::Claude => claude::read(&event, events, streamer.as_mut(), &mut failure),
                     Provider::Codex => codex::read(&event, events, &mut failure),
+                    Provider::Opencode => opencode::read(&event, events, &mut failure),
                 }
             }
         }
