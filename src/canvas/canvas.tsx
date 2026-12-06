@@ -14,6 +14,7 @@ import {
 } from "@/components/icons";
 import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RulerIcon } from "lucide-react";
 import { TranslateDialog } from "@/canvas/translate";
+import { VideoDialog } from "@/canvas/video";
 import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
@@ -21,7 +22,7 @@ import { FlowArrows } from "@/canvas/flows";
 import { PeerCursors, useCollab } from "@/canvas/collab";
 import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
-import { canvasWidth, Frame, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
+import { canvasWidth, Frame, isFixed, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
 import { agentColors, isRunning } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
 import {
@@ -127,6 +128,7 @@ export function Canvas() {
 	const [versions, setVersions] = useState<Checkpoint[] | null>(null);
 	const [comparison, setComparison] = useState<Comparison | null>(null);
 	const [translating, setTranslating] = useState<string[] | null>(null);
+	const [filming, setFilming] = useState<string[] | null>(null);
 	const project = useStore((state) => state.project);
 	const commenting = useComments((state) => state.active);
 	const running = useStore((state) => isRunning(state.chat));
@@ -483,6 +485,7 @@ export function Canvas() {
 	const slides = roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide");
 	const versionRoot = count === 1 && pickedRoots.length === 1 ? pickedRoots[0] : null;
 	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
+	const filmable = pickedRoots.filter((id) => isFixed(snapshot.nodes.get(id)));
 	const translatable = pickedRoots.filter((id) => snapshot.nodes.get(id)?.kind !== "component");
 
 	return (
@@ -627,6 +630,9 @@ export function Canvas() {
 											<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
 												{pdfTargets === slides ? "PDF (all slides)" : "PDF"}
 											</DropdownMenuItem>
+										)}
+										{filmable.length > 0 && filmable.length === count && (
+											<DropdownMenuItem onClick={() => setFilming(filmable)}>Video…</DropdownMenuItem>
 										)}
 										{versionRoot && (
 											<>
@@ -778,6 +784,7 @@ export function Canvas() {
 			<AccessibilityPanel />
 			<CompareDialog comparison={comparison} onClose={() => setComparison(null)} />
 			<TranslateDialog roots={translating} onClose={() => setTranslating(null)} />
+			<VideoDialog roots={filming} onClose={() => setFilming(null)} />
 
 			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button
