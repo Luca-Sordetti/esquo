@@ -13,6 +13,7 @@ pub mod share;
 pub mod skills;
 pub mod systems;
 pub mod web;
+pub mod window;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -1285,7 +1286,17 @@ pub fn run() {
         .manage(PendingOpen::default())
         .manage(Captures::default())
         .manage(web::Browser::default())
+        .manage(window::Saved::default())
+        .on_window_event(|window, event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+            ) {
+                window::track(window);
+            }
+        })
         .setup(|app| {
+            window::restore(app.handle());
             let data = app.path().app_data_dir()?;
             let bundled = match cfg!(debug_assertions) {
                 true => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."),
@@ -1406,6 +1417,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                window::save(app);
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = event {
                 use tauri::Emitter;
