@@ -51,9 +51,10 @@ export async function pasteFrames() {
 	if (!project || !copied) return false;
 	try {
 		const target = snapshot.pages.some((item) => item.id === page) ? (page as string) : snapshot.pages[0].id;
-		const ids = await api.pasteFrames(copied.project, copied.ids, project.id, target);
+		const point = pointer.at?.();
+		const ids = await api.pasteFrames(copied.project, copied.ids, project.id, target, point ? [point.x, point.y] : null);
 		selectMany(ids);
-		if (ids[0]) useStore.setState({ reveal: { id: ids[0], at: Date.now() } });
+		if (ids[0] && !point) useStore.setState({ reveal: { id: ids[0], at: Date.now() } });
 	} catch (error) {
 		toast.add({ title: "Could not paste", description: errorMessage(error), type: "error" });
 	}

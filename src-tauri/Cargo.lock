@@ -4984,6 +4984,8 @@ dependencies = [
  "futures-util",
  "keyring",
  "libc",
+ "objc2",
+ "objc2-app-kit",
  "qrcode",
  "reqwest",
  "roxmltree",

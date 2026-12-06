@@ -771,6 +771,27 @@ async fn import_figma(
 }
 
 #[tauri::command]
+async fn native_edit(app: AppHandle, action: String) -> CommandResult<()> {
+    #[cfg(target_os = "macos")]
+    app.run_on_main_thread(move || {
+        let Some(main) = objc2::MainThreadMarker::new() else {
+            return;
+        };
+        let selector = match action.as_str() {
+            "cut" => objc2::sel!(cut:),
+            "paste" => objc2::sel!(paste:),
+            _ => objc2::sel!(copy:),
+        };
+        let application = objc2_app_kit::NSApplication::sharedApplication(main);
+        unsafe { application.sendAction_to_from(selector, None, None) };
+    })
+    .map_err(fail)?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, action);
+    Ok(())
+}
+
+#[tauri::command]
 async fn brand_extract(app: AppHandle, url: String) -> CommandResult<Value> {
     brand::extract(&app, &url).await.map_err(fail)
 }
@@ -900,6 +921,7 @@ fn paste_frames(
     ids: Vec<String>,
     project_id: String,
     page: String,
+    at: Option<(f64, f64)>,
 ) -> CommandResult<Vec<String>> {
     let source = projects.get(&paths.data, &source_id).map_err(fail)?;
     let project = projects.get(&paths.data, &project_id).map_err(fail)?;
@@ -936,6 +958,39 @@ fn paste_frames(
         .iter()
         .map(|op| op["node"]["id"].as_str().map(str::to_string))
         .collect();
+    if let Some((x, y)) = at {
+        let frames: Vec<(String, Value)> = ops[components..]
+            .iter()
+            .filter_map(|op| Some((op["node"]["id"].as_str()?.to_string(), op["frame"].clone())))
+            .filter(|(_, frame)| frame.is_object())
+            .collect();
+        let edge = |key: &str, size: &str, end: bool| {
+            frames
+                .iter()
+                .map(|(_, frame)| {
+                    let start = frame[key].as_f64().unwrap_or_default();
+                    match end {
+                        true => start + frame[size].as_f64().unwrap_or_default(),
+                        false => start,
+                    }
+                })
+                .fold(if end { f64::MIN } else { f64::MAX }, |a, b| {
+                    if end { a.max(b) } else { a.min(b) }
+                })
+        };
+        let (left, top) = (edge("x", "width", false), edge("y", "height", false));
+        let (right, bottom) = (edge("x", "width", true), edge("y", "height", true));
+        for (id, frame) in frames {
+            let mut moved = frame.clone();
+            moved["x"] = json!(
+                (x - (right - left) / 2.0 + frame["x"].as_f64().unwrap_or_default() - left).round()
+            );
+            moved["y"] = json!(
+                (y - (bottom - top) / 2.0 + frame["y"].as_f64().unwrap_or_default() - top).round()
+            );
+            ops.push(json!({ "op": "update", "id": id, "frame": moved }));
+        }
+    }
     let report = project.edit(ops, doc::LOCAL);
     let pasted: Vec<String> = report
         .applied
@@ -1400,13 +1455,22 @@ pub fn run() {
                     .separator()
                     .quit()
                     .build()?;
+                let cut = MenuItemBuilder::with_id("cut", "Cut")
+                    .accelerator("CmdOrCtrl+X")
+                    .build(handle)?;
+                let copy = MenuItemBuilder::with_id("copy", "Copy")
+                    .accelerator("CmdOrCtrl+C")
+                    .build(handle)?;
+                let paste = MenuItemBuilder::with_id("paste", "Paste")
+                    .accelerator("CmdOrCtrl+V")
+                    .build(handle)?;
                 let edit = SubmenuBuilder::new(handle, "Edit")
                     .item(&undo)
                     .item(&redo)
                     .separator()
-                    .cut()
-                    .copy()
-                    .paste()
+                    .item(&cut)
+                    .item(&copy)
+                    .item(&paste)
                     .select_all()
                     .build()?;
                 let view = SubmenuBuilder::new(handle, "View").fullscreen().build()?;
@@ -1421,13 +1485,17 @@ pub fn run() {
                         .items(&[&about, &edit, &view, &window])
                         .build()?,
                 )?;
-                app.on_menu_event(|app, event| {
-                    let redo = match event.id().as_ref() {
-                        "undo" => false,
-                        "redo" => true,
-                        _ => return,
-                    };
-                    let _ = tauri::Emitter::emit(app, "menu-undo", redo);
+                app.on_menu_event(|app, event| match event.id().as_ref() {
+                    "undo" => {
+                        let _ = tauri::Emitter::emit(app, "menu-undo", false);
+                    }
+                    "redo" => {
+                        let _ = tauri::Emitter::emit(app, "menu-undo", true);
+                    }
+                    action @ ("cut" | "copy" | "paste") => {
+                        let _ = tauri::Emitter::emit(app, "menu-edit", action);
+                    }
+                    _ => {}
                 });
             }
             let data = app.path().app_data_dir()?;
@@ -1530,6 +1598,7 @@ pub fn run() {
             agent_cancel,
             provider_status,
             brand_extract,
+            native_edit,
             list_skills,
             skill_source,
             save_skill,

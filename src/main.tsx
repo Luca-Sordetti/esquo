@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { copyFrames, deleteSelection, pasteClipboard } from "@/canvas/actions";
 
 document.addEventListener("contextmenu", (event) => {
 	if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true]")) return;
@@ -32,6 +33,25 @@ listen<boolean>("menu-undo", ({ payload: redo }) => {
 	}
 	const { project } = useStore.getState();
 	if (project) api.undo(project.id, redo);
+});
+
+listen<"cut" | "copy" | "paste">("menu-edit", async ({ payload: action }) => {
+	const active = document.activeElement;
+	const frame = active instanceof HTMLIFrameElement ? active.contentDocument : null;
+	const focused = frame?.activeElement ?? active;
+	const selection = (frame ?? document).getSelection();
+	const text =
+		focused?.closest("input, textarea, select, [contenteditable=true], [contenteditable=plaintext-only], [role=dialog], [role=menu]") ||
+		document.querySelector("[role=dialog]:not([aria-hidden=true])") ||
+		(selection && !selection.isCollapsed);
+	if (!text && useStore.getState().project) {
+		if (action === "paste") return pasteClipboard(null);
+		if (copyFrames()) {
+			if (action === "cut") await deleteSelection();
+			return;
+		}
+	}
+	await api.nativeEdit(action);
 });
 
 createRoot(document.getElementById("root") as HTMLElement).render(

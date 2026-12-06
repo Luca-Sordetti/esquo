@@ -187,6 +187,7 @@ export const api = {
 	},
 	pasteAsset: async (projectId: string, data: Blob, extension: string, name = "", folder = "store") =>
 		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension, name, folder } }),
+	nativeEdit: (action: "cut" | "copy" | "paste") => invoke<void>("native_edit", { action }),
 	brandExtract: (url: string) => invoke<Omit<BrandKit, "accent">>("brand_extract", { url }),
 	searchIcons: (query: string, set?: string) => invoke<string[]>("search_icons", { query, set }),
 	iconSvg: (name: string) => invoke<string>("icon_svg", { name }),
@@ -197,7 +198,8 @@ export const api = {
 	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),
 	installSkill: (source: string, skill: string) => invoke<string>("install_skill", { source, skill }),
 	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),
-	pasteFrames: (sourceId: string, ids: string[], projectId: string, page: string) => invoke<string[]>("paste_frames", { sourceId, ids, projectId, page }),
+	pasteFrames: (sourceId: string, ids: string[], projectId: string, page: string, at: [number, number] | null) =>
+		invoke<string[]>("paste_frames", { sourceId, ids, projectId, page, at }),
 	undo: (projectId: string, redo: boolean) => invoke<boolean>("undo", { projectId, redo }),
 	exportCode: (projectId: string, root: string, format: "react" | "vue" | "html", folder: string | null) =>
 		invoke<{ dir: string | null; files: { path: string; content: string }[] }>("export_code", { projectId, root, format, folder }),
