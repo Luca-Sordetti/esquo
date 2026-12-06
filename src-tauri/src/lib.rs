@@ -13,6 +13,7 @@ pub mod preview;
 pub mod share;
 pub mod skills;
 pub mod systems;
+mod voice;
 pub mod web;
 pub mod window;
 
@@ -1599,6 +1600,9 @@ pub fn run() {
             provider_status,
             brand_extract,
             native_edit,
+            voice::voice_available,
+            voice::voice_start,
+            voice::voice_stop,
             list_skills,
             skill_source,
             save_skill,

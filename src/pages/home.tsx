@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from "react";
 import { importCodebase, newChat, type Part, send } from "@/agent/chat";
 import { AgentsPicker, ModelPicker } from "@/agent/composer";
 import { usePrompt } from "@/agent/prompt";
+import { VoiceButton } from "@/agent/voice";
 import { Logo } from "@/components/logo";
 import { ProjectPreview } from "@/components/project-preview";
 import { Rail } from "@/components/rail";
@@ -395,6 +396,7 @@ export function HomePage() {
 									</button>
 									<span className="min-w-0 flex-1" />
 									<ModelPicker chat={options} onChange={changeOptions} />
+									<VoiceButton editor={prompt.editor} />
 									<button
 										type="submit"
 										disabled={prompt.empty || prompt.attaching || starting}

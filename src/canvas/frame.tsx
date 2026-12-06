@@ -135,6 +135,7 @@ export function computedRows(element: HTMLElement) {
 
 	const layout: Row[] = [
 		{ label: "Size", value: `${Math.round(rect.width * 100) / 100} × ${Math.round(rect.height * 100) / 100}` },
+		{ label: "Position", value: `${Math.round(rect.left * 100) / 100}, ${Math.round(rect.top * 100) / 100}` },
 		{ label: "Display", value: style.display },
 		{ label: "Padding", value: sides(style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft) },
 		{ label: "Margin", value: sides(style.marginTop, style.marginRight, style.marginBottom, style.marginLeft) },
@@ -255,7 +256,7 @@ export async function capture(
 					.flatMap((group) => {
 						if (group.title === "Typography")
 							return own ? group.rows.map((row) => (row.label === "Size" ? { ...row, label: "Font size" } : row)) : [];
-						return group.rows.filter((row) => row.label !== "Size");
+						return group.rows.filter((row) => row.label !== "Size" && row.label !== "Position");
 					})
 					.map((row) => {
 						if (row.label !== "Shadow") return row;

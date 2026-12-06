@@ -7,7 +7,8 @@ export { newChat };
 export type Chip =
 	| { kind: "file"; path: string; name: string; size: number }
 	| { kind: "node"; id: string; name: string }
-	| { kind: "reference"; id: string; name: string; image: string | null };
+	| { kind: "reference"; id: string; name: string; image: string | null }
+	| { kind: "skill"; name: string };
 export type Part = { type: "text"; text: string } | ({ type: "chip" } & Chip);
 export type Step = { kind: "thinking" | "tool" | "text" | "error"; id: string; text: string; name?: string; at?: number };
 export type Run = {
@@ -196,6 +197,7 @@ export async function send(parts: Part[]) {
 			if (part.type === "text") return part.text;
 			if (part.kind === "file") return `[attached file: ${part.name}]`;
 			if (part.kind === "reference") return `[saved reference ${part.id} "${part.name}": look at it with view_reference and follow it as asked]`;
+			if (part.kind === "skill") return `[use the ${part.name} skill: read it with read_skill first and follow it]`;
 			return `[selected layer: ${part.name} (${part.id})]`;
 		})
 		.join("")

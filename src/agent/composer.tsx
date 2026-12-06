@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { type AgentOptions, type Chat, type Chip, isRunning, send, stop } from "@/agent/chat";
 import { usePrompt } from "@/agent/prompt";
+import { VoiceButton } from "@/agent/voice";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -340,6 +341,7 @@ export function Composer() {
 					<AgentsPicker agents={options.agents} onChange={updateChat} />
 					<div className="min-w-0 flex-1" />
 					<ModelPicker chat={options} onChange={updateChat} />
+					<VoiceButton editor={editor} />
 					{running ? (
 						<Button size="icon" variant="secondary" className="rounded-full" aria-label="Stop" onClick={stop}>
 							<SquareIcon />

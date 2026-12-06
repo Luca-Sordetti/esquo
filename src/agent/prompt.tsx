@@ -7,7 +7,7 @@ import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { BookmarkIcon, PlusIcon } from "@/components/icons";
+import { BookmarkIcon, BookOpenIcon, PlusIcon } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import type { Chip, Part } from "@/agent/chat";
 import { ChipNode } from "@/agent/chip";
@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
-import { type Attached, api, errorMessage, type Reference } from "@/lib/api";
+import { type Attached, api, errorMessage, type Reference, type Skill } from "@/lib/api";
 import { useRetained } from "@/hooks/use-retained";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -61,8 +61,9 @@ export function usePrompt({
 	target.current = attachTo;
 	const dataDir = useStore((state) => state.dataDir);
 	const projectId = useStore((state) => state.project?.id);
-	const [mention, setMention] = useState<{ from: number; to: number; query: string } | null>(null);
+	const [mention, setMention] = useState<{ from: number; to: number; query: string; trigger: string } | null>(null);
 	const [references, setReferences] = useState<Reference[]>([]);
+	const [skills, setSkills] = useState<Skill[]>([]);
 	const [highlight, setHighlight] = useState(0);
 	const [previewing, setPreviewing] = useState<Reference | null>(null);
 	const shownPreview = useRetained(previewing);
@@ -129,11 +130,11 @@ export function usePrompt({
 			setEmpty(editor.isEmpty);
 			const { from, empty: collapsed } = editor.state.selection;
 			const before = collapsed ? editor.state.doc.textBetween(Math.max(0, from - 40), from, "\n", "￼") : "";
-			const match = /(?:^|\s)@([\w-]*)$/.exec(before);
+			const match = /(?:^|\s)([@/])([\w-]*)$/.exec(before);
 			setMention((current) => {
 				if (!match) return null;
-				if (current?.query !== match[1].toLowerCase()) setHighlight(0);
-				return { from: from - match[1].length - 1, to: from, query: match[1].toLowerCase() };
+				if (current?.query !== match[2].toLowerCase() || current.trigger !== match[1]) setHighlight(0);
+				return { from: from - match[2].length - 1, to: from, query: match[2].toLowerCase(), trigger: match[1] };
 			});
 		},
 	}));
@@ -151,27 +152,40 @@ export function usePrompt({
 		setEmpty(editor.isEmpty);
 	}, [editor, draftKey]);
 
-	const mentionOpen = mention !== null;
+	const trigger = mention?.trigger;
 	useEffect(() => {
-		if (!mentionOpen) return;
+		if (trigger === "/") {
+			api.listSkills()
+				.then((items) => setSkills(items.filter((item) => item.enabled)))
+				.catch(() => setSkills([]));
+			return;
+		}
+		if (!trigger) return;
 		api.listReferences()
 			.then((items) => setReferences(items.filter((item) => item.scope === "global" || item.project === projectId)))
 			.catch(() => setReferences([]));
-	}, [mentionOpen, projectId]);
+	}, [trigger, projectId]);
 
-	const matches = mention
-		? references.filter((item) => (item.note || "Reference").toLowerCase().includes(mention.query) || item.id.startsWith(mention.query)).slice(0, 6)
-		: [];
+	const matches =
+		mention?.trigger === "@"
+			? references.filter((item) => (item.note || "Reference").toLowerCase().includes(mention.query) || item.id.startsWith(mention.query)).slice(0, 6)
+			: [];
+	const skillMatches = mention?.trigger === "/" ? skills.filter((item) => item.name.toLowerCase().includes(mention.query)).slice(0, 8) : [];
+	const count = mention?.trigger === "/" ? skillMatches.length : matches.length;
+	const menuOpen = mention?.trigger === "@" || skillMatches.length > 0;
 
 	function insertReference(reference: Reference) {
-		if (!editor || !mention) return;
 		const image = reference.files.find((file) => !file.endsWith(".html"));
-		const chip: Chip = {
+		insertChip({
 			kind: "reference",
 			id: reference.id,
 			name: reference.note.trim().slice(0, 40) || "Reference",
 			image: image ? `${dataDir}/taste/references/${image}` : null,
-		};
+		});
+	}
+
+	function insertChip(chip: Chip) {
+		if (!editor || !mention) return;
 		editor
 			.chain()
 			.focus()
@@ -186,18 +200,19 @@ export function usePrompt({
 
 	picker.current = {
 		move: (step) => {
-			if (matches.length === 0) return false;
-			setHighlight((index) => (index + step + matches.length) % matches.length);
+			if (count === 0) return false;
+			setHighlight((index) => (index + step + count) % count);
 			return true;
 		},
 		pick: () => {
-			const chosen = matches[highlight];
-			if (!chosen) return false;
-			insertReference(chosen);
-			return true;
+			const skill = skillMatches[highlight];
+			if (skill) insertChip({ kind: "skill", name: skill.name });
+			const reference = matches[highlight];
+			if (reference) insertReference(reference);
+			return Boolean(skill ?? reference);
 		},
 		close: () => {
-			if (!mention) return false;
+			if (!menuOpen) return false;
 			setMention(null);
 			return true;
 		},
@@ -280,18 +295,41 @@ export function usePrompt({
 
 	const overlays = (
 		<>
-			{mention && (
+			{mention && menuOpen && (
 				<div
 					className={cn(
 						"absolute right-3 left-3 z-10 flex flex-col gap-0.5 rounded-xl border bg-popover p-1 shadow-lg animate-in fade-in-0 duration-150",
 						menuBelow ? "top-full mt-2 slide-in-from-top-1" : "bottom-full mb-2 slide-in-from-bottom-1",
 					)}
 				>
-					<div className="flex justify-between px-2 pt-1 pb-0.5 text-xs text-muted-foreground">
-						<span>References</span>
-						<span>Right-click to preview</span>
-					</div>
-					{matches.length === 0 && (
+					{mention.trigger === "/" && (
+						<>
+							<div className="px-2 pt-1 pb-0.5 text-xs text-muted-foreground">Skills</div>
+							{skillMatches.map((skill, index) => (
+								<button
+									key={skill.name}
+									type="button"
+									onMouseDown={(event) => {
+										event.preventDefault();
+										if (event.button === 0) insertChip({ kind: "skill", name: skill.name });
+									}}
+									onMouseEnter={() => setHighlight(index)}
+									className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left", index === highlight && "bg-muted")}
+								>
+									<BookOpenIcon className="size-3.5 shrink-0 text-muted-foreground" />
+									<span className="shrink-0 text-sm">/{skill.name}</span>
+									<span className="min-w-0 truncate text-xs text-muted-foreground">{skill.description}</span>
+								</button>
+							))}
+						</>
+					)}
+					{mention.trigger === "@" && (
+						<div className="flex justify-between px-2 pt-1 pb-0.5 text-xs text-muted-foreground">
+							<span>References</span>
+							<span>Right-click to preview</span>
+						</div>
+					)}
+					{mention.trigger === "@" && matches.length === 0 && (
 						<p className="px-2 pb-1.5 text-sm text-muted-foreground">
 							{references.length === 0 ? "No references yet. Add some in Settings › Learn design." : "No matching reference."}
 						</p>

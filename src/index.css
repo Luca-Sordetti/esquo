@@ -47,6 +47,7 @@
 	--color-selected: var(--selected);
 	--color-selected-foreground: var(--selected-foreground);
 	--color-lime: var(--lime);
+	--color-redline: var(--redline);
 	--radius-composer: 1.5rem;
 	--radius-sm: calc(var(--radius) * 0.6);
 	--radius-md: calc(var(--radius) * 0.8);
@@ -86,6 +87,7 @@
 	--selected: #e8f0fe;
 	--selected-foreground: #1a5bc4;
 	--lime: #e3f04a;
+	--redline: #f24822;
 	--chart-1: oklch(0.546 0.245 262.881);
 	--chart-2: oklch(0.6 0.118 184.704);
 	--chart-3: oklch(0.769 0.188 70.08);
@@ -139,6 +141,7 @@
 	--selected: rgb(47 124 246 / 0.18);
 	--selected-foreground: #8ab6ff;
 	--lime: #e3f04a;
+	--redline: #ff6a45;
 	--chart-1: oklch(0.623 0.214 259.815);
 	--chart-2: oklch(0.696 0.17 162.48);
 	--chart-3: oklch(0.769 0.188 70.08);

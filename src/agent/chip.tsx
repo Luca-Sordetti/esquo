@@ -2,7 +2,7 @@ import { Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { FileTextIcon } from "@/components/icons";
-import { BookmarkIcon, FrameIcon, PlayIcon, XIcon } from "@/components/icons";
+import { BookmarkIcon, BookOpenIcon, FrameIcon, PlayIcon, XIcon } from "@/components/icons";
 import { useEffect } from "react";
 import type { Chip } from "@/agent/chat";
 import { create } from "zustand";
@@ -15,7 +15,15 @@ const imageTypes = ["png", "jpg", "jpeg", "gif", "webp"];
 const videoTypes = ["mp4", "mov", "m4v", "webm"];
 
 export function ChipView({ chip }: { chip: Chip }) {
-	if (!["file", "node", "reference"].includes(chip?.kind) || typeof chip.name !== "string") return null;
+	if (!["file", "node", "reference", "skill"].includes(chip?.kind) || typeof chip.name !== "string") return null;
+	if (chip.kind === "skill") {
+		return (
+			<span className="mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-md bg-primary/10 px-1.5 align-middle text-xs font-medium text-primary select-none">
+				<BookOpenIcon className="size-3 shrink-0" />
+				<Truncated text={`/${chip.name}`} />
+			</span>
+		);
+	}
 	if (chip.kind === "node") {
 		return (
 			<span className="mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-full bg-bubble px-2 align-middle text-xs font-medium text-foreground select-none [&>svg]:text-primary">

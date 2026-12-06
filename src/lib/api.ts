@@ -188,6 +188,9 @@ export const api = {
 	pasteAsset: async (projectId: string, data: Blob, extension: string, name = "", folder = "store") =>
 		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension, name, folder } }),
 	nativeEdit: (action: "cut" | "copy" | "paste") => invoke<void>("native_edit", { action }),
+	voiceAvailable: () => invoke<boolean>("voice_available"),
+	voiceStart: () => invoke<void>("voice_start"),
+	voiceStop: () => invoke<void>("voice_stop"),
 	brandExtract: (url: string) => invoke<Omit<BrandKit, "accent">>("brand_extract", { url }),
 	searchIcons: (query: string, set?: string) => invoke<string[]>("search_icons", { query, set }),
 	iconSvg: (name: string) => invoke<string>("icon_svg", { name }),

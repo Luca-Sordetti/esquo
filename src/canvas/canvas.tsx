@@ -1,4 +1,4 @@
-import { DownloadIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
+import { DownloadIcon, EyeIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
 import {
 	CheckIcon,
 	ChevronDownIcon,
@@ -24,6 +24,7 @@ import { FlowArrows } from "@/canvas/flows";
 import { PeerCursors, useCollab } from "@/canvas/collab";
 import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
+import { Redlines } from "@/canvas/redlines";
 import { canvasWidth, Frame, isFixed, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
 import { agentColors, isRunning } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,8 @@ import {
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 	DropdownMenuSub,
@@ -48,6 +51,18 @@ import { cn } from "@/lib/utils";
 type View = { x: number; y: number; zoom: number };
 
 const views = new Map<string, View>();
+
+const visions = {
+	none: { label: "Normal vision", filter: undefined },
+	protanopia: { label: "Protanopia", filter: "url(#vision-protanopia)" },
+	deuteranopia: { label: "Deuteranopia", filter: "url(#vision-deuteranopia)" },
+	tritanopia: { label: "Tritanopia", filter: "url(#vision-tritanopia)" },
+	achromatopsia: { label: "Achromatopsia", filter: "grayscale(1)" },
+	blurred: { label: "Blurred vision", filter: "blur(3px)" },
+	contrast: { label: "Low contrast", filter: "contrast(0.5) brightness(1.15)" },
+} satisfies Record<string, { label: string; filter: string | undefined }>;
+
+type Vision = keyof typeof visions;
 
 const AgentCursors = memo(function AgentCursors({ page }: { page: string }) {
 	const cursors = useStore((state) => state.cursors);
@@ -140,6 +155,14 @@ export function Canvas() {
 			return localStorage.getItem("canvas:flows") === "true";
 		} catch {
 			return false;
+		}
+	});
+	const [vision, setVision] = useState<Vision>(() => {
+		try {
+			const saved = localStorage.getItem("canvas:vision");
+			return saved && saved in visions ? (saved as Vision) : "none";
+		} catch {
+			return "none";
 		}
 	});
 
@@ -530,22 +553,36 @@ export function Canvas() {
 				setMarquee(null);
 			}}
 		>
-			<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
-				<div className="pointer-events-auto">
-					{roots.map((id) =>
-						mounted.has(id) ? (
-							<Fragment key={id}>
-								<Frame id={id} zoom={settled.zoom} {...frameEvents} />
-								{isResponsive(snapshot.nodes.get(id)) && <Frame id={id} zoom={settled.zoom} mobile {...frameEvents} />}
-							</Fragment>
-						) : (
-							<Placeholder key={id} id={id} />
-						),
-					)}
-					{flows && <FlowArrows page={page} />}
-					<AgentCursors page={page} />
-					<PeerCursors page={page} projectId={projectId} />
-					<CommentPins page={page} projectId={projectId} />
+			<svg aria-hidden className="absolute size-0">
+				<filter id="vision-protanopia">
+					<feColorMatrix values="0.152286 1.052583 -0.204868 0 0 0.114503 0.786281 0.099216 0 0 -0.003882 -0.048116 1.051998 0 0 0 0 0 1 0" />
+				</filter>
+				<filter id="vision-deuteranopia">
+					<feColorMatrix values="0.367322 0.860646 -0.227968 0 0 0.280085 0.672501 0.047413 0 0 -0.01182 0.04294 0.968881 0 0 0 0 0 1 0" />
+				</filter>
+				<filter id="vision-tritanopia">
+					<feColorMatrix values="1.255528 -0.076749 -0.178779 0 0 -0.078411 0.930809 0.147602 0 0 0.004733 0.691367 0.3039 0 0 0 0 0 1 0" />
+				</filter>
+			</svg>
+			<div className="pointer-events-none absolute inset-0" style={{ filter: visions[vision].filter }}>
+				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
+					<div className="pointer-events-auto">
+						{roots.map((id) =>
+							mounted.has(id) ? (
+								<Fragment key={id}>
+									<Frame id={id} zoom={settled.zoom} {...frameEvents} />
+									{isResponsive(snapshot.nodes.get(id)) && <Frame id={id} zoom={settled.zoom} mobile {...frameEvents} />}
+								</Fragment>
+							) : (
+								<Placeholder key={id} id={id} />
+							),
+						)}
+						{flows && <FlowArrows page={page} />}
+						<AgentCursors page={page} />
+						<PeerCursors page={page} projectId={projectId} />
+						<CommentPins page={page} projectId={projectId} />
+						<Redlines />
+					</div>
 				</div>
 			</div>
 
@@ -836,6 +873,39 @@ export function Canvas() {
 				>
 					<LinkIcon />
 				</Button>
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						render={
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								className={cn("rounded-full text-muted-foreground", vision !== "none" && "bg-selected text-selected-foreground")}
+								aria-label="Vision simulation"
+								title="Vision simulation"
+							/>
+						}
+					>
+						<EyeIcon />
+					</DropdownMenuTrigger>
+					<DropdownMenuContent side="top" align="end" className="w-48">
+						<DropdownMenuRadioGroup
+							value={vision}
+							onValueChange={(value: Vision) => {
+								setVision(value);
+								try {
+									localStorage.setItem("canvas:vision", value);
+								} catch {}
+							}}
+						>
+							<DropdownMenuLabel>Simulate</DropdownMenuLabel>
+							{(Object.keys(visions) as Vision[]).map((key) => (
+								<DropdownMenuRadioItem key={key} value={key}>
+									{visions[key].label}
+								</DropdownMenuRadioItem>
+							))}
+						</DropdownMenuRadioGroup>
+					</DropdownMenuContent>
+				</DropdownMenu>
 				<span className="mx-0.5 h-4 w-px bg-border" />
 				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
 					<MinusIcon />

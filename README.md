@@ -24,7 +24,8 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 - Run several agents at once: a lead agent does the research once and hands each worker its own brief, either to split the screens between them or to explore clearly different versions.
 - Follow an agent: each running agent has a cursor on the frame it is reading or editing, and the canvas can follow it.
 - Attach images, PDFs, text files, PowerPoint decks (`.pptx`, converted in the app, slides rendered as images) and videos (sent as stills). Your logos and photos can go straight into designs.
-- Mention layers, saved references and files inline in the prompt with chips.
+- Mention layers, saved references and files inline in the prompt with chips, and type `/` to pick a skill the agent must follow.
+- Dictate prompts on macOS: click the mic button or hold ⌥Space.
 - Generated images through Codex or an OpenAI API key, rendered in the background while the agent keeps working.
 - Web search and page reading for reference material.
 - Checkpoints before every turn: restore the whole project or a single frame, or compare a frame with an earlier version side by side.
@@ -38,6 +39,8 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 - Components with instances, per-instance overrides and typed props (variants, text, booleans).
 - Design tokens (colors, fonts, spacing) as Tailwind theme variables, with dark values, Google Fonts and an editable Design panel.
 - Layers panel, Inspect panel with computed styles, and an icon picker backed by Iconify.
+- Redlines: hold ⌥ and hover to measure distances and sizes between elements.
+- Vision simulation: view the canvas with protanopia, deuteranopia, tritanopia, achromatopsia, blurred vision or low contrast.
 - Comments pinned to elements, sent to the agent as one prompt.
 - Prototype links between screens, drawn as arrows on the canvas.
 - Accessibility check (contrast, alt text, labels, headings, tap targets, overflowing text) and consistency check (off-scale values, raw colors, duplicated shells), each with a Fix with agent button.
