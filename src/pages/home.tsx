@@ -13,7 +13,8 @@ import {
 	PresentationIcon,
 	SmartphoneIcon,
 } from "@/components/icons";
-import { ArrowUpIcon, ChevronDownIcon, PenToolIcon, PlusIcon, ScanIcon, Trash2Icon } from "@/components/icons";
+import { ArrowUpIcon, ChevronDownIcon, PaletteIcon, PenToolIcon, PlusIcon, ScanIcon, Trash2Icon, XIcon } from "@/components/icons";
+import { applyBrand, BrandDialog, type BrandKit } from "@/canvas/brand";
 import { importFigma, pickFigmaFile } from "@/canvas/actions";
 import { useCallback, useEffect, useState } from "react";
 import { importCodebase, newChat, type Part, send } from "@/agent/chat";
@@ -83,6 +84,8 @@ export function HomePage() {
 	const [history, setHistory] = useState<History[]>([]);
 	const [systems, setSystems] = useState<DesignSystem[]>([]);
 	const [system, setSystem] = useState<DesignSystem | null>(null);
+	const [brand, setBrand] = useState<BrandKit | null>(null);
+	const [brandOpen, setBrandOpen] = useState(false);
 	const [files, setFiles] = useState<"projects" | "systems">("projects");
 	const [options, setOptions] = useState(() => {
 		const { provider, model, effort, agents } = newChat();
@@ -156,6 +159,7 @@ export function HomePage() {
 		start(name || "Untitled", async (project) => {
 			useStore.setState((state) => ({ chat: { ...state.chat, ...options } }));
 			if (system) await api.applyDesignSystem(project.id, system.id);
+			const brandNote = brand ? await applyBrand(project.id, brand) : "";
 			const attached = await Promise.all(
 				parts.map(async (part) => {
 					if (part.type !== "chip" || part.kind !== "file") return part;
@@ -173,6 +177,7 @@ export function HomePage() {
 							} satisfies Part,
 						]
 					: []),
+				...(brandNote ? [{ type: "text", text: brandNote } satisfies Part] : []),
 			]);
 			localStorage.removeItem("draft:home");
 		});
@@ -357,6 +362,37 @@ export function HomePage() {
 											</DropdownMenuGroup>
 										</DropdownMenuContent>
 									</DropdownMenu>
+									<button
+										type="button"
+										onClick={() => setBrandOpen(true)}
+										className={cn(pill, "h-8 min-w-0 shrink px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground")}
+									>
+										{brand ? (
+											<span className="flex shrink-0 -space-x-1">
+												{[brand.primary, brand.accent, brand.background]
+													.filter((color): color is string => Boolean(color))
+													.map((color) => (
+														<span key={color} className="size-3 rounded-full ring-1 ring-black/20" style={{ background: color }} />
+													))}
+											</span>
+										) : (
+											<PaletteIcon />
+										)}
+										<span className="truncate">{brand ? brand.name : "Brand"}</span>
+										{brand && (
+											<span
+												role="button"
+												aria-label="Remove brand"
+												onClick={(event) => {
+													event.stopPropagation();
+													setBrand(null);
+												}}
+												className="-mr-1 rounded-full p-0.5 hover:bg-foreground/10 [&_svg]:size-3.5"
+											>
+												<XIcon />
+											</span>
+										)}
+									</button>
 									<span className="min-w-0 flex-1" />
 									<ModelPicker chat={options} onChange={changeOptions} />
 									<button
@@ -654,6 +690,7 @@ export function HomePage() {
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+			<BrandDialog open={brandOpen} action="Use for new project" onClose={() => setBrandOpen(false)} onUse={setBrand} />
 		</div>
 	);
 }

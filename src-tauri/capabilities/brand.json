@@ -1,0 +1,10 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "brand",
+	"description": "Lets a page opened to read a brand kit report what it found, and nothing else",
+	"windows": ["brand-*"],
+	"remote": {
+		"urls": ["https://*", "http://*", "https://*:*", "http://*:*"]
+	},
+	"permissions": ["brand:allow-report"]
+}

@@ -71,7 +71,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
-fn parse(url: &str) -> Result<tauri::Url> {
+pub fn parse(url: &str) -> Result<tauri::Url> {
     let url = url.trim();
     let url: tauri::Url = match url.contains("://") {
         true => url.parse()?,

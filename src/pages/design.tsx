@@ -1,9 +1,10 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { FolderCodeIcon, GlobeIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
+import { FolderCodeIcon, GlobeIcon, PaletteIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
 import { LogOutIcon } from "lucide-react";
 import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, SmartphoneIcon, Undo2Icon } from "@/components/icons";
 import { PhoneDialog, viewOnPhone } from "@/canvas/phone";
+import { ProjectBrandDialog, useBrandDialog } from "@/canvas/brand";
 import { AgentPanel } from "@/agent/agent-panel";
 import { Rail } from "@/components/rail";
 import { cn } from "@/lib/utils";
@@ -259,6 +260,13 @@ function DesignTitleBar({
 							<span className="text-xs text-muted-foreground">Turn a live web page into an editable screen</span>
 						</div>
 					</DropdownMenuItem>
+					<DropdownMenuItem onClick={() => useBrandDialog.setState({ open: true })}>
+						<PaletteIcon />
+						<div className="flex flex-col">
+							<span>Import brand kit…</span>
+							<span className="text-xs text-muted-foreground">Colors, fonts and logo from a website or logo file</span>
+						</div>
+					</DropdownMenuItem>
 				</>
 			}
 			actions={
@@ -377,6 +385,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 			</div>
 			<SignalDialog />
 			<PhoneDialog />
+			<ProjectBrandDialog projectId={project.id} />
 		</div>
 	);
 }

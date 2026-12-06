@@ -1,4 +1,5 @@
 pub mod agent;
+mod brand;
 pub mod catalog;
 pub mod codebase;
 pub mod collab;
@@ -637,7 +638,11 @@ fn paste_asset(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResu
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') =>
         {
-            format!("assets/store/{name}.{kind}")
+            let folder = match header("folder").as_str() {
+                "brand" => "brand",
+                _ => "store",
+            };
+            format!("assets/{folder}/{name}.{kind}")
         }
         false => return Err(format!("Invalid asset name `{name}`")),
     };
@@ -763,6 +768,11 @@ async fn import_figma(
         frames,
         failed,
     })
+}
+
+#[tauri::command]
+async fn brand_extract(app: AppHandle, url: String) -> CommandResult<Value> {
+    brand::extract(&app, &url).await.map_err(fail)
 }
 
 #[tauri::command]
@@ -1351,6 +1361,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(web::plugin())
+        .plugin(brand::plugin())
+        .manage(brand::Brand::default())
         .manage(Projects::default())
         .manage(Agent::default())
         .manage(PendingOpen::default())
@@ -1517,6 +1529,7 @@ pub fn run() {
             agent_send,
             agent_cancel,
             provider_status,
+            brand_extract,
             list_skills,
             skill_source,
             save_skill,

@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { BrandKit } from "@/canvas/brand";
 
 export type RootKind = "screen" | "slide" | "section" | "component";
 export type Frame = { x: number; y: number; width: number; height: number };
@@ -184,8 +185,9 @@ export const api = {
 		const extension = named ?? ({ "video/quicktime": "mov", "image/jpeg": "jpg" }[file.type] || file.type.split("/")[1]);
 		return invoke<Attached>("attach_bytes", new Uint8Array(await file.arrayBuffer()), { headers: { project: projectId, extension } });
 	},
-	pasteAsset: async (projectId: string, data: Blob, extension: string, name = "") =>
-		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension, name } }),
+	pasteAsset: async (projectId: string, data: Blob, extension: string, name = "", folder = "store") =>
+		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension, name, folder } }),
+	brandExtract: (url: string) => invoke<Omit<BrandKit, "accent">>("brand_extract", { url }),
 	searchIcons: (query: string, set?: string) => invoke<string[]>("search_icons", { query, set }),
 	iconSvg: (name: string) => invoke<string>("icon_svg", { name }),
 	googleFonts: () => invoke<GoogleFont[]>("google_fonts"),
