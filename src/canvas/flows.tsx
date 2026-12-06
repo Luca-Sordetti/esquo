@@ -23,7 +23,10 @@ export const FlowArrows = memo(function FlowArrows({ page }: { page: string }) {
 	useEffect(() => {
 		const frame = requestAnimationFrame(() => {
 			const offset = (id: string) => {
-				return moving?.base[id] ? { x: moving.dx, y: moving.dy } : { x: 0, y: 0 };
+				const base = moving?.base[id];
+				const frame = snapshot.nodes.get(id)?.frame;
+				if (!moving || !base || base.x !== frame?.x || base.y !== frame.y) return { x: 0, y: 0 };
+				return { x: moving.dx, y: moving.dy };
 			};
 			const next: Arrow[] = [];
 			for (const root of snapshot.roots) {

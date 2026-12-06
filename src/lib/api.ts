@@ -191,6 +191,7 @@ export const api = {
 	editImage: (projectId: string, source: string, action: ImageAction, aspect: string) =>
 		invoke<string[]>("edit_image", { projectId, source, action, aspect }),
 	nativeEdit: (action: "cut" | "copy" | "paste") => invoke<void>("native_edit", { action }),
+	setAppIcon: (dark: boolean) => invoke<void>("set_app_icon", { dark }),
 	voiceAvailable: () => invoke<boolean>("voice_available"),
 	voiceStart: () => invoke<void>("voice_start"),
 	voiceStop: () => invoke<void>("voice_stop"),

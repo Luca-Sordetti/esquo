@@ -406,6 +406,12 @@ impl Projects {
     }
 
     pub fn create(data: &Path, name: &str, location: &Path) -> Result<ProjectMeta> {
+        if let Some(package) = location
+            .ancestors()
+            .find(|dir| dir.join("project.json").is_file())
+        {
+            return Self::import(data, package);
+        }
         let name = name.trim();
         if name.is_empty() {
             bail!("Name the project");

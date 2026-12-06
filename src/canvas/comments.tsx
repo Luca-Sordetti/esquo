@@ -215,7 +215,7 @@ export function CommentBar() {
 	const running = useStore((state) => isRunning(state.chat));
 	if (!active && list.length === 0) return null;
 	return (
-		<div className="absolute bottom-4 left-1/2 z-10 flex h-9 -translate-x-1/2 items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-sm whitespace-nowrap dark:bg-card">
+		<div className="absolute bottom-4 left-1/2 z-10 flex h-9 -translate-x-1/2 transform-gpu items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-sm whitespace-nowrap dark:bg-card">
 			<span className="pr-1 text-muted-foreground">
 				{list.length === 0 ? "Click an element to comment" : list.length === 1 ? "1 comment" : `${list.length} comments`}
 			</span>

@@ -92,7 +92,7 @@ export function AccessibilityPanel() {
 		<section
 			aria-label={`${title} check`}
 			data-scroll
-			className="absolute top-4 right-4 z-10 flex max-h-[calc(100%-6rem)] w-80 flex-col rounded-xl border bg-background shadow-lg dark:bg-card"
+			className="absolute top-4 right-4 z-10 flex transform-gpu max-h-[calc(100%-6rem)] w-80 flex-col rounded-xl border bg-background shadow-lg dark:bg-card"
 			onPointerDown={(event) => event.stopPropagation()}
 		>
 			<header className="flex h-11 shrink-0 items-center gap-2 border-b pr-1.5 pl-3">

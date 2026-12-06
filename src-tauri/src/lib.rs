@@ -905,6 +905,36 @@ async fn native_edit(app: AppHandle, action: String) -> CommandResult<()> {
 }
 
 #[tauri::command]
+async fn set_app_icon(app: AppHandle, dark: bool) -> CommandResult<()> {
+    let bytes: &'static [u8] = if dark {
+        include_bytes!("../icons/icon.png")
+    } else {
+        include_bytes!("../icons/icon-light.png")
+    };
+    #[cfg(target_os = "macos")]
+    app.run_on_main_thread(move || {
+        let Some(main) = objc2::MainThreadMarker::new() else {
+            return;
+        };
+        let data = objc2_foundation::NSData::with_bytes(bytes);
+        let image = objc2_app_kit::NSImage::initWithData(
+            <objc2_app_kit::NSImage as objc2::AllocAnyThread>::alloc(),
+            &data,
+        );
+        let application = objc2_app_kit::NSApplication::sharedApplication(main);
+        unsafe { application.setApplicationIconImage(image.as_deref()) };
+    })
+    .map_err(fail)?;
+    #[cfg(not(target_os = "macos"))]
+    if let Some(window) = app.get_webview_window("main") {
+        window
+            .set_icon(tauri::image::Image::from_bytes(bytes).map_err(fail)?)
+            .map_err(fail)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn brand_extract(app: AppHandle, url: String) -> CommandResult<Value> {
     brand::extract(&app, &url).await.map_err(fail)
 }
@@ -1717,6 +1747,7 @@ pub fn run() {
             provider_status,
             brand_extract,
             native_edit,
+            set_app_icon,
             voice::voice_available,
             voice::voice_start,
             voice::voice_stop,

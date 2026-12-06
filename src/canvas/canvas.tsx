@@ -603,7 +603,7 @@ export function Canvas() {
 					<feColorMatrix values="1.255528 -0.076749 -0.178779 0 0 -0.078411 0.930809 0.147602 0 0 0.004733 0.691367 0.3039 0 0 0 0 0 1 0" />
 				</filter>
 			</svg>
-			<div className="pointer-events-none absolute inset-0" style={{ filter: visions[vision].filter }}>
+			<div className="pointer-events-none absolute inset-0 isolate z-0" style={{ filter: visions[vision].filter }}>
 				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
 					<div className="pointer-events-auto">
 						{roots.map((id) =>
@@ -882,7 +882,7 @@ export function Canvas() {
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					aria-label={`Current page: ${currentPage.name}`}
-					className="absolute top-3 left-4 z-10 flex h-9 max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border bg-background pr-2.5 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
+					className="absolute top-3 left-4 z-10 flex h-9 transform-gpu max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border bg-background pr-2.5 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
 				>
 					<FileIcon className="size-4 shrink-0 text-muted-foreground" />
 					<span className="truncate font-medium">{currentPage.name}</span>
@@ -911,7 +911,7 @@ export function Canvas() {
 			<StoreDialog roots={marketing} onClose={() => setMarketing(null)} />
 			<ImageVariationsDialog />
 
-			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
+			<div className="absolute right-4 bottom-4 z-10 flex h-9 transform-gpu items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button
 					variant="ghost"
 					size="icon-sm"
