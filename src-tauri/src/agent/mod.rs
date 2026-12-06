@@ -1,3 +1,4 @@
+mod agy;
 mod claude;
 mod codex;
 mod opencode;
@@ -19,13 +20,14 @@ use tokio::sync::Notify;
 
 use crate::{Paths, memory, skills};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Provider {
     #[default]
     Claude,
     Codex,
     Opencode,
+    Agy,
 }
 
 impl Provider {
@@ -34,6 +36,7 @@ impl Provider {
             Provider::Claude => "claude",
             Provider::Codex => "codex",
             Provider::Opencode => "opencode",
+            Provider::Agy => "agy",
         }
     }
 }
@@ -302,7 +305,11 @@ pub(crate) fn login_path() -> &'static std::ffi::OsStr {
     })
 }
 
-pub fn binary(provider: Provider) -> Option<PathBuf> {
+pub fn binary(provider: Provider, custom: Option<&str>) -> Option<PathBuf> {
+    if let Some(custom) = custom.map(str::trim).filter(|custom| !custom.is_empty()) {
+        let path = PathBuf::from(custom);
+        return path.is_file().then_some(path);
+    }
     let name = provider.binary_name();
     let names = match cfg!(windows) {
         true => vec![format!("{name}.exe"), format!("{name}.cmd")],
@@ -314,6 +321,136 @@ pub fn binary(provider: Provider) -> Option<PathBuf> {
             .map(|name| dir.join(name))
             .find(|path| path.is_file())
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderStatus {
+    id: Provider,
+    path: Option<PathBuf>,
+    version: Option<String>,
+    signed_in: Option<bool>,
+    status: String,
+}
+
+async fn cli(path: &Path, args: &[&str]) -> Option<(bool, String)> {
+    let mut command = tokio::process::Command::new(path);
+    command
+        .args(args)
+        .env("PATH", login_path())
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    let output = tokio::time::timeout(Duration::from_secs(10), command.output())
+        .await
+        .ok()?
+        .ok()?;
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Some((output.status.success(), text.trim().to_string()))
+}
+
+async fn check(provider: Provider, path: Option<PathBuf>) -> ProviderStatus {
+    let Some(binary) = path.clone() else {
+        return ProviderStatus {
+            id: provider,
+            path,
+            version: None,
+            signed_in: None,
+            status: "Not found".into(),
+        };
+    };
+    let auth: &[&str] = match provider {
+        Provider::Claude => &["auth", "status"],
+        Provider::Codex => &["login", "status"],
+        Provider::Opencode => &["auth", "list"],
+        Provider::Agy => &["usage"],
+    };
+    let (version, auth) = tokio::join!(cli(&binary, &["--version"]), cli(&binary, auth));
+    let version = version.and_then(|(_, text)| {
+        text.split_whitespace()
+            .map(|word| word.trim_start_matches('v'))
+            .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
+            .map(str::to_string)
+    });
+    let (signed_in, status) = match (provider, auth) {
+        (_, None) => (None, "Could not check the sign-in".to_string()),
+        (Provider::Claude, Some((_, text))) => {
+            let info: Value = serde_json::from_str(&text).unwrap_or_default();
+            let plan = info["subscriptionType"].as_str().map(|plan| {
+                let mut chars = plan.chars();
+                chars
+                    .next()
+                    .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+                    .unwrap_or_default()
+            });
+            match (info["loggedIn"].as_bool() == Some(true), plan) {
+                (true, Some(plan)) => (Some(true), format!("Signed in · Claude {plan}")),
+                (true, None) => (Some(true), "Signed in".to_string()),
+                (false, _) => (
+                    Some(false),
+                    "Not signed in. Run claude to sign in.".to_string(),
+                ),
+            }
+        }
+        (Provider::Codex, Some((true, text))) => (
+            Some(true),
+            match text.contains("ChatGPT") {
+                true => "Signed in · ChatGPT".to_string(),
+                false => "Signed in · API key".to_string(),
+            },
+        ),
+        (Provider::Codex, Some((false, _))) => {
+            (Some(false), "Not signed in. Run codex login.".to_string())
+        }
+        (Provider::Opencode, Some((_, text))) => match text.contains("No authenticated") {
+            true => (
+                Some(true),
+                "Free models only. Run opencode auth login for more.".to_string(),
+            ),
+            false => (Some(true), "Signed in".to_string()),
+        },
+        (Provider::Agy, Some((true, text))) => {
+            let weekly = text
+                .lines()
+                .map(|line| line.split('\t').collect::<Vec<_>>())
+                .find(|cells| cells.get(1).is_some_and(|cell| cell.starts_with("Weekly")))
+                .and_then(|cells| {
+                    cells
+                        .get(2)
+                        .map(|left| format!(" · {left} of the weekly limit left"))
+                });
+            (
+                Some(true),
+                format!("Signed in{}", weekly.unwrap_or_default()),
+            )
+        }
+        (Provider::Agy, Some((false, _))) => (
+            Some(false),
+            "Not signed in. Run agy to sign in.".to_string(),
+        ),
+    };
+    ProviderStatus {
+        id: provider,
+        path,
+        version,
+        signed_in,
+        status,
+    }
+}
+
+pub async fn status(settings: &crate::Settings) -> Vec<ProviderStatus> {
+    let (claude, codex, opencode, agy) = tokio::join!(
+        check(Provider::Claude, settings.binary(Provider::Claude)),
+        check(Provider::Codex, settings.binary(Provider::Codex)),
+        check(Provider::Opencode, settings.binary(Provider::Opencode)),
+        check(Provider::Agy, settings.binary(Provider::Agy)),
+    );
+    vec![claude, codex, opencode, agy]
 }
 
 fn system_prompt(
@@ -365,9 +502,10 @@ fn learn_prompt(paths: &Paths, learn: &Learn) -> Result<String> {
     }
 }
 
-pub fn models() -> Value {
+pub fn models(settings: &crate::Settings) -> Value {
     let efforts = ["low", "medium", "high", "xhigh", "max"];
-    let claude: Vec<Value> = [
+    let claude: Vec<Value> = match settings.enabled(Provider::Claude) {
+        Some(_) => [
         ("claude-opus-5-5", "Claude Opus 5.5"),
         ("claude-fable-5-2", "Claude Fable 5.2"),
         ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
@@ -375,8 +513,12 @@ pub fn models() -> Value {
     ]
         .into_iter()
         .map(|(id, label)| serde_json::json!({ "id": id, "label": label, "efforts": efforts, "defaultEffort": "high" }))
-        .collect();
-    let cache: Value = std::env::home_dir()
+        .collect(),
+        None => Vec::new(),
+    };
+    let cache: Value = settings
+        .enabled(Provider::Codex)
+        .and(std::env::home_dir())
         .and_then(|home| std::fs::read(home.join(".codex/models_cache.json")).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
@@ -394,7 +536,8 @@ pub fn models() -> Value {
             })
         })
         .collect();
-    let opencode: Vec<Value> = binary(Provider::Opencode)
+    let opencode: Vec<Value> = settings
+        .enabled(Provider::Opencode)
         .and_then(|path| {
             std::process::Command::new(path)
                 .arg("models")
@@ -409,7 +552,23 @@ pub fn models() -> Value {
         .filter_map(|line| line.trim().split_once('/').map(|(group, label)| (line.trim(), group, label)))
         .map(|(id, group, label)| serde_json::json!({ "id": id, "label": label, "group": group, "efforts": [], "defaultEffort": "" }))
         .collect();
-    serde_json::json!({ "claude": claude, "codex": codex, "opencode": opencode })
+    let agy: Vec<Value> = settings
+        .enabled(Provider::Agy)
+        .and_then(|path| {
+            std::process::Command::new(path)
+                .arg("models")
+                .env("PATH", login_path())
+                .stderr(Stdio::null())
+                .output()
+                .ok()
+        })
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(id, label)| serde_json::json!({ "id": id.trim(), "label": label.trim(), "efforts": [], "defaultEffort": "" }))
+        .collect();
+    serde_json::json!({ "claude": claude, "codex": codex, "opencode": opencode, "agy": agy })
 }
 
 impl Agent {
@@ -443,7 +602,12 @@ impl Agent {
         request: TurnRequest,
         events: Channel<AgentEvent>,
     ) -> Result<()> {
-        let binary = binary(request.provider).ok_or_else(|| {
+        let found = app
+            .state::<crate::SettingsState>()
+            .lock()
+            .expect("settings poisoned")
+            .binary(request.provider);
+        let binary = found.ok_or_else(|| {
             anyhow!(
                 "The {} CLI was not found. Install it and sign in.",
                 request.provider.binary_name()
@@ -703,6 +867,7 @@ async fn run(
         Provider::Claude => claude::configure(&mut child, launch),
         Provider::Codex => codex::configure(&mut child, launch),
         Provider::Opencode => opencode::configure(&mut child, launch),
+        Provider::Agy => agy::configure(&mut child, launch),
     };
     let mut process = child
         .spawn()
@@ -719,6 +884,7 @@ async fn run(
     });
     let mut lines = BufReader::new(stdout).lines();
     let mut failure: Option<String> = None;
+    let mut reply = String::new();
     loop {
         tokio::select! {
             _ = cancel.notified() => {
@@ -738,6 +904,7 @@ async fn run(
                     Provider::Claude => claude::read(&event, events, streamer.as_mut(), &mut failure),
                     Provider::Codex => codex::read(&event, events, &mut failure),
                     Provider::Opencode => opencode::read(&event, events, &mut failure),
+                    Provider::Agy => agy::read(&event, events, &mut reply, &mut failure),
                 }
             }
         }

@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type RootKind = "screen" | "slide" | "section" | "component";
 export type Frame = { x: number; y: number; width: number; height: number };
-export type Provider = "claude" | "codex" | "opencode";
+export type Provider = "claude" | "codex" | "opencode" | "agy";
 
 export type ShareState = { url: string; live: boolean };
 
@@ -41,10 +41,16 @@ export type Settings = {
 	claudeEffort: string | null;
 	codexEffort: string | null;
 	opencodeModel: string | null;
+	agyModel: string | null;
 	disabledSkills: string[];
 	imageProvider: "codex" | "openAi";
 	name: string;
+	providers: Partial<Record<Provider, ProviderConfig>>;
 };
+
+export type ProviderConfig = { enabled?: boolean | null; added?: boolean; path?: string | null };
+
+export type ProviderStatus = { id: Provider; path: string | null; version: string | null; signedIn: boolean | null; status: string };
 
 export type Learn = { kind: "distill"; signals: string[] };
 
@@ -201,7 +207,7 @@ export const api = {
 	restoreCheckpoint: (projectId: string, id: string, root: string | null) => invoke<string[]>("restore_checkpoint", { projectId, id, root }),
 	agentSend: (request: TurnRequest, events: Channel<AgentEvent>) => invoke<void>("agent_send", { request, events }),
 	agentCancel: (sessionId: string) => invoke<void>("agent_cancel", { sessionId }),
-	agentStatus: () => invoke<Record<Provider, string | null>>("agent_status"),
+	providerStatus: () => invoke<ProviderStatus[]>("provider_status"),
 	listSkills: () => invoke<Skill[]>("list_skills"),
 	skillSource: (name: string) => invoke<string>("skill_source", { name }),
 	saveSkill: (name: string, content: string) => invoke<void>("save_skill", { name, content }),

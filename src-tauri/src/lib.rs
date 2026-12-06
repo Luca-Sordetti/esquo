@@ -54,9 +54,40 @@ pub struct Settings {
     pub claude_effort: Option<String>,
     pub codex_effort: Option<String>,
     pub opencode_model: Option<String>,
+    pub agy_model: Option<String>,
     pub disabled_skills: Vec<String>,
     pub image_provider: image::ImageProvider,
     pub name: String,
+    pub providers: std::collections::HashMap<Provider, ProviderConfig>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProviderConfig {
+    pub enabled: Option<bool>,
+    pub added: bool,
+    pub path: Option<String>,
+}
+
+impl Settings {
+    pub fn binary(&self, provider: Provider) -> Option<PathBuf> {
+        let custom = self
+            .providers
+            .get(&provider)
+            .and_then(|config| config.path.as_deref());
+        agent::binary(provider, custom)
+    }
+
+    pub fn enabled(&self, provider: Provider) -> Option<PathBuf> {
+        let enabled = self
+            .providers
+            .get(&provider)
+            .and_then(|config| config.enabled);
+        if enabled == Some(false) {
+            return None;
+        }
+        self.binary(provider)
+    }
 }
 
 pub type SettingsState = Mutex<Settings>;
@@ -391,8 +422,17 @@ fn collab_presence(project_id: String, state: Value) {
 }
 
 #[tauri::command(async)]
-fn agent_models() -> Value {
-    agent::models()
+fn agent_models(settings: State<SettingsState>) -> Value {
+    let settings = settings.lock().expect("settings poisoned").clone();
+    agent::models(&settings)
+}
+
+#[tauri::command]
+async fn provider_status(
+    settings: State<'_, SettingsState>,
+) -> CommandResult<Vec<agent::ProviderStatus>> {
+    let settings = settings.lock().expect("settings poisoned").clone();
+    Ok(agent::status(&settings).await)
 }
 
 #[tauri::command(async)]
@@ -1096,11 +1136,6 @@ fn agent_cancel(agent: State<Agent>, session_id: String) {
 }
 
 #[tauri::command(async)]
-fn agent_status() -> Value {
-    json!({ "claude": agent::binary(Provider::Claude), "codex": agent::binary(Provider::Codex), "opencode": agent::binary(Provider::Opencode) })
-}
-
-#[tauri::command(async)]
 fn list_skills(paths: State<Paths>, settings: State<SettingsState>) -> Vec<skills::Skill> {
     skills::list(
         &paths,
@@ -1481,7 +1516,7 @@ pub fn run() {
             restore_checkpoint,
             agent_send,
             agent_cancel,
-            agent_status,
+            provider_status,
             list_skills,
             skill_source,
             save_skill,

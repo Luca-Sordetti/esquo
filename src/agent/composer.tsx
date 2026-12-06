@@ -22,7 +22,7 @@ import { api, type ModelOption, type Provider, type Settings } from "@/lib/api";
 import { savedChoice, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const providers: Record<Provider, string> = { claude: "Claude", codex: "Codex", opencode: "opencode" };
+const providers: Record<Provider, string> = { claude: "Claude", codex: "Codex", opencode: "opencode", agy: "Gemini (agy)" };
 const focuses: { id: AgentOptions["focus"]; label: string }[] = [
 	{ id: "layout", label: "Layout" },
 	{ id: "style", label: "Style" },
@@ -42,6 +42,7 @@ function rememberChoice(provider: Provider, model: string, effort: string) {
 		claude: { claudeModel: model, claudeEffort: effort },
 		codex: { codexModel: model, codexEffort: effort },
 		opencode: { opencodeModel: model },
+		agy: { agyModel: model },
 	};
 	const next = { ...settings, provider, ...choices[provider] };
 	useStore.setState({ settings: next });
@@ -166,11 +167,13 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 	const current = models?.[chat.provider].find((model) => model.id === chat.model);
 
 	useEffect(() => {
-		const list = models?.[chat.provider];
-		if (!list?.length || list.some((model) => model.id === chat.model)) return;
-		const saved = savedChoice(settings, chat.provider);
+		if (!models) return;
+		const provider = [chat.provider, ...(Object.keys(models) as Provider[])].find((item) => models[item]?.length);
+		const list = provider ? models[provider] : [];
+		if (!provider || (provider === chat.provider && list.some((model) => model.id === chat.model))) return;
+		const saved = savedChoice(settings, provider);
 		const pick = list.find((model) => model.id === saved.model) ?? list[0];
-		onChange({ model: pick.id, effort: pick.efforts.includes(saved.effort) ? saved.effort : pick.defaultEffort });
+		onChange({ provider, model: pick.id, effort: pick.efforts.includes(saved.effort) ? saved.effort : pick.defaultEffort });
 	}, [models, chat.provider, chat.model, settings, onChange]);
 
 	return (

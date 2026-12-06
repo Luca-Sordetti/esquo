@@ -68,7 +68,7 @@ export function pageOf(snapshot: Snapshot, root: string) {
 	return snapshot.pages.some((item) => item.id === page) ? (page as string) : snapshot.pages[0].id;
 }
 
-export type SettingsTab = "general" | "images" | "skills" | "learn" | "connect";
+export type SettingsTab = "general" | "providers" | "images" | "skills" | "learn" | "connect";
 
 export type SignalDraft = { nodeId: string; verdict: "like" | "dislike" };
 
@@ -133,12 +133,15 @@ export function savedChoice(settings: Settings | null, provider: Provider) {
 			return { model: settings?.codexModel, effort: settings?.codexEffort ?? "" };
 		case "opencode":
 			return { model: settings?.opencodeModel, effort: "" };
+		case "agy":
+			return { model: settings?.agyModel, effort: "" };
 	}
 }
 
 export function newChat(previous?: Chat): Chat {
 	const { settings, models } = useStore.getState();
-	const provider = settings?.provider ?? previous?.provider ?? "claude";
+	const preferred = settings?.provider ?? previous?.provider ?? "claude";
+	const provider = [preferred, ...(Object.keys(models ?? {}) as Provider[])].find((item) => models?.[item]?.length) ?? preferred;
 	const list = models?.[provider] ?? [];
 	const saved = savedChoice(settings, provider);
 	const model = list.find((item) => item.id === saved.model) ?? list[0];

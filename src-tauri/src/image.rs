@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
-use crate::agent::{Provider, binary, login_path};
+use crate::agent::login_path;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,10 +18,15 @@ pub enum ImageProvider {
 }
 
 impl ImageProvider {
-    pub async fn generate(self, prompt: &str, size: &str) -> Result<Vec<u8>> {
+    pub async fn generate(
+        self,
+        codex: Option<std::path::PathBuf>,
+        prompt: &str,
+        size: &str,
+    ) -> Result<Vec<u8>> {
         match self {
             ImageProvider::Codex => {
-                let codex = binary(Provider::Codex).ok_or_else(|| anyhow!("The Codex CLI was not found. Ask the user to install it or switch image generation to an OpenAI key in Settings."))?;
+                let codex = codex.ok_or_else(|| anyhow!("The Codex CLI was not found. Ask the user to install it or switch image generation to an OpenAI key in Settings."))?;
                 let shape = match size {
                     "1536x1024" => "landscape (3:2)",
                     "1024x1536" => "portrait (2:3)",

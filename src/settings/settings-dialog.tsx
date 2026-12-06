@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { ImageIcon, SlidersHorizontalIcon } from "@/components/icons";
-import { BookOpenIcon, ConnectIcon, CopyIcon, SparklesIcon } from "@/components/icons";
+import { AgentIcon, BookOpenIcon, ConnectIcon, CopyIcon, SparklesIcon } from "@/components/icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,23 +11,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { toast } from "@/components/ui/toast";
-import { api, errorMessage, type Provider, type Settings } from "@/lib/api";
+import { api, errorMessage, type Settings } from "@/lib/api";
 import { type SettingsTab, useStore } from "@/lib/store";
 import { setTheme, type Theme, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { LearnSettings } from "@/settings/learn";
+import { ProvidersSettings } from "@/settings/providers";
 import { SettingsSection } from "@/settings/section";
 import { SkillsSettings } from "@/settings/skills";
 
 const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ filled?: boolean }> }[] = [
 	{ id: "general", label: "General", icon: SlidersHorizontalIcon },
+	{ id: "providers", label: "Providers", icon: AgentIcon },
 	{ id: "images", label: "Image generation", icon: ImageIcon },
 	{ id: "skills", label: "Skills", icon: BookOpenIcon },
 	{ id: "learn", label: "Learn design", icon: SparklesIcon },
 	{ id: "connect", label: "Connect agents", icon: ConnectIcon },
 ];
-
-const providers: Record<Provider, string> = { claude: "Claude Code", codex: "Codex", opencode: "opencode" };
 
 const themes: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
 
@@ -44,16 +44,10 @@ async function update(patch: Partial<Settings>) {
 function GeneralSettings() {
 	const settings = useStore((state) => state.settings);
 	const theme = useTheme();
-	const [clis, setClis] = useState<Record<Provider, string | null> | null>(null);
-
-	useEffect(() => {
-		api.agentStatus().then(setClis);
-	}, []);
-
 	if (!settings) return null;
 
 	return (
-		<SettingsSection title="General" description="Appearance and the CLI that designs on the canvas. It signs in with your own Claude or ChatGPT account.">
+		<SettingsSection title="General" description="Your name and the appearance of the app.">
 			<FieldGroup className="max-w-md">
 				<Field>
 					<FieldLabel htmlFor="your-name">Your name</FieldLabel>
@@ -83,40 +77,6 @@ function GeneralSettings() {
 							</ToggleGroupItem>
 						))}
 					</ToggleGroup>
-				</Field>
-				<Field>
-					<FieldLabel>Agent</FieldLabel>
-					<Select value={settings.provider} onValueChange={(provider) => update({ provider: provider as Provider })}>
-						<SelectTrigger className="w-full">
-							<SelectValue>{providers[settings.provider]}</SelectValue>
-						</SelectTrigger>
-						<SelectContent>
-							{Object.entries(providers).map(([id, label]) => (
-								<SelectItem key={id} value={id}>
-									{label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-					<FieldDescription className="break-all">{clis?.[settings.provider] ?? "CLI not found. Install it and sign in."}</FieldDescription>
-				</Field>
-				<Field>
-					<FieldLabel htmlFor="claude-model">Claude model</FieldLabel>
-					<Input
-						id="claude-model"
-						defaultValue={settings.claudeModel ?? ""}
-						placeholder="CLI default"
-						onBlur={(event) => update({ claudeModel: event.target.value || null })}
-					/>
-				</Field>
-				<Field>
-					<FieldLabel htmlFor="codex-model">Codex model</FieldLabel>
-					<Input
-						id="codex-model"
-						defaultValue={settings.codexModel ?? ""}
-						placeholder="CLI default"
-						onBlur={(event) => update({ codexModel: event.target.value || null })}
-					/>
 				</Field>
 			</FieldGroup>
 		</SettingsSection>
@@ -261,6 +221,7 @@ export function SettingsDialog() {
 					<div key={tab} className="px-12 pt-10 pb-12 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
 						<div className="max-w-2xl">
 							{tab === "general" && <GeneralSettings />}
+							{tab === "providers" && <ProvidersSettings />}
 							{tab === "connect" && <ConnectSettings />}
 							{tab === "images" && <ImageSettings />}
 							{tab === "skills" && <SkillsSettings />}

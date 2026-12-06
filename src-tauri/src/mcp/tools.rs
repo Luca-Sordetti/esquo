@@ -568,11 +568,14 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                     "The `{mode}` mode is not available yet. Use mode ai, or draw simple artwork as inline svg nodes."
                 );
             }
-            let provider = app
-                .state::<SettingsState>()
-                .lock()
-                .expect("settings poisoned")
-                .image_provider;
+            let (provider, codex) = {
+                let settings = app.state::<SettingsState>();
+                let settings = settings.lock().expect("settings poisoned");
+                (
+                    settings.image_provider,
+                    settings.binary(crate::agent::Provider::Codex),
+                )
+            };
             let prompt = required(args, "prompt")?.to_string();
             let size = args["size"].as_str().unwrap_or("1024x1024").to_string();
             let file = format!(
@@ -585,7 +588,7 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
             tauri::async_runtime::spawn(async move {
                 let result = async {
                     let _slot = IMAGE_SLOTS.acquire().await?;
-                    let bytes = provider.generate(&prompt, &size).await?;
+                    let bytes = provider.generate(codex, &prompt, &size).await?;
                     std::fs::write(dir.join(&path), bytes)?;
                     anyhow::Ok(())
                 }
