@@ -91,14 +91,14 @@ function ConnectSettings() {
 	}, []);
 
 	const commands = [
-		{ label: "Claude Code", command: `claude mcp add --scope user ui-designer -- "${executable}" --mcp` },
-		{ label: "Codex", command: `codex mcp add ui-designer -- "${executable}" --mcp` },
+		{ label: "Claude Code", command: `claude mcp add --scope user esquo -- "${executable}" --mcp` },
+		{ label: "Codex", command: `codex mcp add esquo -- "${executable}" --mcp` },
 	];
 
 	return (
 		<SettingsSection
 			title="Connect agents"
-			description="Let Claude Code or Codex in your own projects read and edit these designs: exact HTML and Tailwind, screenshots, measured styles and images, to reproduce them pixel-perfect. Keep UI Designer open while they work."
+			description="Let Claude Code or Codex in your own projects read and edit these designs: exact HTML and Tailwind, screenshots, measured styles and images, to reproduce them pixel-perfect. Keep Esquo open while they work."
 		>
 			<FieldGroup>
 				{commands.map((item) => (
@@ -118,7 +118,7 @@ function ConnectSettings() {
 					</Field>
 				))}
 				<FieldDescription>
-					Run the command once in a terminal. Then ask your agent, for example: "Reproduce the Home frame of my UI Designer project in this codebase,
+					Run the command once in a terminal. Then ask your agent, for example: "Reproduce the Home frame of my Esquo project in this codebase,
 					pixel-perfect."
 				</FieldDescription>
 			</FieldGroup>

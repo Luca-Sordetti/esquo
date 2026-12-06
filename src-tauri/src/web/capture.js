@@ -1,5 +1,5 @@
 (() => {
-	if (window.top !== window || window.__uiDesigner) return;
+	if (window.top !== window || window.__esquo) return;
 
 	const SKIPPED = new Set([
 		"SCRIPT",
@@ -857,7 +857,7 @@
 		document.head.append(flat);
 		let count = 0;
 		const walk = (element, parentStyle, parentElement) => {
-			if (count >= MAX_NODES || SKIPPED.has(element.tagName) || element.id === "__ui-designer-import") return;
+			if (count >= MAX_NODES || SKIPPED.has(element.tagName) || element.id === "__esquo-import") return;
 			const style = getComputedStyle(element);
 			const result = styleOf(element, style, parentStyle, parentElement);
 			if (!result) return;
@@ -877,7 +877,7 @@
 	}
 
 	function hoverRules() {
-		const mark = (text) => text.replace(/:hover\b/g, "[data-ui-designer-hover]");
+		const mark = (text) => text.replace(/:hover\b/g, "[data-esquo-hover]");
 		const extract = (rule) => {
 			if (rule instanceof CSSImportRule) {
 				try {
@@ -960,9 +960,9 @@
 		for (const target of targets.slice(0, 500)) {
 			const family = [target, ...[...target.querySelectorAll("*")].filter((element) => map.has(element)).slice(0, 150)];
 			const before = family.map(read);
-			target.setAttribute("data-ui-designer-hover", "");
+			target.setAttribute("data-esquo-hover", "");
 			const after = family.map(read);
-			target.removeAttribute("data-ui-designer-hover");
+			target.removeAttribute("data-esquo-hover");
 			let name = "";
 			family.forEach((element, index) => {
 				const changed = Object.keys(after[index]).filter((property) => after[index][property] && after[index][property] !== before[index][property]);
@@ -1126,7 +1126,7 @@
 		};
 	}
 
-	window.__uiDesigner = {
+	window.__esquo = {
 		async measure(label) {
 			try {
 				if (label === "desktop") {

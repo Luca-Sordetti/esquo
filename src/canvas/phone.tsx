@@ -97,7 +97,7 @@ export function PhoneDialog() {
 				</div>
 				<p className="text-xs text-muted-foreground">
 					{mode === "wifi"
-						? "The phone must be on the same network. If macOS asks, allow incoming connections for UI Designer."
+						? "The phone must be on the same network. If macOS asks, allow incoming connections for Esquo."
 						: "Opens the published link, which updates when you share again or with Live updates on."}
 				</p>
 			</DialogContent>

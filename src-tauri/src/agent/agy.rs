@@ -13,7 +13,7 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
         .map(|name| (name.to_string(), json!({ "eager": true })))
         .collect();
     let workspace = std::env::temp_dir()
-        .join("ui-designer-agy")
+        .join("esquo-agy")
         .join(&launch.relay[2]);
     let config = json!({ "mcpServers": { "canvas": { "command": launch.exe, "args": launch.relay, "tools": tools, "timeoutSeconds": 600 } } });
     let _ = std::fs::create_dir_all(workspace.join(".agents")).and_then(|_| {

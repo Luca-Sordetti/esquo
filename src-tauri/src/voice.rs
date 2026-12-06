@@ -101,7 +101,7 @@ mod mac {
             unsafe { SFSpeechRecognizer::requestAuthorization(&block) };
         }
         if !speech.await.unwrap_or(false) {
-            return Err("Speech recognition is not allowed. Turn on UI Designer in System Settings › Privacy & Security › Speech Recognition.".into());
+            return Err("Speech recognition is not allowed. Turn on Esquo in System Settings › Privacy & Security › Speech Recognition.".into());
         }
         let (sender, microphone) = oneshot::channel();
         {
@@ -116,7 +116,7 @@ mod mac {
             };
         }
         if !microphone.await.unwrap_or(false) {
-            return Err("Microphone access is not allowed. Turn on UI Designer in System Settings › Privacy & Security › Microphone.".into());
+            return Err("Microphone access is not allowed. Turn on Esquo in System Settings › Privacy & Security › Microphone.".into());
         }
         let (sender, started) = oneshot::channel();
         let handle = app.clone();

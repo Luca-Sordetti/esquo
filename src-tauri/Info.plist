@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>UI Designer uses the microphone when you dictate a prompt.</string>
+	<string>Esquo uses the microphone when you dictate a prompt.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>UI Designer turns your dictated prompts into text.</string>
+	<string>Esquo turns your dictated prompts into text.</string>
 </dict>
 </plist>

@@ -257,7 +257,7 @@ export function HomePage() {
 	}
 
 	async function openExisting() {
-		const path = await openFile({ directory: true, title: "Open a .uidesign project" });
+		const path = await openFile({ directory: true, title: "Open an .esquo project" });
 		if (path) run(async () => openProject(await api.importProject(path)), "Could not open the project");
 	}
 
@@ -272,7 +272,7 @@ export function HomePage() {
 			<TitleBar>
 				<div className="flex items-center gap-2 px-1.5 text-[15px] font-medium">
 					<Logo className="size-5" />
-					UI Designer
+					Esquo
 				</div>
 			</TitleBar>
 

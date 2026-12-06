@@ -422,8 +422,8 @@ impl Projects {
             .collect();
         let dir = (1..)
             .map(|n| match n {
-                1 => location.join(format!("{file_name}.uidesign")),
-                n => location.join(format!("{file_name} {n}.uidesign")),
+                1 => location.join(format!("{file_name}.esquo")),
+                n => location.join(format!("{file_name} {n}.esquo")),
             })
             .find(|dir| !dir.exists())
             .ok_or_else(|| anyhow!("No free file name"))?;
@@ -443,8 +443,8 @@ impl Projects {
     }
 
     pub fn import(data: &Path, dir: &Path) -> Result<ProjectMeta> {
-        let meta = Self::read(dir)
-            .ok_or_else(|| anyhow!("{} is not a UI Designer project", dir.display()))?;
+        let meta =
+            Self::read(dir).ok_or_else(|| anyhow!("{} is not an Esquo project", dir.display()))?;
         Self::register(data, &meta.id, Some(dir))?;
         Ok(meta)
     }

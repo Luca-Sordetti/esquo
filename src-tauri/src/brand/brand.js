@@ -1,6 +1,6 @@
 (() => {
-	if (window.top !== window || window.__uiDesignerBrand) return;
-	window.__uiDesignerBrand = true;
+	if (window.top !== window || window.__esquoBrand) return;
+	window.__esquoBrand = true;
 	const invoke = (kit, error) => window.__TAURI_INTERNALS__.invoke("plugin:brand|report", { kit, error });
 	const canvas = document.createElement("canvas");
 	canvas.width = canvas.height = 1;

@@ -36,10 +36,10 @@ static PUBLISHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static SCHEDULED: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
 
 pub fn service() -> String {
-    std::env::var("UI_DESIGNER_SHARE_URL")
+    std::env::var("ESQUO_SHARE_URL")
         .ok()
         .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| "https://ui.luca-sordetti.com".to_string())
+        .unwrap_or_else(|| "https://share.esquo.app".to_string())
         .trim_end_matches('/')
         .to_string()
 }

@@ -84,7 +84,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "list_projects",
-            "description": "The user's other UI Designer projects (id, name). Read them with get_document and view_frame and their `project` argument, e.g. to reuse a screen or style the user points to. You can only edit this project: to reuse a design, rebuild it here. Its `assets/` images belong to that project and do not load here.",
+            "description": "The user's other Esquo projects (id, name). Read them with get_document and view_frame and their `project` argument, e.g. to reuse a screen or style the user points to. You can only edit this project: to reuse a design, rebuild it here. Its `assets/` images belong to that project and do not load here.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true }
         },
@@ -324,7 +324,7 @@ pub async fn webview_render(app: &AppHandle, event: &str, mut payload: Value) ->
         .expect("captures poisoned")
         .remove(&request);
     result
-        .map_err(|_| anyhow!("The app did not answer; is UI Designer running?"))?
+        .map_err(|_| anyhow!("The app did not answer; is Esquo running?"))?
         .map_err(|_| anyhow!("The capture was cancelled"))?
         .map_err(|error| anyhow!(error))
 }

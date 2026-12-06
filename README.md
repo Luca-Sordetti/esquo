@@ -1,12 +1,12 @@
-# UI Designer
+# Esquo
 
 A desktop AI design canvas for macOS (Apple Silicon) and Windows. An agent running on your own CLI (Claude Code, Codex, opencode or Gemini through Antigravity) builds and edits real HTML and Tailwind designs on an infinite canvas. Projects stay on your machine, and no account or API key is required.
 
 ## Install
 
-Download the latest `.dmg` (macOS) or `-setup.exe` (Windows) from [Releases](https://github.com/Luca-Sordetti/ui-designer/releases). The app updates itself when a new version is published. Windows builds are not signed yet, so SmartScreen warns on the first install.
+Download the latest `.dmg` (macOS) or `-setup.exe` (Windows) from [Releases](https://github.com/Luca-Sordetti/esquo/releases). The app updates itself when a new version is published. Windows builds are not signed yet, so SmartScreen warns on the first install.
 
-UI Designer runs the agent through a CLI you already use, so install and sign in to at least one:
+Esquo runs the agent through a CLI you already use, so install and sign in to at least one:
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code): `claude`
 - [Codex](https://github.com/openai/codex): `codex`
@@ -76,11 +76,11 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 
 ### Connect your coding agent
 
-Claude Code or Codex in your own repositories can read designs from the running app through an MCP server (`ui-designer --mcp`): list projects, read a frame's HTML and Tailwind classes, take screenshots, read computed styles and copy assets. Settings › Connect agents shows the exact `claude mcp add` and `codex mcp add` commands.
+Claude Code or Codex in your own repositories can read designs from the running app through an MCP server (`esquo --mcp`): list projects, read a frame's HTML and Tailwind classes, take screenshots, read computed styles and copy assets. Settings › Connect agents shows the exact `claude mcp add` and `codex mcp add` commands.
 
 ## Projects
 
-A project is a `.uidesign` package saved in `~/Documents/UI Designer` by default, or anywhere you choose. Finder shows it as a single file.
+A project is a `.esquo` package saved in `~/Documents/Esquo` by default, or anywhere you choose. Finder shows it as a single file.
 
 ## Development
 

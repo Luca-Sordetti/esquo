@@ -46,21 +46,9 @@ pub fn publish(data: &Path, address: &str) -> Result<()> {
 }
 
 pub fn connection() -> std::io::Result<(String, String, String)> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    let data = match std::env::consts::OS {
-        "macos" => home.join("Library/Application Support"),
-        "windows" => std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_default(),
-        _ => std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/share")),
-    };
-    let connection: Connection = crate::read_json(&file(&data.join("com.lucasordetti.uidesigner")))
-        .ok_or_else(|| {
-            std::io::Error::other("UI Designer has not been opened yet; start the app first")
+    let connection: Connection =
+        crate::read_json(&file(&crate::data_base().join(crate::IDENTIFIER))).ok_or_else(|| {
+            std::io::Error::other("Esquo has not been opened yet; start the app first")
         })?;
     Ok((connection.address, SESSION.to_string(), connection.token))
 }
@@ -68,7 +56,7 @@ pub fn connection() -> std::io::Result<(String, String, String)> {
 pub fn authorize(token: &str) -> Result<()> {
     match TOKEN.get() {
         Some(expected) if expected == token => Ok(()),
-        _ => bail!("Invalid UI Designer token; restart the MCP client"),
+        _ => bail!("Invalid Esquo token; restart the MCP client"),
     }
 }
 
@@ -77,7 +65,7 @@ pub fn definitions() -> Value {
     let mut list = vec![
         json!({
             "name": "list_projects",
-            "description": "List the UI Designer projects (id, name, package path). Then call get_document with a project id for its pages, frames and design tokens.",
+            "description": "List the Esquo projects (id, name, package path). Then call get_document with a project id for its pages, frames and design tokens.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true }
         }),

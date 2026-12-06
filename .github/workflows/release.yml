@@ -55,7 +55,7 @@ jobs:
           APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: UI Designer ${{ github.ref_name }}
+          releaseName: Esquo ${{ github.ref_name }}
           releaseDraft: true
           args: ${{ matrix.args }}
 

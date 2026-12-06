@@ -117,9 +117,58 @@ pub fn now() -> u64 {
         .unwrap_or_default()
 }
 
+pub const IDENTIFIER: &str = "com.lucasordetti.esquo";
+const OLD_IDENTIFIER: &str = "com.lucasordetti.uidesigner";
+const KEYRING: &str = "esquo";
+const OLD_KEYRING: &str = "ui-designer";
+
+pub fn data_base() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    match std::env::consts::OS {
+        "macos" => home.join("Library/Application Support"),
+        "windows" => std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_default(),
+        _ => std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local/share")),
+    }
+}
+
+fn migrate_identifier() {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let mut bases = vec![data_base()];
+    match std::env::consts::OS {
+        "macos" => bases.push(home.join("Library/WebKit")),
+        "windows" => bases.extend(std::env::var_os("LOCALAPPDATA").map(PathBuf::from)),
+        _ => {}
+    }
+    for base in bases {
+        let (old, new) = (base.join(OLD_IDENTIFIER), base.join(IDENTIFIER));
+        if old.is_dir() && !new.exists() {
+            let _ = std::fs::rename(&old, &new);
+        }
+    }
+}
+
 pub fn secret(name: &str) -> anyhow::Result<Option<String>> {
-    match keyring::Entry::new("ui-designer", name)?.get_password() {
-        Ok(value) => Ok(Some(value)),
+    let entry = keyring::Entry::new(KEYRING, name)?;
+    match entry.get_password() {
+        Ok(value) => return Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let old = keyring::Entry::new(OLD_KEYRING, name)?;
+    match old.get_password() {
+        Ok(value) => {
+            entry.set_password(&value)?;
+            let _ = old.delete_credential();
+            Ok(Some(value))
+        }
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(error.into()),
     }
@@ -188,7 +237,7 @@ fn list_projects(app: AppHandle, paths: State<Paths>) -> Vec<ProjectMeta> {
 fn default_location(app: AppHandle) -> CommandResult<PathBuf> {
     app.path()
         .document_dir()
-        .map(|dir| dir.join("UI Designer"))
+        .map(|dir| dir.join("Esquo"))
         .map_err(fail)
 }
 
@@ -1456,7 +1505,10 @@ fn save_settings(
 
 #[tauri::command(async)]
 fn set_secret(name: String, value: String) -> CommandResult<()> {
-    let entry = keyring::Entry::new("ui-designer", &name).map_err(fail)?;
+    let entry = keyring::Entry::new(KEYRING, &name).map_err(fail)?;
+    if let Ok(old) = keyring::Entry::new(OLD_KEYRING, &name) {
+        let _ = old.delete_credential();
+    }
     match value.trim().is_empty() {
         true => entry.delete_credential().or_else(|error| match error {
             keyring::Error::NoEntry => Ok(()),
@@ -1474,6 +1526,7 @@ fn has_secret(name: String) -> CommandResult<bool> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    migrate_identifier();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -1508,7 +1561,7 @@ pub fn run() {
                 let redo = MenuItemBuilder::with_id("redo", "Redo")
                     .accelerator("CmdOrCtrl+Shift+Z")
                     .build(handle)?;
-                let about = SubmenuBuilder::new(handle, "UI Designer")
+                let about = SubmenuBuilder::new(handle, "Esquo")
                     .about(None)
                     .separator()
                     .services()

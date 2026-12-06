@@ -1,10 +1,10 @@
 [package]
-name = "ui-designer"
+name = "esquo"
 version = "0.1.9"
 edition = "2024"
 
 [lib]
-name = "ui_designer_lib"
+name = "esquo_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

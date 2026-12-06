@@ -208,7 +208,7 @@ async fn phase(
     }
     place(webview, bounds)?;
     webview.eval(format!(
-        "window.__uiDesigner ? window.__uiDesigner.measure({label:?}) : window.__TAURI_INTERNALS__.invoke(\"plugin:url-import|step\", {{ error: \"The page is still loading\" }})"
+        "window.__esquo ? window.__esquo.measure({label:?}) : window.__TAURI_INTERNALS__.invoke(\"plugin:url-import|step\", {{ error: \"The page is still loading\" }})"
     ))?;
     match tokio::time::timeout(Duration::from_secs(seconds), receiver).await {
         Ok(Ok(Ok(()))) => Ok(()),
@@ -251,7 +251,7 @@ pub async fn import(app: &AppHandle) -> Result<String> {
             session.done = Some(sender);
         }
         place(&webview, bounds)?;
-        webview.eval("window.__uiDesigner.finish()")?;
+        webview.eval("window.__esquo.finish()")?;
         match tokio::time::timeout(Duration::from_secs(120), receiver).await {
             Ok(Ok(Ok(name))) => Ok(name),
             Ok(Ok(Err(error))) => bail!(error),

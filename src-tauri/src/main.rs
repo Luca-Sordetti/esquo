@@ -6,14 +6,14 @@ fn main() {
         && flag == "--mcp-stdio"
     {
         let connection = (address.clone(), session.clone(), token.clone());
-        ui_designer_lib::mcp::relay::serve(move || Ok(connection.clone()));
+        esquo_lib::mcp::relay::serve(move || Ok(connection.clone()));
         return;
     }
     if let [_, flag] = args.as_slice()
         && flag == "--mcp"
     {
-        ui_designer_lib::mcp::relay::serve(ui_designer_lib::mcp::external::connection);
+        esquo_lib::mcp::relay::serve(esquo_lib::mcp::external::connection);
         return;
     }
-    ui_designer_lib::run()
+    esquo_lib::run()
 }
