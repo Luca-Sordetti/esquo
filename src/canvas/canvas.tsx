@@ -12,7 +12,8 @@ import {
 	ScanIcon,
 	Trash2Icon,
 } from "@/components/icons";
-import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, RulerIcon } from "lucide-react";
+import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RulerIcon } from "lucide-react";
+import { TranslateDialog } from "@/canvas/translate";
 import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
@@ -125,6 +126,7 @@ export function Canvas() {
 	const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
 	const [versions, setVersions] = useState<Checkpoint[] | null>(null);
 	const [comparison, setComparison] = useState<Comparison | null>(null);
+	const [translating, setTranslating] = useState<string[] | null>(null);
 	const project = useStore((state) => state.project);
 	const commenting = useComments((state) => state.active);
 	const running = useStore((state) => isRunning(state.chat));
@@ -481,6 +483,7 @@ export function Canvas() {
 	const slides = roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide");
 	const versionRoot = count === 1 && pickedRoots.length === 1 ? pickedRoots[0] : null;
 	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
+	const translatable = pickedRoots.filter((id) => snapshot.nodes.get(id)?.kind !== "component");
 
 	return (
 		<div
@@ -656,6 +659,12 @@ export function Canvas() {
 										Design states
 									</DropdownMenuItem>
 								)}
+								{translatable.length > 0 && translatable.length === count && (
+									<DropdownMenuItem disabled={running} onClick={() => setTranslating(translatable)}>
+										<LanguagesIcon />
+										Translate…
+									</DropdownMenuItem>
+								)}
 								{versionRoot && (
 									<DropdownMenuSub
 										onOpenChange={(open) => {
@@ -768,6 +777,7 @@ export function Canvas() {
 			<CommentBar />
 			<AccessibilityPanel />
 			<CompareDialog comparison={comparison} onClose={() => setComparison(null)} />
+			<TranslateDialog roots={translating} onClose={() => setTranslating(null)} />
 
 			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button

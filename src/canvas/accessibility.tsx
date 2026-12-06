@@ -28,6 +28,7 @@ const RULES: Record<string, string> = {
 	h1: "Headings",
 	heading: "Headings",
 	target: "Tap target",
+	overflow: "Text overflow",
 	token: "Color token",
 	spacing: "Spacing",
 	type: "Type scale",

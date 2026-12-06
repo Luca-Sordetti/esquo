@@ -95,6 +95,31 @@ export function audit(root: HTMLElement): Issue[] {
 			);
 	}
 
+	for (const element of elements) {
+		const own = [...element.childNodes].some((child) => child.nodeType === 3 && child.textContent?.trim());
+		if (!own || !(element instanceof view.HTMLElement) || !visible(element)) continue;
+		const style = view.getComputedStyle(element);
+		if (style.display === "inline" || style.webkitLineClamp !== "none") continue;
+		const label = `"${element.textContent?.trim().slice(0, 40)}"`;
+		const cut = element.scrollWidth - element.clientWidth;
+		if (cut > 1 && style.textOverflow === "ellipsis") {
+			if (!element.title) report(element, "overflow", `Text is truncated with no title showing the rest: ${label}`);
+			continue;
+		}
+		if (cut > 1) {
+			report(element, "overflow", `Text overflows its box by ${cut} px: ${label}`);
+			continue;
+		}
+		if (style.overflowY !== "visible" && element.scrollHeight - element.clientHeight > 2) {
+			report(element, "overflow", `Text is cut off at the bottom by ${element.scrollHeight - element.clientHeight} px: ${label}`);
+			continue;
+		}
+		const parent = element.parentElement;
+		if (!parent || parent.scrollWidth - parent.clientWidth <= 1) continue;
+		const [box, outer] = [element.getBoundingClientRect(), parent.getBoundingClientRect()];
+		if (box.right - outer.right > 1 || outer.left - box.left > 1) report(element, "overflow", `Text sticks out of its container: ${label}`);
+	}
+
 	for (const image of root.querySelectorAll("img")) if (!image.hasAttribute("alt")) report(image, "alt", 'Image has no alt text (use alt="" if decorative)');
 
 	for (const element of root.querySelectorAll("a[href], button, [role=button], [role=link]"))
