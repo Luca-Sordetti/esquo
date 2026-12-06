@@ -23,6 +23,8 @@ impl ImageProvider {
         codex: Option<std::path::PathBuf>,
         prompt: &str,
         size: &str,
+        input: Option<&std::path::Path>,
+        transparent: bool,
     ) -> Result<Vec<u8>> {
         match self {
             ImageProvider::Codex => {
@@ -44,6 +46,7 @@ impl ImageProvider {
                         "--disable",
                         "shell_tool",
                     ])
+                    .args(input.map(|path| format!("--image={}", path.display())))
                     .args([
                         "-c",
                         "sandbox_mode=\"read-only\"",
@@ -61,7 +64,10 @@ impl ImageProvider {
                     .context("Could not start Codex")?;
                 if let Some(mut stdin) = child.stdin.take() {
                     stdin
-                        .write_all(format!("Generate exactly one {shape} image with your image generation tool: {prompt}\n\nDo nothing else and do not describe the image.").as_bytes())
+                        .write_all(match input {
+                            Some(_) => format!("Edit the attached image with your image generation tool and produce exactly one {shape} image: {prompt}\n\nDo nothing else and do not describe the image."),
+                            None => format!("Generate exactly one {shape} image with your image generation tool: {prompt}\n\nDo nothing else and do not describe the image."),
+                        }.as_bytes())
                         .await?;
                 }
                 let output =
@@ -100,10 +106,38 @@ impl ImageProvider {
             }
             ImageProvider::OpenAi => {
                 let key = crate::secret("openai")?.ok_or_else(|| anyhow!("Image generation needs an OpenAI API key. Ask the user to add one in Settings."))?;
-                let response: Value = reqwest::Client::new()
-                    .post("https://api.openai.com/v1/images/generations")
+                let request = match input {
+                    Some(path) => {
+                        let mime = match crate::agent::extension(path).as_str() {
+                            "jpg" | "jpeg" => "image/jpeg",
+                            "webp" => "image/webp",
+                            _ => "image/png",
+                        };
+                        let mut form = reqwest::multipart::Form::new()
+                            .text("model", "gpt-image-1")
+                            .text("prompt", prompt.to_string())
+                            .text("size", size.to_string())
+                            .part(
+                                "image",
+                                reqwest::multipart::Part::bytes(std::fs::read(path)?)
+                                    .file_name(mime.replace('/', "."))
+                                    .mime_str(mime)?,
+                            );
+                        if transparent {
+                            form = form
+                                .text("background", "transparent")
+                                .text("output_format", "png");
+                        }
+                        reqwest::Client::new()
+                            .post("https://api.openai.com/v1/images/edits")
+                            .multipart(form)
+                    }
+                    None => reqwest::Client::new()
+                        .post("https://api.openai.com/v1/images/generations")
+                        .json(&json!({ "model": "gpt-image-1", "prompt": prompt, "size": size })),
+                };
+                let response: Value = request
                     .bearer_auth(key)
-                    .json(&json!({ "model": "gpt-image-1", "prompt": prompt, "size": size }))
                     .send()
                     .await?
                     .error_for_status()?

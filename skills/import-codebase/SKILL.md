@@ -1,6 +1,6 @@
 ---
 name: import-codebase
-description: Reproducing an existing app or site on the canvas from its source code (React, Next.js, Vue, Nuxt, Svelte, Laravel Blade/Inertia, React Native, plain HTML): finding the routes, design tokens and shared components, then rebuilding every page faithfully as screens. Read before any codebase import, when the chat has an attached codebase.
+description: Reproducing an existing app or site on the canvas from its source code (React, Next.js, Vue, Nuxt, Svelte, Laravel Blade/Inertia, React Native, plain HTML) - finding the routes, design tokens and shared components, then rebuilding every page faithfully as screens. Read before any codebase import, when the chat has an attached codebase.
 ---
 
 # Importing a codebase

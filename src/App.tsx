@@ -9,6 +9,7 @@ import { loadDoc, useStore } from "@/lib/store";
 import { DesignPage } from "@/pages/design";
 import { HomePage } from "@/pages/home";
 import { SettingsDialog } from "@/settings/settings-dialog";
+import { CommandPalette } from "@/components/command-palette";
 import { ImagePreview } from "@/agent/chip";
 import { capture, renderHtml } from "@/canvas/frame";
 import { listenCollab } from "@/canvas/collab";
@@ -140,6 +141,7 @@ export default function App() {
 		<>
 			{project ? <DesignPage key={project.id} project={project} /> : <HomePage />}
 			<SettingsDialog />
+			<CommandPalette />
 			<ImagePreview />
 		</>
 	);

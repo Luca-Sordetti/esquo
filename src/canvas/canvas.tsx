@@ -12,7 +12,7 @@ import {
 	ScanIcon,
 	Trash2Icon,
 } from "@/components/icons";
-import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RefreshCwIcon, QrCodeIcon, RulerIcon, SmartphoneIcon } from "lucide-react";
+import { AccessibilityIcon, Columns3Icon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RefreshCwIcon, QrCodeIcon, RulerIcon, SmartphoneIcon } from "lucide-react";
 import { viewOnPhone } from "@/canvas/phone";
 import { TranslateDialog } from "@/canvas/translate";
 import { VideoDialog } from "@/canvas/video";
@@ -25,6 +25,9 @@ import { PeerCursors, useCollab } from "@/canvas/collab";
 import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { Redlines } from "@/canvas/redlines";
+import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget } from "@/canvas/image-actions";
+import { ImageIcon } from "@/components/icons";
+import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
 import { canvasWidth, Frame, isFixed, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
 import { agentColors, isRunning } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
@@ -52,7 +55,7 @@ type View = { x: number; y: number; zoom: number };
 
 const views = new Map<string, View>();
 
-const visions = {
+export const visions = {
 	none: { label: "Normal vision", filter: undefined },
 	protanopia: { label: "Protanopia", filter: "url(#vision-protanopia)" },
 	deuteranopia: { label: "Deuteranopia", filter: "url(#vision-deuteranopia)" },
@@ -62,7 +65,18 @@ const visions = {
 	contrast: { label: "Low contrast", filter: "contrast(0.5) brightness(1.15)" },
 } satisfies Record<string, { label: string; filter: string | undefined }>;
 
-type Vision = keyof typeof visions;
+export type Vision = keyof typeof visions;
+
+export const canvasCommands: {
+	current: {
+		translate: (roots: string[]) => void;
+		film: (roots: string[]) => void;
+		market: (roots: string[]) => void;
+		compare: (comparison: Comparison) => void;
+		toggleFlows: () => void;
+		changeVision: (vision: Vision) => void;
+	} | null;
+} = { current: null };
 
 const AgentCursors = memo(function AgentCursors({ page }: { page: string }) {
 	const cursors = useStore((state) => state.cursors);
@@ -164,6 +178,26 @@ export function Canvas() {
 		} catch {
 			return "none";
 		}
+	});
+
+	const toggleFlows = () => {
+		setFlows(!flows);
+		try {
+			localStorage.setItem("canvas:flows", String(!flows));
+		} catch {}
+	};
+	const changeVision = (value: Vision) => {
+		setVision(value);
+		try {
+			localStorage.setItem("canvas:vision", value);
+		} catch {}
+	};
+
+	useEffect(() => {
+		canvasCommands.current = { translate: setTranslating, film: setFilming, market: setMarketing, compare: setComparison, toggleFlows, changeVision };
+		return () => {
+			canvasCommands.current = null;
+		};
 	});
 
 	useEffect(() => {
@@ -412,6 +446,10 @@ export function Canvas() {
 	useEffect(() => {
 		const typing = (event: KeyboardEvent) => event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
 		const down = (event: KeyboardEvent) => {
+			if (event.code === "KeyG" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !typing(event)) {
+				event.preventDefault();
+				return toggleLayoutGrid();
+			}
 			if (event.code !== "Space" || typing(event)) return;
 			event.preventDefault();
 			setSpace(true);
@@ -508,6 +546,7 @@ export function Canvas() {
 	const count = selection.length;
 	const pickedRoots = selection.filter((id) => roots.includes(id));
 	const tidyTargets = pickedRoots.length > 1 ? pickedRoots : roots;
+	const gridTargets = pickedRoots.length > 0 ? pickedRoots : roots;
 	const slides = roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide");
 	const versionRoot = count === 1 && pickedRoots.length === 1 ? pickedRoots[0] : null;
 	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
@@ -729,6 +768,27 @@ export function Canvas() {
 										Translate…
 									</DropdownMenuItem>
 								)}
+								{menu.open && imageTarget() && (
+									<DropdownMenuSub>
+										<DropdownMenuSubTrigger>
+											<ImageIcon />
+											Image
+										</DropdownMenuSubTrigger>
+										<DropdownMenuSubContent className="w-48">
+											<DropdownMenuItem onClick={() => editImage("remove-background")}>Remove background</DropdownMenuItem>
+											<DropdownMenuItem onClick={() => editImage("variations")}>Variations…</DropdownMenuItem>
+											<DropdownMenuSeparator />
+											<DropdownMenuGroup>
+												<DropdownMenuLabel>Extend to</DropdownMenuLabel>
+												{IMAGE_ASPECTS.map((aspect) => (
+													<DropdownMenuItem key={aspect} onClick={() => editImage("extend", aspect)}>
+														{aspect}
+													</DropdownMenuItem>
+												))}
+											</DropdownMenuGroup>
+										</DropdownMenuSubContent>
+									</DropdownMenuSub>
+								)}
 								{versionRoot && (
 									<DropdownMenuSub
 										onOpenChange={(open) => {
@@ -770,6 +830,11 @@ export function Canvas() {
 					<DropdownMenuItem disabled={tidyTargets.length < 2} onClick={() => tidyUp(tidyTargets)}>
 						<LayoutGridIcon />
 						{tidyTargets === roots ? "Tidy up page" : "Tidy up selection"}
+					</DropdownMenuItem>
+					<DropdownMenuItem disabled={gridTargets.length === 0} onClick={() => toggleLayoutGrid(gridTargets)}>
+						<Columns3Icon />
+						{gridShown(gridTargets) ? "Hide layout grid" : "Show layout grid"}
+						<DropdownMenuShortcut>⌃G</DropdownMenuShortcut>
 					</DropdownMenuItem>
 					{count > 0 && (
 						<>
@@ -844,6 +909,7 @@ export function Canvas() {
 			<TranslateDialog roots={translating} onClose={() => setTranslating(null)} />
 			<VideoDialog roots={filming} onClose={() => setFilming(null)} />
 			<StoreDialog roots={marketing} onClose={() => setMarketing(null)} />
+			<ImageVariationsDialog />
 
 			<div className="absolute right-4 bottom-4 z-10 flex h-9 items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
 				<Button
@@ -864,12 +930,7 @@ export function Canvas() {
 					aria-label="Show prototype links"
 					aria-pressed={flows}
 					title="Show prototype links"
-					onClick={() => {
-						setFlows(!flows);
-						try {
-							localStorage.setItem("canvas:flows", String(!flows));
-						} catch {}
-					}}
+					onClick={toggleFlows}
 				>
 					<LinkIcon />
 				</Button>
@@ -888,15 +949,7 @@ export function Canvas() {
 						<EyeIcon />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent side="top" align="end" className="w-48">
-						<DropdownMenuRadioGroup
-							value={vision}
-							onValueChange={(value: Vision) => {
-								setVision(value);
-								try {
-									localStorage.setItem("canvas:vision", value);
-								} catch {}
-							}}
-						>
+						<DropdownMenuRadioGroup value={vision} onValueChange={changeVision}>
 							<DropdownMenuLabel>Simulate</DropdownMenuLabel>
 							{(Object.keys(visions) as Vision[]).map((key) => (
 								<DropdownMenuRadioItem key={key} value={key}>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
 import { useComments } from "@/canvas/comments";
+import { LayoutGrid } from "@/canvas/grid";
 import { Truncated } from "@/components/truncated";
 import { audit } from "@/canvas/audit";
 import { consistency } from "@/canvas/consistency";
@@ -827,6 +828,7 @@ export const Frame = memo(function Frame({
 					className="absolute top-0 left-0 block"
 					style={{ width, height, background: background || undefined }}
 				/>
+				<LayoutGrid id={id} kind={root.kind} width={width} />
 			</div>
 		</div>
 	);

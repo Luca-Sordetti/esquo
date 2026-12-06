@@ -40,6 +40,10 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 - Design tokens (colors, fonts, spacing) as Tailwind theme variables, with dark values, Google Fonts and an editable Design panel.
 - Layers panel, Inspect panel with computed styles, and an icon picker backed by Iconify.
 - Redlines: hold ⌥ and hover to measure distances and sizes between elements.
+- Layout grids on any frame (⌃G): 12 columns on desktop, 4 on mobile.
+- Ask the agent for a dark theme in one click: dark token values, raw colors replaced by tokens, every screen checked in dark mode.
+- Image actions on a selected image: remove the background, generate variations or extend it to a new aspect ratio.
+- Command palette (⌘K): every action, skill, frame, page and project in one search.
 - Vision simulation: view the canvas with protanopia, deuteranopia, tritanopia, achromatopsia, blurred vision or low contrast.
 - Comments pinned to elements, sent to the agent as one prompt.
 - Prototype links between screens, drawn as arrows on the canvas.

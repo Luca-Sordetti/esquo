@@ -12,6 +12,48 @@ use crate::{Paths, SettingsState, skills};
 pub const PLACEHOLDER: &[u8] = include_bytes!("../placeholder.png");
 static IMAGE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
 
+pub fn render_image(
+    app: &AppHandle,
+    project_id: &str,
+    dir: std::path::PathBuf,
+    prompt: String,
+    size: String,
+    input: Option<std::path::PathBuf>,
+    transparent: bool,
+) -> Result<String> {
+    let (provider, codex) = {
+        let settings = app.state::<SettingsState>();
+        let settings = settings.lock().expect("settings poisoned");
+        (
+            settings.image_provider,
+            settings.binary(crate::agent::Provider::Codex),
+        )
+    };
+    let file = format!(
+        "assets/{}.png",
+        &uuid::Uuid::new_v4().simple().to_string()[..10]
+    );
+    std::fs::write(dir.join(&file), PLACEHOLDER)?;
+    let (app, project_id, path) = (app.clone(), project_id.to_string(), file.clone());
+    tauri::async_runtime::spawn(async move {
+        let result = async {
+            let _slot = IMAGE_SLOTS.acquire().await?;
+            let bytes = provider
+                .generate(codex, &prompt, &size, input.as_deref(), transparent)
+                .await?;
+            std::fs::write(dir.join(&path), bytes)?;
+            anyhow::Ok(())
+        }
+        .await;
+        let _ = app.emit(
+            "asset-ready",
+            json!({ "project": project_id, "path": path, "error": result.err().map(|error| format!("{error:#}")) }),
+        );
+        crate::share::schedule(&app, &project_id);
+    });
+    Ok(file)
+}
+
 pub fn definitions() -> Value {
     let node = json!({
         "type": "object",
@@ -568,37 +610,15 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                     "The `{mode}` mode is not available yet. Use mode ai, or draw simple artwork as inline svg nodes."
                 );
             }
-            let (provider, codex) = {
-                let settings = app.state::<SettingsState>();
-                let settings = settings.lock().expect("settings poisoned");
-                (
-                    settings.image_provider,
-                    settings.binary(crate::agent::Provider::Codex),
-                )
-            };
-            let prompt = required(args, "prompt")?.to_string();
-            let size = args["size"].as_str().unwrap_or("1024x1024").to_string();
-            let file = format!(
-                "assets/{}.png",
-                &uuid::Uuid::new_v4().simple().to_string()[..10]
-            );
-            let dir = project()?.dir.clone();
-            std::fs::write(dir.join(&file), PLACEHOLDER)?;
-            let (app, project_id, path) = (app.clone(), turn.project_id.clone(), file.clone());
-            tauri::async_runtime::spawn(async move {
-                let result = async {
-                    let _slot = IMAGE_SLOTS.acquire().await?;
-                    let bytes = provider.generate(codex, &prompt, &size).await?;
-                    std::fs::write(dir.join(&path), bytes)?;
-                    anyhow::Ok(())
-                }
-                .await;
-                let _ = app.emit(
-                    "asset-ready",
-                    json!({ "project": project_id, "path": path, "error": result.err().map(|error| format!("{error:#}")) }),
-                );
-                crate::share::schedule(&app, &project_id);
-            });
+            let file = render_image(
+                app,
+                &turn.project_id,
+                project()?.dir.clone(),
+                required(args, "prompt")?.to_string(),
+                args["size"].as_str().unwrap_or("1024x1024").to_string(),
+                None,
+                false,
+            )?;
             Ok(vec![text(format!(
                 "Generating {file} in the background (about a minute). Use it as the img src right away and keep working: the canvas shows a gray placeholder until the image lands, so never wait for it, regenerate it or judge it in view_frame."
             ))])

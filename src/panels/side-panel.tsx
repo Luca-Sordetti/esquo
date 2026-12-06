@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { toNode } from "@/canvas/svg-html";
+import { editImage, IMAGE_ASPECTS, imageTarget } from "@/canvas/image-actions";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DesignSystemTab, PagesTab } from "@/panels/layers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -377,6 +379,29 @@ function Inspector() {
 				)}
 			</FieldGroup>
 			{node.tag !== "instance" && <ComputedStyles id={selected} part={part} />}
+			{imageTarget() && (
+				<section className="flex flex-col gap-2">
+					<h3 className="text-[13px] font-medium text-muted-foreground">Image</h3>
+					<div className="flex flex-wrap gap-1.5">
+						<Button variant="outline" size="sm" onClick={() => editImage("remove-background")}>
+							Remove background
+						</Button>
+						<Button variant="outline" size="sm" onClick={() => editImage("variations")}>
+							Variations…
+						</Button>
+						<DropdownMenu>
+							<DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>Extend…</DropdownMenuTrigger>
+							<DropdownMenuContent className="w-32">
+								{IMAGE_ASPECTS.map((aspect) => (
+									<DropdownMenuItem key={aspect} onClick={() => editImage("extend", aspect)}>
+										{aspect}
+									</DropdownMenuItem>
+								))}
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
+				</section>
+			)}
 			<div className="flex flex-wrap gap-1.5">
 				{!part && node.tag !== "instance" && !node.text && <IconPicker onPick={insertIcon} />}
 				<Button variant="outline" size="sm" onClick={() => setSignalDraft({ nodeId: node.id, verdict: "like" })}>

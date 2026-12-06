@@ -318,6 +318,17 @@ export async function designStates(root: string) {
 	]);
 }
 
+export async function darkTheme(update: boolean) {
+	await send([
+		{
+			type: "text",
+			text: update
+				? "Read the dark-mode skill and update the dark theme of this project: fix dark token values, rewrite raw colors left in frames, and check every screen in dark mode."
+				: "Read the dark-mode skill and give this project a dark theme: dark values for every color token, raw colors in frames replaced by tokens, and every screen checked in dark mode.",
+		},
+	]);
+}
+
 async function addFrame(name: string, width: number, height: number, node: NodeInput) {
 	const { project, snapshot, page, selectMany } = useStore.getState();
 	if (!project) return false;

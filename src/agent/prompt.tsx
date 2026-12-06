@@ -3,7 +3,7 @@ import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions";
-import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
+import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
@@ -21,6 +21,8 @@ import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const zones = new Set<HTMLElement>();
+
+export const mainPrompt: { editor: Editor | null } = { editor: null };
 
 function inside(element: HTMLElement, x: number, y: number) {
 	const rect = element.getBoundingClientRect();
@@ -139,6 +141,14 @@ export function usePrompt({
 		},
 	}));
 	const editor = useEditor(options);
+
+	useEffect(() => {
+		if (!editor || !dropAnywhere) return;
+		mainPrompt.editor = editor;
+		return () => {
+			if (mainPrompt.editor === editor) mainPrompt.editor = null;
+		};
+	}, [editor, dropAnywhere]);
 
 	useEffect(() => {
 		if (!editor || !draftKey) return;

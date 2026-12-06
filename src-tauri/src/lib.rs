@@ -655,6 +655,69 @@ fn paste_asset(paths: State<Paths>, request: tauri::ipc::Request) -> CommandResu
     Ok(asset)
 }
 
+#[tauri::command(async)]
+fn edit_image(
+    app: AppHandle,
+    paths: State<Paths>,
+    project_id: String,
+    source: String,
+    action: String,
+    aspect: String,
+) -> CommandResult<Vec<String>> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    let assets = dir.join("assets").canonicalize().map_err(fail)?;
+    let input = dir.join(&source).canonicalize().map_err(fail)?;
+    if !source.starts_with("assets/") || !input.starts_with(&assets) {
+        return Err("Only images saved in the project can be edited".to_string());
+    }
+    let ratio = aspect
+        .split_once(':')
+        .and_then(|(width, height)| {
+            Some(width.trim().parse::<f64>().ok()? / height.trim().parse::<f64>().ok()?)
+        })
+        .filter(|ratio| ratio.is_finite() && *ratio > 0.0)
+        .ok_or_else(|| format!("Invalid aspect ratio `{aspect}`"))?;
+    let size = match ratio {
+        ratio if ratio > 1.2 => "1536x1024",
+        ratio if ratio < 0.83 => "1024x1536",
+        _ => "1024x1024",
+    };
+    let prompts: Vec<(String, bool)> = match action.as_str() {
+        "remove-background" => vec![(
+            "Remove the background. Keep the subject exactly as it is (same pose, shape, colors, lighting, framing and scale) and output it as a PNG on a fully transparent background, with no backdrop, floor, frame or shadow.".to_string(),
+            true,
+        )],
+        "variations" => (1..=3)
+            .map(|index| {
+                (
+                    format!("Create variation {index} of 3 of this image: the same subject, style, color palette, lighting and kind of composition, but a clearly different take (pose, angle, arrangement or details) so it stands apart from the original and from the other variations."),
+                    false,
+                )
+            })
+            .collect(),
+        "extend" => vec![(
+            format!("Outpaint this image to a {aspect} frame. Keep the original content unchanged at the same scale in the center and continue the scene naturally into the new space on the sides that need it, with no seams, borders, blur or blank areas."),
+            false,
+        )],
+        _ => return Err(format!("Unknown image action `{action}`")),
+    };
+    prompts
+        .into_iter()
+        .map(|(prompt, transparent)| {
+            mcp::tools::render_image(
+                &app,
+                &project_id,
+                dir.clone(),
+                prompt,
+                size.to_string(),
+                Some(input.clone()),
+                transparent,
+            )
+        })
+        .collect::<anyhow::Result<_>>()
+        .map_err(fail)
+}
+
 #[derive(serde::Serialize)]
 struct FigmaImport {
     pages: usize,
@@ -1571,6 +1634,7 @@ pub fn run() {
             attach_path,
             attach_bytes,
             paste_asset,
+            edit_image,
             search_icons,
             import_figma,
             browser_open,

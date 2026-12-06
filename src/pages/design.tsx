@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
-import { useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { SignalDialog } from "@/components/signal-dialog";
 import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
@@ -298,6 +298,8 @@ function DesignTitleBar({
 	);
 }
 
+export const designPanes: { current: { setChat: Dispatch<SetStateAction<boolean>>; setPanel: Dispatch<SetStateAction<boolean>> } | null } = { current: null };
+
 function stored(key: string) {
 	try {
 		return localStorage.getItem(key) !== "false";
@@ -310,6 +312,13 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 	const [chat, setChat] = useState(() => stored("pane:chat"));
 	const [panel, setPanel] = useState(() => stored("pane:panel"));
 	useUrlImports();
+
+	useEffect(() => {
+		designPanes.current = { setChat, setPanel };
+		return () => {
+			designPanes.current = null;
+		};
+	}, []);
 
 	useEffect(() => {
 		try {

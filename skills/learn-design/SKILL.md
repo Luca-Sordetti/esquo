@@ -1,6 +1,6 @@
 ---
 name: learn-design
-description: Learning the user's taste by distilling like/dislike/edit signals into patterns and writing atomic taste memories with remember. Read in every distill session and before calling remember at any time. Saved references are not turned into memories: look at them with view_reference when designing.
+description: Learning the user's taste by distilling like/dislike/edit signals into patterns and writing atomic taste memories with remember. Read in every distill session and before calling remember at any time. Saved references are not turned into memories; look at them with view_reference when designing.
 ---
 
 # Learning design taste

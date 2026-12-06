@@ -20,7 +20,7 @@ anyhow = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "fs", "io-util", "net", "time", "process"] }
 uuid = { version = "1", features = ["v4"] }
 yrs = { version = "0.28", features = ["sync", "small-client"] }
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls"] }
 base64 = "0.23"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 trash = "5"

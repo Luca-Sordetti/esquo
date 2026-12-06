@@ -85,6 +85,7 @@ export type Brief = { name: string; brief: string };
 export type ModelOption = { id: string; label: string; group?: string; efforts: string[]; defaultEffort: string };
 
 export type Attached = { path: string; size: number };
+export type ImageAction = "remove-background" | "variations" | "extend";
 
 export type ChatSummary = { id: string; title: string; updated: number };
 
@@ -187,6 +188,8 @@ export const api = {
 	},
 	pasteAsset: async (projectId: string, data: Blob, extension: string, name = "", folder = "store") =>
 		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension, name, folder } }),
+	editImage: (projectId: string, source: string, action: ImageAction, aspect: string) =>
+		invoke<string[]>("edit_image", { projectId, source, action, aspect }),
 	nativeEdit: (action: "cut" | "copy" | "paste") => invoke<void>("native_edit", { action }),
 	voiceAvailable: () => invoke<boolean>("voice_available"),
 	voiceStart: () => invoke<void>("voice_start"),

@@ -32,7 +32,7 @@ import { pageOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 import { isRunning, send } from "@/agent/chat";
-import { tidyUp } from "@/canvas/actions";
+import { darkTheme, tidyUp } from "@/canvas/actions";
 
 const rootIcons = { screen: FrameIcon, slide: PresentationIcon, section: RectangleHorizontalIcon, component: ComponentIcon };
 
@@ -464,6 +464,7 @@ export function DesignSystemTab() {
 	const newFont = ["--font-sans", "--font-display", "--font-mono"].find((name) => !snapshot.tokens.some(([token]) => token === name));
 	const project = useStore((state) => state.project);
 	const [library, setLibrary] = useState<DesignSystem[]>([]);
+	const hasDark = Object.keys(snapshot.darkTokens).some((name) => name.startsWith("--color-"));
 
 	async function saveSystem() {
 		if (!project) return;
@@ -555,6 +556,12 @@ export function DesignSystemTab() {
 				<div key={group.title} className="flex flex-col">
 					<div className="flex items-center justify-between pt-3 pb-1">
 						<span className="px-1 text-[13px] font-medium text-muted-foreground">{group.title}</span>
+						{group.title === "Colors" && (
+							<Button variant="ghost" size="sm" className="h-7 text-muted-foreground" disabled={running} onClick={() => darkTheme(hasDark)}>
+								<MoonIcon />
+								{hasDark ? "Update dark theme" : "Dark theme"}
+							</Button>
+						)}
 						{group.title === "Typography" && newFont && (
 							<FontPicker
 								onPick={(font) => setFont(newFont, font)}
