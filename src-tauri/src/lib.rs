@@ -137,6 +137,30 @@ pub fn data_base() -> PathBuf {
     }
 }
 
+pub fn log_crash(entry: &str) {
+    use std::io::Write;
+    let dir = data_base().join(IDENTIFIER);
+    let path = dir.join("crash.log");
+    if std::fs::metadata(&path).is_ok_and(|meta| meta.len() > 1_000_000) {
+        let _ = std::fs::rename(&path, dir.join("crash.old.log"));
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(
+            file,
+            "[{}] v{} {}\n{}\n",
+            now(),
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            entry.trim_end()
+        );
+    }
+}
+
 fn migrate_identifier() {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -904,6 +928,11 @@ async fn native_edit(app: AppHandle, action: String) -> CommandResult<()> {
     Ok(())
 }
 
+#[tauri::command(async)]
+fn log_error(message: String) {
+    log_crash(&message);
+}
+
 #[tauri::command]
 async fn set_app_icon(app: AppHandle, dark: bool) -> CommandResult<()> {
     let bytes: &'static [u8] = if dark {
@@ -1557,6 +1586,14 @@ fn has_secret(name: String) -> CommandResult<bool> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     migrate_identifier();
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log_crash(&format!(
+            "panic: {info}\n{}",
+            std::backtrace::Backtrace::force_capture()
+        ));
+        default_hook(info);
+    }));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -1748,6 +1785,7 @@ pub fn run() {
             brand_extract,
             native_edit,
             set_app_icon,
+            log_error,
             voice::voice_available,
             voice::voice_start,
             voice::voice_stop,

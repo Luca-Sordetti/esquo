@@ -9,6 +9,10 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { copyFrames, deleteSelection, pasteClipboard } from "@/canvas/actions";
+import { ErrorBoundary, reportError } from "@/components/error-boundary";
+
+addEventListener("error", (event) => reportError("error", event.error ?? event.message));
+addEventListener("unhandledrejection", (event) => reportError("unhandled rejection", event.reason));
 
 document.addEventListener("contextmenu", (event) => {
 	if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true]")) return;
@@ -54,11 +58,16 @@ listen<"cut" | "copy" | "paste">("menu-edit", async ({ payload: action }) => {
 	await api.nativeEdit(action);
 });
 
-createRoot(document.getElementById("root") as HTMLElement).render(
+createRoot(document.getElementById("root") as HTMLElement, {
+	onCaughtError: (error, info) => reportError("render", error, info.componentStack),
+	onUncaughtError: (error, info) => reportError("render", error, info.componentStack),
+}).render(
 	<StrictMode>
 		<TooltipProvider>
 			<Toaster>
-				<App />
+				<ErrorBoundary>
+					<App />
+				</ErrorBoundary>
 			</Toaster>
 		</TooltipProvider>
 	</StrictMode>,
