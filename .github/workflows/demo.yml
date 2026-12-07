@@ -1,0 +1,24 @@
+name: Refresh landing demo
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "demo/**"
+      - "src/**"
+      - "package.json"
+      - "yarn.lock"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger site build
+        env:
+          DEPLOY_HOOK: ${{ secrets.SITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then echo "SITE_DEPLOY_HOOK is not set, skipping"; exit 0; fi
+          curl -fsS -o /dev/null -X POST "$DEPLOY_HOOK"
