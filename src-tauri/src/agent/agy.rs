@@ -15,7 +15,20 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
     let workspace = std::env::temp_dir()
         .join("esquo-agy")
         .join(&launch.relay[2]);
-    let config = json!({ "mcpServers": { "canvas": { "command": launch.exe, "args": launch.relay, "tools": tools, "timeoutSeconds": 600 } } });
+    let mut servers = serde_json::Map::new();
+    for enabled in &launch.servers {
+        let server = &enabled.server;
+        let entry = match &server.url {
+            Some(url) => json!({ "serverUrl": url, "headers": server.headers }),
+            None => json!({ "command": server.command, "args": server.args, "env": server.env }),
+        };
+        servers.insert(server.name.clone(), entry);
+    }
+    servers.insert(
+        "canvas".to_string(),
+        json!({ "command": launch.exe, "args": launch.relay, "tools": tools, "timeoutSeconds": 600 }),
+    );
+    let config = json!({ "mcpServers": servers });
     let _ = std::fs::create_dir_all(workspace.join(".agents")).and_then(|_| {
         std::fs::write(
             workspace.join(".agents/mcp_config.json"),

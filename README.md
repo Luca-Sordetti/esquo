@@ -13,7 +13,7 @@ Esquo runs the agent through a CLI you already use, so install and sign in to at
 - [opencode](https://opencode.ai): `opencode`
 - [Antigravity CLI](https://antigravity.google) for Gemini: `agy`
 
-The app finds them on your login shell `PATH`. Settings › Providers shows which ones are installed and signed in, and lets you disable one or point to a custom binary.
+The app finds them on your login shell `PATH`. Settings › Providers shows which ones are installed and signed in, and lets you disable one or point to a custom binary. Settings › MCP servers lists the MCP servers already set up in Claude Code, Codex and opencode, plus ones you add (a command or a URL); every server you switch on is given to the design agent.
 
 ## Features
 

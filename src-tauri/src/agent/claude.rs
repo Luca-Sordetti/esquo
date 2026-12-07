@@ -7,7 +7,28 @@ use super::stream::Streamer;
 use super::{AgentEvent, Launch, emit_text};
 
 pub fn configure(command: &mut Command, launch: Launch) -> String {
-    let config = json!({ "mcpServers": { "canvas": { "type": "stdio", "command": launch.exe, "args": launch.relay } } });
+    let mut servers = serde_json::Map::new();
+    let mut allowed = vec![
+        "mcp__canvas".to_string(),
+        "WebFetch".to_string(),
+        "WebSearch".to_string(),
+    ];
+    for enabled in &launch.servers {
+        let server = &enabled.server;
+        let entry = match &server.url {
+            Some(url) => json!({ "type": "http", "url": url, "headers": server.headers }),
+            None => {
+                json!({ "type": "stdio", "command": server.command, "args": server.args, "env": server.env })
+            }
+        };
+        servers.insert(server.name.clone(), entry);
+        allowed.push(format!("mcp__{}", server.name));
+    }
+    servers.insert(
+        "canvas".to_string(),
+        json!({ "type": "stdio", "command": launch.exe, "args": launch.relay }),
+    );
+    let config = json!({ "mcpServers": servers });
     command
         .args([
             "-p",
@@ -29,7 +50,7 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
         ])
         .args([
             "--allowedTools",
-            "mcp__canvas,WebFetch,WebSearch",
+            &allowed.join(","),
             "--system-prompt",
             &launch.system,
         ])

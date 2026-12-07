@@ -36,6 +36,8 @@ const settings: Settings = {
 	imageProvider: "codex",
 	name: "",
 	providers: { claude: { enabled: true, added: true } },
+	mcpServers: [],
+	mcpEnabled: [],
 };
 
 const efforts = ["low", "medium", "high"];

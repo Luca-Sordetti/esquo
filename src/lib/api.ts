@@ -48,7 +48,11 @@ export type Settings = {
 	name: string;
 	providers: Partial<Record<Provider, ProviderConfig>>;
 	language: string | null;
+	mcpServers: unknown[];
+	mcpEnabled: string[];
 };
+
+export type McpServer = { name: string; sources: ("claude" | "codex" | "opencode" | "custom")[]; target: string; enabled: boolean };
 
 export type ProviderConfig = { enabled?: boolean | null; added?: boolean; path?: string | null };
 
@@ -247,6 +251,9 @@ export const api = {
 	listSignals: () => invoke<Signal[]>("list_signals"),
 	getSettings: () => invoke<Settings>("get_settings"),
 	saveSettings: (next: Settings) => invoke<void>("save_settings", { next }),
+	listMcpServers: () => invoke<McpServer[]>("list_mcp_servers"),
+	addMcpServer: (name: string, target: string, values: string) => invoke<Settings>("add_mcp_server", { name, target, values }),
+	removeMcpServer: (name: string) => invoke<Settings>("remove_mcp_server", { name }),
 	setSecret: (name: string, value: string) => invoke<void>("set_secret", { name, value }),
 	hasSecret: (name: string) => invoke<boolean>("has_secret", { name }),
 };

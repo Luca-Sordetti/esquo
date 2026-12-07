@@ -17,6 +17,20 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
     {
         servers.insert(name.clone(), json!({ "enabled": false }));
     }
+    let mut permission =
+        json!({ "*": "deny", "canvas_*": "allow", "webfetch": "allow", "websearch": "allow" });
+    for enabled in &launch.servers {
+        let server = &enabled.server;
+        let entry = match &server.url {
+            Some(url) => json!({ "type": "remote", "url": url, "headers": server.headers }),
+            None => {
+                let command: Vec<&String> = server.command.iter().chain(&server.args).collect();
+                json!({ "type": "local", "command": command, "environment": server.env })
+            }
+        };
+        servers.insert(server.name.clone(), entry);
+        permission[format!("{}_*", server.name)] = json!("allow");
+    }
     let mut relay = vec![launch.exe];
     relay.extend(launch.relay);
     servers.insert(
@@ -26,7 +40,7 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
     let config = json!({
         "$schema": "https://opencode.ai/config.json",
         "mcp": servers,
-        "permission": { "*": "deny", "canvas_*": "allow", "webfetch": "allow", "websearch": "allow" },
+        "permission": permission,
         "agent": { "designer": { "mode": "primary", "prompt": launch.system } },
     });
     command

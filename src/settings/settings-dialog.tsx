@@ -19,6 +19,8 @@ import { LearnSettings } from "@/settings/learn";
 import { ProvidersSettings } from "@/settings/providers";
 import { SettingsSection } from "@/settings/section";
 import { SkillsSettings } from "@/settings/skills";
+import { ServersSettings } from "@/settings/servers";
+import { ServerIcon } from "lucide-react";
 import { version } from "../../package.json";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { languageChoice, t } from "@/lib/i18n";
@@ -26,6 +28,7 @@ import { languageChoice, t } from "@/lib/i18n";
 const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ filled?: boolean }> }[] = [
 	{ id: "general", label: t("General"), icon: SlidersHorizontalIcon },
 	{ id: "providers", label: t("Providers"), icon: AgentIcon },
+	{ id: "servers", label: t("MCP servers"), icon: () => <ServerIcon /> },
 	{ id: "images", label: t("Image generation"), icon: ImageIcon },
 	{ id: "skills", label: t("Skills"), icon: BookOpenIcon },
 	{ id: "learn", label: t("Learn design"), icon: SparklesIcon },
@@ -288,6 +291,7 @@ export function SettingsDialog() {
 						<div className="max-w-2xl">
 							{tab === "general" && <GeneralSettings />}
 							{tab === "providers" && <ProvidersSettings />}
+							{tab === "servers" && <ServersSettings />}
 							{tab === "connect" && <ConnectSettings />}
 							{tab === "images" && <ImageSettings />}
 							{tab === "skills" && <SkillsSettings />}

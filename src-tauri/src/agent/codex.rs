@@ -35,7 +35,7 @@ fn line(message: Value) -> String {
     format!("{message}\n")
 }
 
-fn user_servers() -> Vec<String> {
+fn user_servers(kept: &[&str]) -> Vec<String> {
     let home = std::env::var_os("CODEX_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::home_dir().map(|home| home.join(".codex")));
@@ -55,9 +55,11 @@ fn user_servers() -> Vec<String> {
         .chain(profiles)
         .filter_map(|(scope, table)| Some((scope, table.get("mcp_servers")?.as_table()?)))
         .flat_map(|(scope, servers)| {
+            let top = scope.is_empty();
             servers
                 .keys()
                 .filter(|name| *name != "canvas" && !name.contains('.'))
+                .filter(move |name| !(top && kept.contains(&name.as_str())))
                 .map(move |name| format!("{scope}mcp_servers.{name}.enabled=false"))
         })
         .collect()
@@ -78,7 +80,48 @@ pub fn configure(command: &mut Command, launch: Launch) -> (String, Session) {
             .map(|feature| format!("features.{feature}=false")),
     );
     if launch.isolate {
-        config.extend(user_servers());
+        let kept: Vec<&str> = launch
+            .servers
+            .iter()
+            .filter(|enabled| enabled.codex)
+            .map(|enabled| enabled.server.name.as_str())
+            .collect();
+        config.extend(user_servers(&kept));
+    }
+    let bare = |key: &String| {
+        key.chars()
+            .all(|char| char.is_ascii_alphanumeric() || char == '_' || char == '-')
+    };
+    for enabled in &launch.servers {
+        let server = &enabled.server;
+        let prefix = format!("mcp_servers.{}", server.name);
+        config.push(format!("{prefix}.default_tools_approval_mode=\"approve\""));
+        if enabled.codex {
+            continue;
+        }
+        match &server.url {
+            Some(url) => {
+                config.push(format!("{prefix}.url={}", toml(url)));
+                config.extend(
+                    server
+                        .headers
+                        .iter()
+                        .filter(|(key, _)| bare(key))
+                        .map(|(key, value)| format!("{prefix}.http_headers.{key}={}", toml(value))),
+                );
+            }
+            None => {
+                config.push(format!("{prefix}.command={}", toml(&server.command)));
+                config.push(format!("{prefix}.args={}", toml(&server.args)));
+                config.extend(
+                    server
+                        .env
+                        .iter()
+                        .filter(|(key, _)| bare(key))
+                        .map(|(key, value)| format!("{prefix}.env.{key}={}", toml(value))),
+                );
+            }
+        }
     }
     if let Some(model) = launch.model {
         config.push(format!("model={}", toml(model)));

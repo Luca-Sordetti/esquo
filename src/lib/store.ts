@@ -69,7 +69,7 @@ export function pageOf(snapshot: Snapshot, root: string) {
 	return snapshot.pages.some((item) => item.id === page) ? (page as string) : snapshot.pages[0].id;
 }
 
-export type SettingsTab = "general" | "providers" | "images" | "skills" | "learn" | "connect";
+export type SettingsTab = "general" | "providers" | "servers" | "images" | "skills" | "learn" | "connect";
 
 export type SignalDraft = { nodeId: string; verdict: "like" | "dislike" };
 

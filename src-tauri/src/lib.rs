@@ -64,6 +64,8 @@ pub struct Settings {
     pub name: String,
     pub providers: std::collections::HashMap<Provider, ProviderConfig>,
     pub language: Option<String>,
+    pub mcp_servers: Vec<agent::servers::Server>,
+    pub mcp_enabled: Vec<String>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -1177,6 +1179,83 @@ fn delete_design_system(paths: State<Paths>, id: String) -> CommandResult<()> {
 }
 
 #[tauri::command(async)]
+fn list_mcp_servers(settings: State<SettingsState>) -> Vec<agent::servers::Listed> {
+    agent::servers::list(&settings.lock().expect("settings poisoned"))
+}
+
+#[tauri::command(async)]
+fn add_mcp_server(
+    paths: State<Paths>,
+    settings: State<SettingsState>,
+    name: String,
+    target: String,
+    values: String,
+) -> CommandResult<Settings> {
+    let name = name.trim().to_string();
+    if !agent::servers::valid_name(&name) {
+        return Err(fail(anyhow::anyhow!(
+            "Use letters, numbers, - and _ for the name, other than canvas or esquo"
+        )));
+    }
+    let mut next = settings.lock().expect("settings poisoned").clone();
+    if agent::servers::list(&next)
+        .iter()
+        .any(|listed| listed.name == name)
+    {
+        return Err(fail(anyhow::anyhow!(
+            "A server named {name} already exists"
+        )));
+    }
+    let target = target.trim();
+    let pairs: std::collections::BTreeMap<String, String> = values
+        .lines()
+        .filter_map(|line| line.split_once('=').or_else(|| line.split_once(':')))
+        .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
+        .filter(|(key, _)| !key.is_empty())
+        .collect();
+    let server = match target.starts_with("http://") || target.starts_with("https://") {
+        true => agent::servers::Server {
+            name: name.clone(),
+            url: Some(target.to_string()),
+            headers: pairs,
+            ..Default::default()
+        },
+        false => {
+            let mut words = shlex::split(target)
+                .filter(|words| !words.is_empty())
+                .ok_or_else(|| fail(anyhow::anyhow!("Enter a command or an http(s) URL")))?
+                .into_iter();
+            agent::servers::Server {
+                name: name.clone(),
+                command: words.next(),
+                args: words.collect(),
+                env: pairs,
+                ..Default::default()
+            }
+        }
+    };
+    next.mcp_servers.push(server);
+    next.mcp_enabled.push(name);
+    write_json(&paths.data.join("settings.json"), &next).map_err(fail)?;
+    *settings.lock().expect("settings poisoned") = next.clone();
+    Ok(next)
+}
+
+#[tauri::command(async)]
+fn remove_mcp_server(
+    paths: State<Paths>,
+    settings: State<SettingsState>,
+    name: String,
+) -> CommandResult<Settings> {
+    let mut next = settings.lock().expect("settings poisoned").clone();
+    next.mcp_servers.retain(|server| server.name != name);
+    next.mcp_enabled.retain(|enabled| *enabled != name);
+    write_json(&paths.data.join("settings.json"), &next).map_err(fail)?;
+    *settings.lock().expect("settings poisoned") = next.clone();
+    Ok(next)
+}
+
+#[tauri::command(async)]
 fn paste_frames(
     app: AppHandle,
     paths: State<Paths>,
@@ -1852,6 +1931,9 @@ pub fn run() {
             save_design_system,
             apply_design_system,
             delete_design_system,
+            list_mcp_servers,
+            add_mcp_server,
+            remove_mcp_server,
             preview_design_system,
             capture_done,
             executable,
