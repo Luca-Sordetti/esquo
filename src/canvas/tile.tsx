@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { bitmapLayer } from "@/canvas/bitmaps";
 import { build, contentSignature, isFixed, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH, startMove } from "@/canvas/frame";
 import { freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
 import { designCss, shadowSheet, useDesignCss } from "@/canvas/styles";
@@ -113,6 +114,9 @@ export const Tile = memo(function Tile({ id, mobile = false, zoom, titled }: { i
 	const picked = useStore((state) => state.selection.includes(id));
 	const moving = useStore((state) => (state.moving?.base[id] ? state.moving : null));
 	const [contentHeight, setContentHeight] = useState(0);
+	useEffect(() => {
+		if (contentHeight > 0) bitmapLayer.reportHeight(id, mobile, Math.max(root.height ?? 0, contentHeight));
+	}, [id, mobile, root.height, contentHeight]);
 	if (root.x === undefined || root.y === undefined || root.width === undefined || root.height === undefined) return null;
 	const frame = { x: root.x, y: root.y, width: root.width, height: root.height };
 	const component = root.kind === "component";

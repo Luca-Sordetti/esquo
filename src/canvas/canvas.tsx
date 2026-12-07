@@ -159,7 +159,7 @@ const AgentCursors = memo(function AgentCursors({ page }: { page: string }) {
 });
 
 const LIVE_ZOOM = 0.15;
-const LOD_ZOOM = 0.28;
+const LOD_ZOOM = 0.2;
 const LIVE_LIMIT = 12;
 
 export function Canvas() {
@@ -169,6 +169,8 @@ export function Canvas() {
 	const view = useRef<View>(views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
 	const world = useRef<HTMLDivElement>(null);
 	const framesRef = useRef<HTMLDivElement>(null);
+	const spriteCanvasRef = useRef<HTMLCanvasElement>(null);
+	const bitmapCanvasRef = useRef<HTMLCanvasElement>(null);
 	const gridRef = useRef<HTMLDivElement>(null);
 	const boardsRef = useRef<HTMLDivElement>(null);
 	const percent = useRef<HTMLSpanElement>(null);
@@ -184,6 +186,9 @@ export function Canvas() {
 	const [size, setSize] = useState({ width: 0, height: 0 });
 	const [live, setLive] = useState<Set<string>>(new Set());
 	const [shown, setShown] = useState<Set<string>>(new Set());
+	const mountedSetRef = useRef<Set<string>>(new Set());
+	const liveSetRef = useRef<Set<string>>(new Set());
+	liveSetRef.current = live;
 	const mountedBoxes = useRef<{ x: number; y: number; width: number; height: number; count: number }[]>([]);
 	const designBoxes = useRef<{ id: string; mobile: boolean; key: string; x: number; y: number; width: number; height: number }[]>([]);
 	const designFrameCount = useRef(0);
@@ -301,19 +306,19 @@ export function Canvas() {
 			const { x, y, zoom } = view.current;
 			return { x: rect.left + x + worldX * zoom, y: rect.top + y + worldY * zoom };
 		};
-		window.addEventListener("pointermove", track);
-		return () => {
 		pointer.toWorld = (clientX: number, clientY: number) => {
 			const rect = canvasRect.current;
 			const { x, y, zoom } = view.current;
 			return { x: (clientX - rect.left - x) / zoom, y: (clientY - rect.top - y) / zoom };
 		};
+		window.addEventListener("pointermove", track);
+		return () => {
 			window.removeEventListener("pointermove", track);
 			pointer.at = null;
 			pointer.toClient = null;
+			pointer.toWorld = null;
 		};
 	}, []);
-			pointer.toWorld = null;
 
 	useEffect(() => {
 		let last = "";
@@ -354,18 +359,22 @@ export function Canvas() {
 		[projectId],
 	);
 
-	const isLod = (zoom: number) => (designFrameCount.current >= 8 ? zoom < LOD_ZOOM : false);
+	const isLod = (zoom: number) =>
+		designFrameCount.current >= 24 ? zoom < 0.26 : designFrameCount.current >= 16 ? zoom < LOD_ZOOM : designFrameCount.current >= 6 ? zoom < 0.14 : false;
 
 	const needsBitmapUnderlay = (state: View) => {
 		if (designBoxes.current.length === 0) return false;
 		if (isLod(state.zoom)) return true;
 		const { width, height } = canvasRect.current;
 		if (width === 0 || height === 0) return true;
+		const mountedSet = mountedSetRef.current;
+		const liveSet = liveSetRef.current;
 		for (const box of designBoxes.current) {
+			const h = Math.max(box.height, measuredHeights.get(box.key) ?? 0);
 			const left = box.x * state.zoom + state.x;
 			const top = box.y * state.zoom + state.y;
-			if (left < width && left + box.width * state.zoom > 0 && top < height && top + box.height * state.zoom > 0) {
-				if (!paintedFrames.has(box.key)) return true;
+			if (left < width && left + box.width * state.zoom > 0 && top < height && top + h * state.zoom > 0) {
+				if (!mountedSet.has(box.id) || (liveSet.has(box.id) && !paintedFrames.has(box.key))) return true;
 			}
 		}
 		return false;
@@ -381,9 +390,9 @@ export function Canvas() {
 				delete framesEl.dataset.lod;
 			}
 		}
+		if (bitmapCanvasRef.current) bitmapLayer.attach(bitmapCanvasRef.current);
 		const active = lod || needsBitmapUnderlay(state);
-		bitmapLayer.setActive(active);
-		if (active) bitmapLayer.paint(state);
+		bitmapLayer.setActive(active, state, lod);
 	};
 
 	const paint = (next: View) => {
@@ -401,6 +410,7 @@ export function Canvas() {
 				last.cssZoom = next.zoom;
 			}
 		}
+		if (spriteCanvasRef.current) spriteLayer.attach(spriteCanvasRef.current);
 		spriteLayer.paint(next);
 		syncBitmapLayer(next);
 		const pct = Math.round(next.zoom * 100);
@@ -480,7 +490,17 @@ export function Canvas() {
 		}, 150);
 	}
 
-	useLayoutEffect(() => paint(view.current), []);
+	useLayoutEffect(() => {
+		const spriteCanvas = spriteCanvasRef.current;
+		const bitmapCanvas = bitmapCanvasRef.current;
+		spriteLayer.attach(spriteCanvas);
+		bitmapLayer.attach(bitmapCanvas);
+		paint(view.current);
+		return () => {
+			spriteLayer.detach(spriteCanvas);
+			bitmapLayer.detach(bitmapCanvas);
+		};
+	}, []);
 	useEffect(() => () => clearTimeout(settling.current), []);
 	useEffect(() => {
 		let queued = false;
@@ -557,6 +577,7 @@ export function Canvas() {
 
 	const assetVersions = useStore((state) => state.assetVersions);
 	const moving = useStore((state) => state.moving);
+	const ghost = useStore((state) => state.ghost);
 	const cssVersion = useDesignCss((state) => state.version);
 	const css = useMemo(() => designCss(snapshot), [snapshot, cssVersion]);
 	const { photoRoots, designRoots, totalDesignFrames, designBoxList } = useMemo(() => {
@@ -570,7 +591,6 @@ export function Canvas() {
 			} else {
 				designs.push(id);
 				const node = snapshot.nodes.get(id);
-	const ghost = useStore((state) => state.ghost);
 				const frame = node?.frame;
 				if (node && frame) {
 					const resp = isResponsive(node);
@@ -623,6 +643,14 @@ export function Canvas() {
 		syncBitmapLayer(view.current);
 	}, [size]);
 
+	const boxHeight = (id: string, node: { kind?: string; frame?: { width: number; height: number } } | undefined) => {
+		if (!node?.frame) return 400;
+		const desktop = measuredHeights.get(`${id}:d`) ?? 0;
+		const mobile = isResponsive(node) ? (measuredHeights.get(`${id}:m`) ?? 0) : 0;
+		const base = node.frame.height > 0 ? node.frame.height : node.kind === "component" ? 400 : 4000;
+		return Math.max(base, desktop, mobile, 400);
+	};
+
 	const near = (id: string, state: View, margin: number) => {
 		const node = snapshot.nodes.get(id);
 		const frame = node?.frame;
@@ -631,10 +659,7 @@ export function Canvas() {
 		const top = frame.y * state.zoom + state.y;
 		const pad = Math.max(size.width, size.height) * margin;
 		return (
-			left < size.width + pad &&
-			left + canvasWidth(node) * state.zoom > -pad &&
-			top < size.height + pad &&
-			top + Math.max(frame.height, 400) * state.zoom > -pad
+			left < size.width + pad && left + canvasWidth(node) * state.zoom > -pad && top < size.height + pad && top + boxHeight(id, node) * state.zoom > -pad
 		);
 	};
 
@@ -645,18 +670,23 @@ export function Canvas() {
 			const lod = isLod(settled.zoom);
 			const centerX = (size.width / 2 - settled.x) / settled.zoom;
 			const centerY = (size.height / 2 - settled.y) / settled.zoom;
+			const far = (id: string) => {
+				const node = snapshot.nodes.get(id);
+				const box = node?.frame;
+				if (!box) return Infinity;
+				const w = canvasWidth(node);
+				const h = boxHeight(id, node);
+				const dx = Math.max(0, box.x - centerX, centerX - (box.x + w));
+				const dy = Math.max(0, box.y - centerY, centerY - (box.y + h));
+				return Math.hypot(dx, dy);
+			};
 			const distances = new Map<string, number>();
 			for (const id of roots) {
 				const box = snapshot.nodes.get(id)?.frame;
-				if (box && !drawn.has(id) && (!lod || photoOf(snapshot, id) !== null) && near(id, settled, 0.2))
-					distances.set(id, Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY));
+				if (box && !drawn.has(id) && (!lod || photoOf(snapshot, id) !== null) && near(id, settled, 0.2)) distances.set(id, far(id));
 			}
 			const visible = [...distances.keys()].sort((a, b) => (distances.get(a) ?? 0) - (distances.get(b) ?? 0));
 			const onPage = rootSet;
-			const far = (id: string) => {
-				const box = snapshot.nodes.get(id)?.frame;
-				return box ? Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY) : Infinity;
-			};
 			const kept = [...live].filter((id) => onPage.has(id) && !drawn.has(id));
 			const fresh = !lod && (settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT) ? visible.filter((id) => !live.has(id)) : [];
 			const wanted = new Set([...kept, ...fresh].sort((a, b) => far(a) - far(b)).slice(0, LIVE_LIMIT));
@@ -691,7 +721,7 @@ export function Canvas() {
 					x: node.frame.x,
 					y: node.frame.y,
 					width: canvasWidth(node),
-					height: Math.max(node.frame.height, 400),
+					height: boxHeight(id, node),
 					count: isResponsive(node) ? 2 : 1,
 				});
 			}
@@ -699,8 +729,14 @@ export function Canvas() {
 		for (const id of live) push(id);
 		for (const id of shown) if (!live.has(id)) push(id);
 		mountedBoxes.current = boxes;
+		mountedSetRef.current = new Set(ids);
 		return ids;
 	}, [live, shown, snapshot]);
+
+	useEffect(() => {
+		bitmapLayer.mask(mountedSetRef.current, live);
+		syncBitmapLayer(view.current);
+	}, [mounted, live]);
 
 	function panBy(dx: number, dy: number) {
 		const state = panQueue.current;
@@ -1085,11 +1121,11 @@ export function Canvas() {
 						</div>
 					))}
 				</div>
-				<canvas ref={spriteLayer.attach} className="absolute inset-0 size-full" />
-				<canvas ref={bitmapLayer.attach} className="absolute inset-0 size-full" />
+				<canvas ref={spriteCanvasRef} className="absolute inset-0 size-full" />
+				<canvas ref={bitmapCanvasRef} className="absolute inset-0 size-full" />
 				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
 					<div className="pointer-events-auto">
-						<div ref={framesRef} data-frames className="data-lod:pointer-events-none data-lod:invisible">
+						<div ref={framesRef} data-frames className="data-lod:hidden">
 							{mounted.map((id) =>
 								live.has(id) ? (
 									<Fragment key={id}>
@@ -1106,6 +1142,13 @@ export function Canvas() {
 								),
 							)}
 						</div>
+						{ghost?.map((box, index) => (
+							<div
+								key={index}
+								className="pointer-events-none absolute rounded-[calc(4px/var(--zoom))] bg-primary/10 shadow-[0_0_0_calc(1.5px/var(--zoom))_var(--primary)]"
+								style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+							/>
+						))}
 						{flows && <FlowArrows page={page} />}
 						<AgentCursors page={page} />
 						<PeerCursors page={page} projectId={projectId} />
@@ -1119,13 +1162,6 @@ export function Canvas() {
 				<div
 					data-marquee
 					className="pointer-events-none absolute border border-primary bg-primary/10"
-						{ghost?.map((box, index) => (
-							<div
-								key={index}
-								className="pointer-events-none absolute rounded-[calc(4px/var(--zoom))] bg-primary/10 shadow-[0_0_0_calc(1.5px/var(--zoom))_var(--primary)]"
-								style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
-							/>
-						))}
 					style={{
 						left: Math.min(marquee.x, marquee.toX),
 						top: Math.min(marquee.y, marquee.toY),

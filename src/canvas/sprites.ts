@@ -439,8 +439,11 @@ function draw() {
 	const context = canvas?.getContext("2d");
 	if (!canvas || !context) return;
 	const ratio = devicePixelRatio;
-	const pixelWidth = Math.round(state.size.width * ratio);
-	const pixelHeight = Math.round(state.size.height * ratio);
+	const cssWidth = state.size.width || canvas.clientWidth;
+	const cssHeight = state.size.height || canvas.clientHeight;
+	const pixelWidth = Math.round(cssWidth * ratio);
+	const pixelHeight = Math.round(cssHeight * ratio);
+	if (pixelWidth === 0 || pixelHeight === 0) return;
 	if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
 		canvas.width = pixelWidth;
 		canvas.height = pixelHeight;
@@ -591,6 +594,7 @@ function draw() {
 
 export const spriteLayer = {
 	attach(canvas: HTMLCanvasElement | null) {
+		if (canvas && state.canvas === canvas) return;
 		state.canvas = canvas;
 		themeObserver?.disconnect();
 		themeObserver = null;
@@ -600,6 +604,12 @@ export const spriteLayer = {
 			themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 		}
 		schedule();
+	},
+	detach(canvas: HTMLCanvasElement | null) {
+		if (!canvas || state.canvas !== canvas) return;
+		state.canvas = null;
+		themeObserver?.disconnect();
+		themeObserver = null;
 	},
 	resize(width: number, height: number) {
 		state.size = { width, height };

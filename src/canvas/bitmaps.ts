@@ -1,4 +1,4 @@
-import { build, contentSignature, isFixed, isResponsive, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH } from "@/canvas/frame";
+import { build, contentSignature, isFixed, isResponsive, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH, paintedFrames } from "@/canvas/frame";
 import { designCss, shadowSheet } from "@/canvas/styles";
 import type { Snapshot } from "@/lib/store";
 
@@ -24,6 +24,7 @@ type Cached = {
 	css: string;
 	width: number;
 	height: number;
+	pixels: number;
 	dark: boolean;
 	image: ImageBitmap;
 	used: number;
@@ -31,9 +32,11 @@ type Cached = {
 
 type Moving = { base: Record<string, { x: number; y: number }>; dx: number; dy: number } | null;
 
-const MAX_BITMAP_WIDTH = 640;
-const MAX_BITMAP_HEIGHT = 1800;
+const MAX_BITMAP_DIM = 8192;
+const MAX_BITMAP_AREA = 2_400_000;
+const TARGET_BITMAP_SCALE = 0.56;
 const BITMAP_LIMIT = 140;
+const MAX_CACHE_PIXELS = 48_000_000;
 const IMAGE_CACHE_LIMIT = 400;
 
 const BASE_CSS = `html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}`;
@@ -55,7 +58,10 @@ const state: {
 	byKey: Map<string, Entry>;
 	selection: string[];
 	moving: Moving;
+	mounted: Set<string>;
+	live: Set<string>;
 	active: boolean;
+	lod: boolean;
 	interacting: boolean;
 	view: View;
 	size: { width: number; height: number };
@@ -79,7 +85,10 @@ const state: {
 	byKey: new Map(),
 	selection: [],
 	moving: null,
+	mounted: new Set(),
+	live: new Set(),
 	active: false,
+	lod: false,
 	interacting: false,
 	view: { x: 0, y: 0, zoom: 1 },
 	size: { width: 0, height: 0 },
@@ -205,7 +214,9 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 			img.onerror = () => reject(new Error("svg load failed"));
 			img.src = url;
 		});
-		const scale = Math.min(1, MAX_BITMAP_WIDTH / width, MAX_BITMAP_HEIGHT / height);
+		await img.decode().catch(() => undefined);
+		const areaScale = Math.sqrt(MAX_BITMAP_AREA / Math.max(1, width * height));
+		const scale = Math.min(1, TARGET_BITMAP_SCALE, MAX_BITMAP_DIM / width, MAX_BITMAP_DIM / height, areaScale);
 		const targetW = Math.max(1, Math.round(width * scale));
 		const targetH = Math.max(1, Math.round(height * scale));
 		const offscreen = document.createElement("canvas");
@@ -213,8 +224,16 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 		offscreen.height = targetH;
 		const ctx = offscreen.getContext("2d");
 		if (!ctx) return null;
-		ctx.imageSmoothingQuality = "medium";
+		ctx.imageSmoothingQuality = "high";
 		ctx.drawImage(img, 0, 0, targetW, targetH);
+		if (images.length > 0) {
+			// WebKit starts decoding embedded data: images inside SVG <foreignObject> on the first drawImage.
+			for (let pass = 0; pass < 2; pass++) {
+				await new Promise((resolve) => setTimeout(resolve, 120));
+				ctx.clearRect(0, 0, targetW, targetH);
+				ctx.drawImage(img, 0, 0, targetW, targetH);
+			}
+		}
 		const bitmap = await createImageBitmap(offscreen);
 		offscreen.width = 0;
 		offscreen.height = 0;
@@ -226,8 +245,12 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 	}
 }
 
+function cacheKey(entry: Entry) {
+	return `${state.path}:${entry.key}`;
+}
+
 function isFresh(entry: Entry, css: string) {
-	const existing = cache.get(entry.key);
+	const existing = cache.get(cacheKey(entry));
 	return (
 		existing !== undefined &&
 		existing.signature === entry.signature &&
@@ -273,25 +296,35 @@ async function runNext() {
 	state.busy = true;
 	const path = state.path;
 	const versions = state.versions;
-	const image = await rasterize(next, snapshot, css, path, versions);
-	state.busy = false;
+	let image: ImageBitmap | null = null;
+	try {
+		image = await rasterize(next, snapshot, css, path, versions);
+	} finally {
+		state.busy = false;
+	}
 	if (image) {
-		const previous = cache.get(next.key);
+		const key = `${path}:${next.key}`;
+		const previous = cache.get(key);
 		if (previous && previous.image !== image) previous.image.close();
-		cache.set(next.key, {
+		cache.set(key, {
 			signature: next.signature,
 			css,
 			width: next.width,
 			height: next.height,
+			pixels: image.width * image.height,
 			dark: next.dark,
 			image,
 			used: ++state.drawn,
 		});
-		if (cache.size > BITMAP_LIMIT) {
+		let totalPixels = 0;
+		for (const item of cache.values()) totalPixels += item.pixels;
+		if (cache.size > BITMAP_LIMIT || totalPixels > MAX_CACHE_PIXELS) {
 			const entries = [...cache.entries()].sort(([, a], [, b]) => a.used - b.used);
-			for (const [key, item] of entries.slice(0, cache.size - BITMAP_LIMIT)) {
+			for (const [entryKey, item] of entries) {
+				if (cache.size <= BITMAP_LIMIT && totalPixels <= MAX_CACHE_PIXELS) break;
 				item.image.close();
-				cache.delete(key);
+				cache.delete(entryKey);
+				totalPixels -= item.pixels;
 			}
 		}
 		if (state.active) scheduleDraw();
@@ -313,14 +346,32 @@ function shiftOf(entry: Entry) {
 	return { x: moving.dx, y: moving.dy };
 }
 
+function truncateText(context: CanvasRenderingContext2D, text: string, maxWidth: number) {
+	if (context.measureText(text).width <= maxWidth) return text;
+	const ellipsis = "…";
+	const ellipsisWidth = context.measureText(ellipsis).width;
+	if (ellipsisWidth >= maxWidth) return "";
+	let low = 0;
+	let high = text.length;
+	while (low < high) {
+		const mid = (low + high + 1) >> 1;
+		if (context.measureText(text.slice(0, mid)).width + ellipsisWidth <= maxWidth) low = mid;
+		else high = mid - 1;
+	}
+	return low > 0 ? `${text.slice(0, low)}${ellipsis}` : "";
+}
+
 function draw() {
 	state.frame = 0;
 	const canvas = state.canvas;
 	const context = canvas?.getContext("2d");
 	if (!canvas || !context) return;
 	const ratio = devicePixelRatio;
-	const pixelWidth = Math.round(state.size.width * ratio);
-	const pixelHeight = Math.round(state.size.height * ratio);
+	const cssWidth = state.size.width || canvas.clientWidth;
+	const cssHeight = state.size.height || canvas.clientHeight;
+	const pixelWidth = Math.round(cssWidth * ratio);
+	const pixelHeight = Math.round(cssHeight * ratio);
+	if (pixelWidth === 0 || pixelHeight === 0) return;
 	if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
 		canvas.width = pixelWidth;
 		canvas.height = pixelHeight;
@@ -353,6 +404,8 @@ function draw() {
 
 	const drawEdge = state.frameEdge !== "transparent" && state.frameEdge !== "rgba(0, 0, 0, 0)";
 	for (const entry of state.entries) {
+		const hasDom = !state.lod && state.mounted.has(entry.id);
+		if (hasDom && (!state.live.has(entry.id) || paintedFrames.has(entry.key))) continue;
 		const shift = shiftOf(entry);
 		const left = Math.round((entry.x + shift.x) * scale) + originX;
 		const top = Math.round((entry.y + shift.y) * scale) + originY;
@@ -360,14 +413,25 @@ function draw() {
 		const height = Math.round((entry.y + shift.y + entry.height) * scale) + originY - top;
 		if (left >= canvas.width || top >= canvas.height || left + width <= 0 || top + height <= 0) continue;
 
-		const cached = cache.get(entry.key);
-		if (cached) {
+		const cached = cache.get(cacheKey(entry));
+		if (cached && cached.width === entry.width && cached.height === entry.height) {
 			cached.used = state.drawn;
 			context.drawImage(cached.image, left, top, width, height);
+		} else if (cached && cached.width === entry.width && cached.height > 0) {
+			cached.used = state.drawn;
+			if (!entry.component) {
+				context.fillStyle = entry.dark ? "#18181b" : "#ffffff";
+				context.fillRect(left, top, width, height);
+			}
+			const drawH = Math.min(height, Math.round(cached.height * scale));
+			const srcH = Math.min(cached.image.height, Math.round((drawH / (cached.height * scale)) * cached.image.height));
+			if (drawH > 0 && srcH > 0) context.drawImage(cached.image, 0, 0, cached.image.width, srcH, left, top, width, drawH);
 		} else if (!entry.component) {
 			context.fillStyle = entry.dark ? "#18181b" : "#ffffff";
 			context.fillRect(left, top, width, height);
 		}
+
+		if (hasDom) continue;
 
 		const picked = selectedSet?.has(entry.id) ?? false;
 		if (picked) {
@@ -381,14 +445,18 @@ function draw() {
 		}
 
 		if (showTitles && width > 24 * ratio) {
-			context.fillStyle = picked ? state.primary : state.muted;
-			context.fillText(entry.name, left, top - 4 * ratio, width);
+			const label = truncateText(context, entry.name, width);
+			if (label) {
+				context.fillStyle = picked ? state.primary : state.muted;
+				context.fillText(label, left, top - 8 * ratio);
+			}
 		}
 	}
 }
 
 export const bitmapLayer = {
 	attach(canvas: HTMLCanvasElement | null) {
+		if (canvas && state.canvas === canvas) return;
 		state.canvas = canvas;
 		themeObserver?.disconnect();
 		themeObserver = null;
@@ -401,6 +469,12 @@ export const bitmapLayer = {
 			themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 		}
 		scheduleDraw();
+	},
+	detach(canvas: HTMLCanvasElement | null) {
+		if (!canvas || state.canvas !== canvas) return;
+		state.canvas = null;
+		themeObserver?.disconnect();
+		themeObserver = null;
 	},
 	resize(width: number, height: number) {
 		state.size = { width, height };
@@ -451,7 +525,7 @@ export const bitmapLayer = {
 					x: frame.x + frame.width + MOBILE_GAP,
 					y: frame.y,
 					width: MOBILE_WIDTH,
-					height: Math.max(mobileMeasured, MOBILE_HEIGHT),
+					height: mobileMeasured > 0 ? Math.max(mobileMeasured, MOBILE_HEIGHT) : Math.max(frame.height, MOBILE_HEIGHT),
 					name: `${node.name || id} · Mobile`,
 					component: false,
 					dark: node.mode === "dark",
@@ -478,15 +552,24 @@ export const bitmapLayer = {
 			scheduleWork(32);
 		}
 	},
-	setActive(active: boolean) {
-		if (state.active === active) return;
+	mask(mounted: Set<string>, live: Set<string>) {
+		state.mounted = mounted;
+		state.live = live;
+		if (state.active) scheduleDraw();
+	},
+	setActive(active: boolean, view?: View, lod = false) {
+		if (view) state.view = view;
+		const changed = state.active !== active || state.lod !== lod;
 		state.active = active;
-		if (state.frame) {
-			cancelAnimationFrame(state.frame);
-			state.frame = 0;
+		state.lod = lod;
+		if (changed || active) {
+			if (state.frame) {
+				cancelAnimationFrame(state.frame);
+				state.frame = 0;
+			}
+			draw();
 		}
-		draw();
-		if (active) scheduleWork(8);
+		if (changed && active) scheduleWork(8);
 	},
 	setInteracting(interacting: boolean) {
 		state.interacting = interacting;
@@ -519,6 +602,7 @@ export const bitmapLayer = {
 		if (!state.active) return null;
 		for (let index = state.entries.length - 1; index >= 0; index--) {
 			const entry = state.entries[index];
+			if (!state.lod && state.mounted.has(entry.id)) continue;
 			if (x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height) return entry.id;
 		}
 		return null;
@@ -528,9 +612,13 @@ export const bitmapLayer = {
 		const titleHeight = 20 / state.view.zoom;
 		for (let index = state.entries.length - 1; index >= 0; index--) {
 			const entry = state.entries[index];
+			if (!state.lod && state.mounted.has(entry.id)) continue;
 			if (x >= entry.x && x <= entry.x + entry.width && y >= entry.y - titleHeight && y <= entry.y) return entry.id;
 		}
 		return null;
+	},
+	has(id: string, mobile: boolean) {
+		return cache.has(`${state.path}:${id}:${mobile ? "m" : "d"}`);
 	},
 	count() {
 		return state.entries.length;

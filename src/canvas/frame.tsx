@@ -602,9 +602,9 @@ export const Frame = memo(function Frame({
 	onMenu: (point: { x: number; y: number }) => void;
 }) {
 	const ref = useRef<HTMLIFrameElement>(null);
-	const observerRef = useRef<ResizeObserver | null>(null);
-	const [ready, setReady] = useState(false);
-	const [painted, setPainted] = useState(!cover);
+	const [ready, setReady] = useState(0);
+	const [bitmapUnderlay] = useState(() => !cover && bitmapLayer.has(id, mobile));
+	const [painted, setPainted] = useState(() => !cover && !bitmapLayer.has(id, mobile));
 	const [contentHeight, setContentHeight] = useState(0);
 	const [background, setBackground] = useState("");
 	const snapshot = useStore((state) => state.snapshot);
@@ -647,7 +647,17 @@ export const Frame = memo(function Frame({
 	});
 	const hasSelection = markKey !== "#";
 
-	useEffect(() => () => observerRef.current?.disconnect(), []);
+	useEffect(() => {
+		const doc = ref.current?.contentDocument;
+		const view = ref.current?.contentWindow as (Window & typeof globalThis) | null;
+		if (!ready || !doc || !view) return;
+		const observer = new view.ResizeObserver(() => {
+			const next = doc.getElementById("root")?.offsetHeight ?? 0;
+			if (next > 0) setContentHeight((current) => (current === next ? current : next));
+		});
+		observer.observe(doc.body);
+		return () => observer.disconnect();
+	}, [ready]);
 
 	useEffect(() => {
 		ref.current?.contentDocument?.documentElement?.toggleAttribute("data-commenting", commenting);
@@ -726,12 +736,42 @@ export const Frame = memo(function Frame({
 		const observer = new ResizeObserver(place);
 		if (boxes.length > 0) observer.observe(mount);
 		for (const { target } of boxes) observer.observe(target);
-		const frame = requestAnimationFrame(() => {
-			paintedFrames.add(frameKey);
-			setPainted(true);
-			notifyPainted.current?.();
-		});
+		let cancelled = false;
+		let frame = 0;
+		const finish = () => {
+			if (cancelled) return;
+			frame = requestAnimationFrame(() => {
+				if (cancelled) return;
+				paintedFrames.add(frameKey);
+				setPainted(true);
+				notifyPainted.current?.();
+			});
+		};
+		const imgs = painted ? [] : [...mount.querySelectorAll("img")].filter((img) => img.getAttribute("src"));
+		if (imgs.length === 0) {
+			finish();
+		} else {
+			const wait = Promise.all(
+				imgs.map((img) =>
+					img.complete
+						? img.decode().catch(() => undefined)
+						: new Promise<void>((resolve) => {
+								const done = () => {
+									img.removeEventListener("load", done);
+									img.removeEventListener("error", done);
+									img.decode()
+										.catch(() => undefined)
+										.finally(resolve);
+								};
+								img.addEventListener("load", done, { once: true });
+								img.addEventListener("error", done, { once: true });
+							}),
+				),
+			);
+			Promise.race([wait, new Promise((resolve) => setTimeout(resolve, 600))]).then(finish);
+		}
 		return () => {
+			cancelled = true;
 			cancelAnimationFrame(frame);
 			observer.disconnect();
 			for (const { box } of boxes) box.remove();
@@ -881,14 +921,7 @@ export const Frame = memo(function Frame({
 				if (forwarded.defaultPrevented) event.preventDefault();
 			});
 		}
-		observerRef.current?.disconnect();
-		const observer = new view.ResizeObserver(() => {
-			const next = doc.getElementById("root")?.offsetHeight ?? 0;
-			setContentHeight((current) => (current === next ? current : next));
-		});
-		observer.observe(doc.body);
-		observerRef.current = observer;
-		setReady(true);
+		setReady((loads) => loads + 1);
 	}
 
 	let shown = isFixed(root) ? (root?.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
@@ -938,7 +971,7 @@ export const Frame = memo(function Frame({
 			style={{ left, top, width, height }}
 		>
 			<div
-				className={cn("absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "hidden")}
+				className={cn("absolute bottom-full left-0 flex min-h-6 origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "hidden")}
 				style={{ transform: "scale(calc(1 / var(--zoom)))", width: `calc(${width}px * var(--zoom))` }}
 			>
 				<button
@@ -957,7 +990,7 @@ export const Frame = memo(function Frame({
 						{cursor.action === "editing" ? t("{agent} is editing", { agent: cursor.label }) : t("{agent} is reading", { agent: cursor.label })}
 					</span>
 				)}
-				<div className="pointer-events-none ml-auto flex items-center text-transparent transition-colors group-hover/frame:pointer-events-auto group-hover/frame:text-muted-foreground [&_button]:text-inherit [&_button:hover]:text-foreground">
+				<div className="pointer-events-none ml-auto hidden items-center text-transparent transition-colors group-hover/frame:pointer-events-auto group-hover/frame:flex group-hover/frame:text-muted-foreground [&_button]:text-inherit [&_button:hover]:text-foreground">
 					{!mobile && (root.mode === "dark" || Object.keys(snapshot.darkTokens).length > 0 || signature.includes("dark:")) && (
 						<Button
 							variant="ghost"
@@ -989,11 +1022,11 @@ export const Frame = memo(function Frame({
 				</div>
 			</div>
 			<div
-				className={cn("relative overflow-clip", !painted && !component && !background && "bg-white")}
+				className={cn("relative overflow-clip", !painted && !bitmapUnderlay && !component && !background && "bg-white")}
 				style={{
 					width,
 					height,
-					background: !painted ? background || undefined : undefined,
+					background: !painted && !bitmapUnderlay ? background || undefined : undefined,
 					boxShadow: `0 0 0 ${ringWidth} ${ringColor}`,
 				}}
 			>
@@ -1004,10 +1037,10 @@ export const Frame = memo(function Frame({
 					srcDoc={srcDoc}
 					onLoad={handleLoad}
 					scrolling="no"
-					className={cn("absolute top-0 left-0 block", !component && !background && "bg-white")}
+					className={cn("absolute top-0 left-0 block", !component && !background && "bg-white", !painted && bitmapUnderlay && "opacity-0")}
 					style={{ width, height }}
 				/>
-				{!painted && <TileContent id={id} mobile={mobile} width={width} thumb={thumbWidth(width, zoom)} />}
+				{!painted && !bitmapUnderlay && <TileContent id={id} mobile={mobile} width={width} thumb={thumbWidth(width, zoom)} />}
 				<LayoutGrid id={id} kind={root.kind} width={width} />
 			</div>
 		</div>
