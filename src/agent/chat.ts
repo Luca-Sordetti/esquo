@@ -1,4 +1,5 @@
 import { Channel } from "@tauri-apps/api/core";
+import { create } from "zustand";
 import { type AgentEvent, api, type Brief, errorMessage, type Provider } from "@/lib/api";
 import { liveChats, newChat, useStore } from "@/lib/store";
 
@@ -10,7 +11,7 @@ export type Chip =
 	| { kind: "reference"; id: string; name: string; image: string | null }
 	| { kind: "skill"; name: string };
 export type Part = { type: "text"; text: string } | ({ type: "chip" } & Chip);
-export type Step = { kind: "thinking" | "tool" | "text" | "error"; id: string; text: string; name?: string; at?: number };
+export type Step = { kind: "thinking" | "tool" | "text" | "error" | "steer"; id: string; text: string; name?: string; at?: number; parts?: Part[] };
 export type Run = {
 	id: string;
 	label: string;
@@ -47,6 +48,27 @@ export const agentColors = [
 ];
 
 const focusLabels: Record<AgentOptions["focus"], string> = { layout: "layout and structure", style: "visual style", creative: "creative direction" };
+
+export type Queued = { id: string; parts: Part[] };
+
+export const useQueue = create<Record<string, Queued[]>>(() => ({}));
+
+export function dequeue(chatId: string, id: string) {
+	useQueue.setState((state) => ({ [chatId]: (state[chatId] ?? []).filter((item) => item.id !== id) }));
+}
+
+function promptText(parts: Part[]) {
+	return parts
+		.map((part) => {
+			if (part.type === "text") return part.text;
+			if (part.kind === "file") return `[attached file: ${part.name}]`;
+			if (part.kind === "reference") return `[saved reference ${part.id} "${part.name}": look at it with view_reference and follow it as asked]`;
+			if (part.kind === "skill") return `[use the ${part.name} skill: read it with read_skill first and follow it]`;
+			return `[selected layer: ${part.name} (${part.id})]`;
+		})
+		.join("")
+		.trim();
+}
 
 export function isRunning(chat: Chat) {
 	return chat.turns.at(-1)?.runs.some((run) => run.running) ?? false;
@@ -192,16 +214,7 @@ async function runAgent(
 export async function send(parts: Part[]) {
 	const { project, chat, models, snapshot, page: activePage } = useStore.getState();
 	if (!project || isRunning(chat)) return;
-	const prompt = parts
-		.map((part) => {
-			if (part.type === "text") return part.text;
-			if (part.kind === "file") return `[attached file: ${part.name}]`;
-			if (part.kind === "reference") return `[saved reference ${part.id} "${part.name}": look at it with view_reference and follow it as asked]`;
-			if (part.kind === "skill") return `[use the ${part.name} skill: read it with read_skill first and follow it]`;
-			return `[selected layer: ${part.name} (${part.id})]`;
-		})
-		.join("")
-		.trim();
+	const prompt = promptText(parts);
 	if (!prompt) return;
 	const page = snapshot.pages.find((item) => item.id === activePage) ?? snapshot.pages[0];
 	const context = snapshot.pages.length > 1 ? `\n\n[The user is viewing page "${page.name}" (${page.id}); put new roots on it unless asked otherwise.]` : "";
@@ -277,7 +290,21 @@ export async function send(parts: Part[]) {
 	await api
 		.saveChat(project.id, current.id === next.id ? { ...current, turns: entry.chat.turns, resume: entry.chat.resume } : entry.chat)
 		.catch(() => undefined);
-	liveChats.delete(next.id);
+	if (liveChats.get(next.id) === entry) liveChats.delete(next.id);
+	else api.saveChat(project.id, liveChats.get(next.id)?.chat ?? entry.chat).catch(() => undefined);
+}
+
+export async function steer(item: Queued) {
+	const { chat } = useStore.getState();
+	const turn = chat.turns.at(-1);
+	const runs = turn?.runs.filter((run) => run.running) ?? [];
+	if (!turn || runs.length === 0) return;
+	const text = `[The user sent this while you were working. Take it into account now and keep going.]\n${promptText(item.parts)}`;
+	await Promise.all(runs.map((run) => api.agentSteer(run.id, text)));
+	dequeue(chat.id, item.id);
+	patchRun(chat.id, turn.id, runs[0].id, (current) => ({
+		steps: [...current.steps, { kind: "steer", id: crypto.randomUUID(), text: promptText(item.parts), parts: item.parts, at: Date.now() }],
+	}));
 }
 
 export function stop() {

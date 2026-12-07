@@ -176,6 +176,7 @@ struct Turn {
     token: String,
     context: TurnContext,
     cancel: Arc<Notify>,
+    steer: Option<tokio::sync::mpsc::UnboundedSender<String>>,
 }
 
 #[derive(Default)]
@@ -626,6 +627,18 @@ impl Agent {
         }
     }
 
+    pub fn steer(&self, session: &str, text: String) -> Result<()> {
+        let turns = self.turns.lock().expect("agent poisoned");
+        let turn = turns
+            .get(session)
+            .ok_or_else(|| anyhow!("This turn has already ended"))?;
+        turn.steer
+            .as_ref()
+            .ok_or_else(|| anyhow!("This agent cannot take messages mid-turn"))?
+            .send(text)
+            .map_err(|_| anyhow!("This turn has already ended"))
+    }
+
     pub async fn send(
         &self,
         app: &AppHandle,
@@ -661,6 +674,8 @@ impl Agent {
         };
         let token = uuid::Uuid::new_v4().to_string();
         let cancel = Arc::new(Notify::new());
+        let (steer, steering) = tokio::sync::mpsc::unbounded_channel();
+        let steerable = request.provider != Provider::Opencode && request.learn.is_none();
         let streamer;
         {
             let mut turns = self.turns.lock().expect("agent poisoned");
@@ -685,6 +700,7 @@ impl Agent {
                     token: token.clone(),
                     context,
                     cancel: cancel.clone(),
+                    steer: steerable.then_some(steer),
                 },
             );
         }
@@ -853,6 +869,7 @@ impl Agent {
                     &events,
                     streamer,
                     &cancel,
+                    steerable.then_some(steering),
                 )
                 .await
             }
@@ -881,6 +898,7 @@ async fn run(
     events: &Channel<AgentEvent>,
     mut streamer: Option<stream::Streamer>,
     cancel: &Notify,
+    mut steering: Option<tokio::sync::mpsc::UnboundedReceiver<String>>,
 ) -> Result<()> {
     std::fs::create_dir_all(workspace)?;
     let mut child = tokio::process::Command::new(binary);
@@ -893,18 +911,29 @@ async fn run(
         .kill_on_drop(true);
     #[cfg(windows)]
     child.creation_flags(0x0800_0000);
+    let mut codex = None;
     let prompt = match provider {
         Provider::Claude => claude::configure(&mut child, launch),
-        Provider::Codex => codex::configure(&mut child, launch),
+        Provider::Codex => {
+            let (start, session) = codex::configure(&mut child, launch);
+            codex = Some(session);
+            start
+        }
         Provider::Opencode => opencode::configure(&mut child, launch),
         Provider::Agy => agy::configure(&mut child, launch),
     };
     let mut process = child
         .spawn()
         .with_context(|| format!("Could not start {}", binary.display()))?;
-    if let Some(mut stdin) = process.stdin.take() {
-        stdin.write_all(prompt.as_bytes()).await?;
+    let mut stdin = process.stdin.take();
+    if let Some(input) = stdin.as_mut() {
+        input.write_all(prompt.as_bytes()).await?;
     }
+    if steering.is_none() && codex.is_none() {
+        stdin = None;
+    }
+    let mut steered = false;
+    let mut closing: Option<tokio::time::Instant> = None;
     let stdout = process.stdout.take().ok_or_else(|| anyhow!("no stdout"))?;
     let mut stderr = process.stderr.take().ok_or_else(|| anyhow!("no stderr"))?;
     let errors = tokio::spawn(async move {
@@ -927,12 +956,53 @@ async fn run(
                 }
                 return Ok(());
             }
+            text = async { steering.as_mut()?.recv().await }, if stdin.is_some() && steering.is_some() => {
+                let (Some(text), Some(input)) = (text, stdin.as_mut()) else { continue };
+                let message = match (provider, codex.as_mut()) {
+                    (_, Some(session)) => session.steer(text),
+                    (Provider::Agy, None) => Some(format!("{}\n", serde_json::json!({ "event": "user", "message": { "content": text } }))),
+                    _ => Some(format!("{}\n", serde_json::json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": text }] } }))),
+                };
+                if let Some(message) = message {
+                    input.write_all(message.as_bytes()).await?;
+                }
+                if codex.is_none() {
+                    steered = true;
+                    closing = None;
+                }
+            }
+            _ = tokio::time::sleep_until(closing.unwrap_or_else(tokio::time::Instant::now)), if closing.is_some() => {
+                closing = None;
+                stdin = None;
+            }
             line = lines.next_line() => {
                 let Some(line) = line? else { break };
                 let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
+                if stdin.is_some() && codex.is_none() {
+                    if event["type"] == "result" || event["event"] == "result" {
+                        if steered {
+                            closing = Some(tokio::time::Instant::now() + Duration::from_secs(2));
+                            steered = false;
+                        } else {
+                            stdin = None;
+                        }
+                    } else {
+                        closing = None;
+                    }
+                }
                 match provider {
                     Provider::Claude => claude::read(&event, events, streamer.as_mut(), &mut failure),
-                    Provider::Codex => codex::read(&event, events, &mut failure),
+                    Provider::Codex => {
+                        let Some(session) = codex.as_mut() else { continue };
+                        for message in codex::read(&event, events, session, &mut failure) {
+                            if let Some(input) = stdin.as_mut() {
+                                input.write_all(message.as_bytes()).await?;
+                            }
+                        }
+                        if session.done {
+                            stdin = None;
+                        }
+                    }
                     Provider::Opencode => opencode::read(&event, events, &mut failure),
                     Provider::Agy => agy::read(&event, events, &mut reply, &mut failure),
                 }

@@ -223,6 +223,7 @@ export const api = {
 	restoreCheckpoint: (projectId: string, id: string, root: string | null) => invoke<string[]>("restore_checkpoint", { projectId, id, root }),
 	agentSend: (request: TurnRequest, events: Channel<AgentEvent>) => invoke<void>("agent_send", { request, events }),
 	agentCancel: (sessionId: string) => invoke<void>("agent_cancel", { sessionId }),
+	agentSteer: (sessionId: string, text: string) => invoke<void>("agent_steer", { sessionId, text }),
 	providerStatus: () => invoke<ProviderStatus[]>("provider_status"),
 	listSkills: () => invoke<Skill[]>("list_skills"),
 	skillSource: (name: string) => invoke<string>("skill_source", { name }),

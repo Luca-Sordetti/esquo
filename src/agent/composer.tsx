@@ -1,9 +1,11 @@
-import { LockIcon, RocketIcon, SquareIcon } from "@/components/icons";
+import { LockIcon, PencilIcon, RocketIcon, SquareIcon, XIcon } from "@/components/icons";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { ArrowUpIcon, BrainIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, UsersIcon } from "@/components/icons";
 import { GitBranchIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { type AgentOptions, type Chat, type Chip, isRunning, send, stop } from "@/agent/chat";
+import { type AgentOptions, type Chat, type Chip, dequeue, isRunning, type Queued, send, steer, stop, useQueue } from "@/agent/chat";
+import { ChipView } from "@/agent/chip";
 import { usePrompt } from "@/agent/prompt";
 import { VoiceButton } from "@/agent/voice";
 import { Button } from "@/components/ui/button";
@@ -258,6 +260,97 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 	);
 }
 
+const noQueue: Queued[] = [];
+
+function Queue({ editor }: { editor: Editor | null }) {
+	const chatId = useStore((state) => state.chat.id);
+	const provider = useStore((state) => state.chat.provider);
+	const running = useStore((state) => isRunning(state.chat));
+	const items = useQueue((state) => state[chatId] ?? noQueue);
+	const [steering, setSteering] = useState<string | null>(null);
+
+	useEffect(() => {
+		const next = items[0];
+		if (running || !next) return;
+		dequeue(chatId, next.id);
+		send(next.parts);
+	}, [running, items, chatId]);
+
+	if (items.length === 0) return null;
+
+	return (
+		<ul aria-label="Queued messages" className="mx-3 flex flex-col rounded-t-xl border border-b-0 bg-muted/40 px-1 py-1">
+			{items.map((item) => {
+				const steerable = running && provider !== "opencode" && !item.parts.some((part) => part.type === "chip" && part.kind === "file");
+				return (
+					<li key={item.id} className="group/queued flex min-w-0 items-center gap-1 py-0.5 pr-0.5 pl-2 text-sm">
+						<span className="line-clamp-1 min-w-0 flex-1 break-all text-muted-foreground">
+							{item.parts.map((part, index) =>
+								part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />,
+							)}
+						</span>
+						{steerable && (
+							<Button
+								variant="ghost"
+								size="sm"
+								className="h-6 shrink-0 rounded-md px-2 text-xs"
+								disabled={steering === item.id}
+								onClick={async () => {
+									setSteering(item.id);
+									try {
+										await steer(item);
+									} catch (error) {
+										toast.add({ title: "Could not steer the agent", description: errorMessage(error), type: "error" });
+									} finally {
+										setSteering(null);
+									}
+								}}
+							>
+								Steer
+							</Button>
+						)}
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							aria-label="Edit queued message"
+							className="shrink-0 text-muted-foreground"
+							onClick={() => {
+								if (!editor) return;
+								const paragraphs: JSONContent[][] = [[]];
+								for (const part of item.parts) {
+									if (part.type === "chip") {
+										const { type: _type, ...chip } = part;
+										paragraphs[paragraphs.length - 1].push({ type: "chip", attrs: { chip } });
+										continue;
+									}
+									part.text.split("\n").forEach((line, index) => {
+										if (index > 0) paragraphs.push([]);
+										if (line) paragraphs[paragraphs.length - 1].push({ type: "text", text: line });
+									});
+								}
+								dequeue(chatId, item.id);
+								editor.commands.setContent({ type: "doc", content: paragraphs.map((content) => ({ type: "paragraph", content })) });
+								editor.commands.focus("end");
+							}}
+						>
+							<PencilIcon />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							aria-label="Remove queued message"
+							className="shrink-0 text-muted-foreground"
+							onClick={() => dequeue(chatId, item.id)}
+						>
+							<XIcon />
+						</Button>
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
+
 function GitBranch({ disabled }: { disabled: boolean }) {
 	const path = useStore((state) => state.chat.codebase ?? state.project?.path);
 	const [git, setGit] = useState<{ path: string; current: string; branches: string[] } | null>(null);
@@ -330,8 +423,12 @@ export function Composer() {
 		dropAnywhere: true,
 		className: "max-h-48 min-h-14 text-[15px]",
 		onSubmit: (parts) => {
-			if (isRunning(useStore.getState().chat)) return false;
-			send(parts);
+			const { chat } = useStore.getState();
+			if (!isRunning(chat)) {
+				send(parts);
+				return true;
+			}
+			useQueue.setState((state) => ({ [chat.id]: [...(state[chat.id] ?? []), { id: crypto.randomUUID(), parts }] }));
 			return true;
 		},
 	});
@@ -386,6 +483,7 @@ export function Composer() {
 	return (
 		<div ref={prompt.zone} className="relative p-4 pt-0">
 			{prompt.overlays}
+			<Queue editor={editor} />
 			<div
 				className={cn(
 					"flex flex-col gap-2 rounded-composer border bg-background p-3 shadow-sm transition-colors focus-within:border-ring/40 dark:bg-card dark:shadow-black/40",
@@ -399,11 +497,23 @@ export function Composer() {
 					<div className="min-w-0 flex-1" />
 					<ModelPicker chat={options} onChange={updateChat} />
 					<VoiceButton editor={editor} />
-					{running ? (
+					{running && (
 						<Button size="icon" variant="secondary" className="rounded-full" aria-label="Stop" onClick={stop}>
 							<SquareIcon />
 						</Button>
-					) : (
+					)}
+					{running && !prompt.empty && (
+						<Button
+							size="icon"
+							className="rounded-full active:scale-[0.96]"
+							aria-label="Queue message"
+							disabled={prompt.attaching}
+							onClick={prompt.submit}
+						>
+							<ArrowUpIcon />
+						</Button>
+					)}
+					{!running && (
 						<Button
 							size="icon"
 							className="rounded-full active:scale-[0.96]"

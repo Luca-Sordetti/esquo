@@ -1415,6 +1415,11 @@ fn agent_cancel(agent: State<Agent>, session_id: String) {
 }
 
 #[tauri::command(async)]
+fn agent_steer(agent: State<Agent>, session_id: String, text: String) -> CommandResult<()> {
+    agent.steer(&session_id, text).map_err(fail)
+}
+
+#[tauri::command(async)]
 fn list_skills(paths: State<Paths>, settings: State<SettingsState>) -> Vec<skills::Skill> {
     skills::list(
         &paths,
@@ -1847,6 +1852,7 @@ pub fn run() {
             restore_checkpoint,
             agent_send,
             agent_cancel,
+            agent_steer,
             provider_status,
             brand_extract,
             native_edit,

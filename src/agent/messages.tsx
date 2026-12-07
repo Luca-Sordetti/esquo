@@ -71,7 +71,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 		.flatMap((run) => run.steps.map((step, index) => ({ step, run, order: step.at ?? run.started + index })))
 		.sort((a, b) => a.order - b.order);
 	const work = steps.filter(({ step }) => step.kind === "tool" || step.kind === "thinking");
-	const replies = steps.filter(({ step }) => step.kind === "text" || step.kind === "error");
+	const replies = steps.filter(({ step }) => step.kind === "text" || step.kind === "error" || step.kind === "steer");
 	const thinking = turn.runs.filter((run) => run.liveThinking);
 	const lastTool = work.findLast(({ step }) => step.kind === "tool");
 	const status = thinking.length > 0 || !lastTool ? "Thinking" : (tools[lastTool.step.name ?? ""]?.label ?? "Working");
@@ -84,16 +84,27 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 				{turn.parts.map((part, index) => (part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />))}
 			</div>
 			<div className="flex flex-col gap-2 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out">
-				{replies.map(({ step, run }) => (
-					<div key={step.id} className="flex flex-col gap-1">
-						{multiple && <div className="text-xs">{agent(run)}</div>}
-						{step.kind === "error" ? (
-							<div className="rounded-lg border border-destructive/40 px-3 py-2 text-sm text-destructive select-text">{step.text}</div>
-						) : (
-							<Markdown text={step.text} />
-						)}
-					</div>
-				))}
+				{replies.map(({ step, run }) =>
+					step.kind === "steer" ? (
+						<div
+							key={step.id}
+							className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end rounded-2xl bg-bubble px-4 py-2.5 text-[15px] break-words leading-relaxed whitespace-pre-wrap select-text animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out"
+						>
+							{(step.parts ?? [{ type: "text", text: step.text }]).map((part, index) =>
+								part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />,
+							)}
+						</div>
+					) : (
+						<div key={step.id} className="flex flex-col gap-1">
+							{multiple && <div className="text-xs">{agent(run)}</div>}
+							{step.kind === "error" ? (
+								<div className="rounded-lg border border-destructive/40 px-3 py-2 text-sm text-destructive select-text">{step.text}</div>
+							) : (
+								<Markdown text={step.text} />
+							)}
+						</div>
+					),
+				)}
 				{turn.runs
 					.filter((run) => run.live)
 					.map((run) => (
