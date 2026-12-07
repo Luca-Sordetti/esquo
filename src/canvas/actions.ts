@@ -209,6 +209,38 @@ export async function copySvg() {
 	}
 }
 
+export function matchingLayers() {
+	const { snapshot, selected, selection, part } = useStore.getState();
+	const node = selected && selection.length === 1 && !part ? snapshot.nodes.get(selected) : undefined;
+	const roots = new Set(snapshot.roots);
+	if (!node || roots.has(node.id)) return [];
+	let root: string | undefined = node.id;
+	while (root && !roots.has(root)) root = snapshot.nodes.get(root)?.parent;
+	if (!root) return [];
+	const page = pageOf(snapshot, root);
+	const classes = node.class.split(/\s+/).filter(Boolean).sort().join(" ");
+	const matches: string[] = [];
+	const stack = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
+	while (stack.length > 0) {
+		const other = snapshot.nodes.get(stack.pop() as string);
+		if (!other) continue;
+		stack.push(...other.children);
+		if (roots.has(other.id)) continue;
+		if (
+			node.component
+				? other.component === node.component
+				: other.tag === node.tag && other.class.split(/\s+/).filter(Boolean).sort().join(" ") === classes
+		)
+			matches.push(other.id);
+	}
+	return matches;
+}
+
+export function selectMatching() {
+	const matches = matchingLayers();
+	if (matches.length > 1) useStore.getState().selectMany(matches);
+}
+
 export async function tidyUp(ids: string[]) {
 	const { project, snapshot } = useStore.getState();
 	if (!project || ids.length < 2) return;

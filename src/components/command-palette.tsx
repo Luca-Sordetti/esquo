@@ -18,6 +18,8 @@ import {
 	previewScreen,
 	shareScreens,
 	tidyUp,
+	matchingLayers,
+	selectMatching,
 } from "@/canvas/actions";
 import { useBrandDialog } from "@/canvas/brand";
 import { canvasCommands, type Vision, visions } from "@/canvas/canvas";
@@ -57,6 +59,7 @@ import {
 	SunIcon,
 	Trash2Icon,
 	Undo2Icon,
+	MousePointerClickIcon,
 } from "@/components/icons";
 import { ProjectIcon } from "@/components/project-icon";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -261,6 +264,13 @@ export function CommandPalette() {
 							},
 						])
 						.catch((error) => toast.add({ title: t("Could not add the shader"), description: errorMessage(error), type: "error" })),
+			});
+			add(matchingLayers().length > 1, {
+				group: selected,
+				label: t("Select matching layers"),
+				icon: <MousePointerClickIcon />,
+				shortcut: "⌥⌘A",
+				run: selectMatching,
 			});
 			add(count > 0, { group: selected, label: t("Delete"), icon: <Trash2Icon />, shortcut: "⌫", run: deleteSelection });
 

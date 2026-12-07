@@ -11,6 +11,7 @@ import {
 	PlusIcon,
 	ScanIcon,
 	Trash2Icon,
+	MousePointerClickIcon,
 } from "@/components/icons";
 import { AccessibilityIcon, Columns3Icon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RefreshCwIcon, QrCodeIcon, RulerIcon, SmartphoneIcon } from "lucide-react";
 import { viewOnPhone } from "@/canvas/phone";
@@ -19,7 +20,19 @@ import { VideoDialog } from "@/canvas/video";
 import { exportStoreShots, refreshStoreShots, StoreDialog, storeShots } from "@/canvas/store-shots";
 import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
+import {
+	copySelection,
+	copySvg,
+	deleteSelection,
+	designStates,
+	exportCode,
+	exportPdf,
+	exportSelection,
+	matchingLayers,
+	previewScreen,
+	selectMatching,
+	tidyUp,
+} from "@/canvas/actions";
 import { FlowArrows } from "@/canvas/flows";
 import { PeerCursors, peerColor, type Presence, useCollab } from "@/canvas/collab";
 import { CompareDialog, type Comparison } from "@/canvas/compare";
@@ -765,6 +778,10 @@ export function Canvas() {
 				event.preventDefault();
 				return toggleLayoutGrid();
 			}
+			if (event.code === "KeyA" && event.altKey && (event.metaKey || event.ctrlKey) && !event.shiftKey && !typing(event)) {
+				event.preventDefault();
+				return selectMatching();
+			}
 			if (event.code !== "Space" || typing(event)) return;
 			event.preventDefault();
 			setSpace(true);
@@ -920,6 +937,7 @@ export function Canvas() {
 	const store = menu.open ? storeShots(snapshot) : { sources: [], frames: [] };
 	const filmable = pickedRoots.filter((id) => isFixed(snapshot.nodes.get(id)));
 	const translatable = pickedRoots.filter((id) => snapshot.nodes.get(id)?.kind !== "component");
+	const matching = menu.open ? matchingLayers() : [];
 
 	return (
 		<div
@@ -1049,7 +1067,7 @@ export function Canvas() {
 				<DropdownMenuContent
 					anchor={{ getBoundingClientRect: () => DOMRect.fromRect({ x: menu.x, y: menu.y, width: 0, height: 0 }) }}
 					sideOffset={2}
-					className="w-56"
+					className="w-max min-w-56 whitespace-nowrap"
 				>
 					{count > 0 && (
 						<>
@@ -1063,6 +1081,13 @@ export function Canvas() {
 									<QrCodeIcon />
 									{t("View on phone")}
 								</DropdownMenuItem>
+								{matching.length > 0 && (
+									<DropdownMenuItem disabled={matching.length < 2} onClick={selectMatching}>
+										<MousePointerClickIcon />
+										{t("Select matching layers")}
+										<DropdownMenuShortcut>⌥⌘A</DropdownMenuShortcut>
+									</DropdownMenuItem>
+								)}
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger>
 										<CopyIcon />

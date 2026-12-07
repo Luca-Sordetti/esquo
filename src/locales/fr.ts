@@ -918,6 +918,7 @@ const fr: Record<string, string> = {
 	Blur: "Flou",
 	"Fade in": "Apparition",
 	"Fade out": "Disparition",
+	"Select matching layers": "Sélectionner les calques similaires",
 	Examples: "Exemples",
 	"Example prompts": "Exemples de prompts",
 	"Pick one to fill the prompt, then edit it before sending.": "Choisissez-en un pour remplir le prompt, puis modifiez-le avant l’envoi.",
