@@ -666,7 +666,13 @@ export const spriteLayer = {
 			state.lastZoom = view.zoom;
 		}
 		state.view = view;
-		if (state.items.length > 0) schedule();
+		if (state.items.length > 0) {
+			if (state.frame) {
+				cancelAnimationFrame(state.frame);
+				state.frame = 0;
+			}
+			draw();
+		}
 	},
 	hit(x: number, y: number) {
 		const bucket = state.grid.get(`${Math.floor(x / CELL)}:${Math.floor(y / CELL)}`);

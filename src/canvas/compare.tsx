@@ -6,6 +6,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useRetained } from "@/hooks/use-retained";
 import { api, type Checkpoint } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { t } from "@/lib/i18n";
 
 export type Comparison = { root: string; version: Checkpoint };
 
@@ -49,15 +50,15 @@ export function CompareDialog({ comparison, onClose }: { comparison: Comparison 
 		<Dialog open={comparison !== null} onOpenChange={(open) => !open && onClose()}>
 			<DialogContent className="flex h-[min(46rem,calc(100dvh-2rem))] w-[min(72rem,calc(100vw-2rem))] flex-col gap-3 sm:max-w-none">
 				<DialogHeader className="flex-row items-center justify-between gap-3 pr-8">
-					<DialogTitle className="truncate">{node?.name || "Frame"} versions</DialogTitle>
+					<DialogTitle className="truncate">{t("{name} versions", { name: node?.name || t("Frame") })}</DialogTitle>
 					<ToggleGroup value={[mode]} onValueChange={(value) => value[0] && setMode(value[0] as "side" | "slider")} variant="outline" size="sm">
-						<ToggleGroupItem value="side">Side by side</ToggleGroupItem>
-						<ToggleGroupItem value="slider">Slider</ToggleGroupItem>
+						<ToggleGroupItem value="side">{t("Side by side")}</ToggleGroupItem>
+						<ToggleGroupItem value="slider">{t("Slider")}</ToggleGroupItem>
 					</ToggleGroup>
 				</DialogHeader>
 				<div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
-					<span>Before “{shown?.version.label}”</span>
-					<span className={mode === "side" ? "" : "text-right"}>Current</span>
+					<span>{t("Before “{label}”", { label: shown?.version.label ?? "" })}</span>
+					<span className={mode === "side" ? "" : "text-right"}>{t("Current")}</span>
 				</div>
 				<div
 					ref={(element) => {
@@ -70,14 +71,14 @@ export function CompareDialog({ comparison, onClose }: { comparison: Comparison 
 				>
 					{urls && scale > 0 && mode === "side" && (
 						<div className="grid grid-cols-2 gap-3" style={{ height: height * scale }}>
-							<div className="relative">{pane(urls[0], "Earlier version")}</div>
-							<div className="relative">{pane(urls[1], "Current version")}</div>
+							<div className="relative">{pane(urls[0], t("Earlier version"))}</div>
+							<div className="relative">{pane(urls[1], t("Current version"))}</div>
 						</div>
 					)}
 					{urls && scale > 0 && mode === "slider" && (
 						<div className="relative" style={{ height: height * scale }}>
-							{pane(urls[1], "Current version")}
-							{pane(urls[0], "Earlier version", `inset(0 calc(100% - ${(split / 100) * width * scale}px) 0 0)`)}
+							{pane(urls[1], t("Current version"))}
+							{pane(urls[0], t("Earlier version"), `inset(0 calc(100% - ${(split / 100) * width * scale}px) 0 0)`)}
 							<div
 								className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-primary"
 								style={{ left: `${(split / 100) * width * scale}px` }}
@@ -91,14 +92,14 @@ export function CompareDialog({ comparison, onClose }: { comparison: Comparison 
 						min={0}
 						max={100}
 						value={split}
-						aria-label="Compare position"
+						aria-label={t("Compare position")}
 						onChange={(event) => setSplit(Number(event.target.value))}
 						className="w-full accent-primary"
 					/>
 				)}
 				<DialogFooter>
 					<Button variant="outline" onClick={onClose}>
-						Close
+						{t("Close")}
 					</Button>
 					<Button
 						onClick={() => {
@@ -107,7 +108,7 @@ export function CompareDialog({ comparison, onClose }: { comparison: Comparison 
 							onClose();
 						}}
 					>
-						Restore this version
+						{t("Restore this version")}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

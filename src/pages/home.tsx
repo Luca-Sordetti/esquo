@@ -58,17 +58,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { loadChat, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { language, t } from "@/lib/i18n";
 
 type Edit = { kind: "create"; location: string } | { kind: "edit"; project: ProjectMeta; location: string } | { kind: "delete"; project: ProjectMeta };
 
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
 
 const kinds = [
-	{ id: "Landing page", icon: LayoutTemplateIcon },
-	{ id: "Mobile app", icon: SmartphoneIcon },
-	{ id: "Web app", icon: MonitorIcon },
-	{ id: "Dashboard", icon: LayoutDashboardIcon },
-	{ id: "Slides", icon: PresentationIcon },
+	{ id: "Landing page", label: t("Landing page"), placeholder: t("Describe the landing page…"), icon: LayoutTemplateIcon },
+	{ id: "Mobile app", label: t("Mobile app"), placeholder: t("Describe the mobile app…"), icon: SmartphoneIcon },
+	{ id: "Web app", label: t("Web app"), placeholder: t("Describe the web app…"), icon: MonitorIcon },
+	{ id: "Dashboard", label: t("Dashboard"), placeholder: t("Describe the dashboard…"), icon: LayoutDashboardIcon },
+	{ id: "Slides", label: t("Slides"), placeholder: t("Describe the slides…"), icon: PresentationIcon },
 ];
 
 type History = { project: ProjectMeta; id: string; title: string; updated: number };
@@ -94,7 +95,7 @@ export function HomePage() {
 	});
 	const changeOptions = useCallback((patch: Partial<typeof options>) => setOptions((current) => ({ ...current, ...patch })), []);
 	const prompt = usePrompt({
-		placeholder: kind ? `Describe the ${kind.toLowerCase()}…` : "Describe what to design. It starts a new project.",
+		placeholder: kinds.find((item) => item.id === kind)?.placeholder ?? t("Describe what to design. It starts a new project."),
 		draftKey: "draft:home",
 		dropAnywhere: true,
 		attachTo: "home",
@@ -137,7 +138,7 @@ export function HomePage() {
 			await openProject(project);
 			await then(project);
 		} catch (error) {
-			toast.add({ title: "Could not start the project", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not start the project"), description: errorMessage(error), type: "error" });
 		} finally {
 			setStarting(false);
 		}
@@ -157,7 +158,7 @@ export function HomePage() {
 				.slice(0, 4)
 				.join(" ")
 				.replace(/[^\p{L}\p{N} '-]/gu, "");
-		start(name || "Untitled", async (project) => {
+		start(name || t("Untitled"), async (project) => {
 			useStore.setState((state) => ({ chat: { ...state.chat, ...options } }));
 			if (system) await api.applyDesignSystem(project.id, system.id);
 			const brandNote = brand ? await applyBrand(project.id, brand) : "";
@@ -185,8 +186,8 @@ export function HomePage() {
 	}
 
 	async function importFolder() {
-		const folder = await openFile({ directory: true, title: "Choose the project folder to import" });
-		if (typeof folder === "string") start(folder.split("/").filter(Boolean).pop() ?? "Import", () => importCodebase(folder));
+		const folder = await openFile({ directory: true, title: t("Choose the project folder to import") });
+		if (typeof folder === "string") start(folder.split("/").filter(Boolean).pop() ?? t("Import"), () => importCodebase(folder));
 	}
 
 	async function importFigmaFile() {
@@ -197,15 +198,18 @@ export function HomePage() {
 					.split("/")
 					.pop()
 					?.replace(/\.fig$/i, "")
-					.trim() || "Figma import",
+					.trim() || t("Figma import"),
 				(project) => importFigma(project.id, path),
 			);
 	}
 
 	async function recreateScreenshot() {
-		const path = await openFile({ filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }], title: "Choose a screenshot to recreate" });
+		const path = await openFile({
+			filters: [{ name: t("Images"), extensions: ["png", "jpg", "jpeg", "webp"] }],
+			title: t("Choose a screenshot to recreate"),
+		});
 		if (typeof path !== "string") return;
-		start("Screenshot", async (project) => {
+		start(t("Screenshot"), async (project) => {
 			const attached = await api.attachPath(project.id, path);
 			const parts: Part[] = [
 				{ type: "chip", kind: "file", path: attached.path, name: path.split("/").pop() ?? "screenshot.png", size: attached.size },
@@ -235,8 +239,8 @@ export function HomePage() {
 	}
 
 	async function changeIcon(project: ProjectMeta) {
-		const path = await openFile({ filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif", "svg"] }] });
-		if (path) run(() => api.setProjectIcon(project.id, path), "Could not change the icon");
+		const path = await openFile({ filters: [{ name: t("Images"), extensions: ["png", "jpg", "jpeg", "webp", "gif", "svg"] }] });
+		if (path) run(() => api.setProjectIcon(project.id, path), t("Could not change the icon"));
 	}
 
 	function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -247,9 +251,9 @@ export function HomePage() {
 			return run(async () => {
 				if (name !== project.name) await api.renameProject(project.id, name);
 				if (location !== project.path.slice(0, project.path.lastIndexOf("/"))) await api.moveProject(project.id, location);
-			}, "Could not update the project");
+			}, t("Could not update the project"));
 		}
-		if (shown?.kind === "create") run(async () => openProject(await api.createProject(name, shown.location)), "Could not create the project");
+		if (shown?.kind === "create") run(async () => openProject(await api.createProject(name, shown.location)), t("Could not create the project"));
 	}
 
 	async function create() {
@@ -257,8 +261,8 @@ export function HomePage() {
 	}
 
 	async function openExisting() {
-		const path = await openFile({ directory: true, title: "Open an .esquo project" });
-		if (path) run(async () => openProject(await api.importProject(path)), "Could not open the project");
+		const path = await openFile({ directory: true, title: t("Open an .esquo project") });
+		if (path) run(async () => openProject(await api.importProject(path)), t("Could not open the project"));
 	}
 
 	const pill =
@@ -281,10 +285,10 @@ export function HomePage() {
 				<main className="flex min-w-0 flex-1 flex-col overflow-hidden px-10 animate-in fade-in-0 duration-300">
 					<section aria-labelledby="home-title" className="mx-auto w-full max-w-3xl shrink-0 pt-12 text-center">
 						<h1 id="home-title" className="text-[32px] font-semibold tracking-tight text-balance">
-							What should we design?
+							{t("What should we design?")}
 						</h1>
 						<p className="mt-2 text-[15px] text-muted-foreground">
-							Describe it and the agent builds it live on the canvas. It starts a new project.
+							{t("Describe it and the agent builds it live on the canvas. It starts a new project.")}
 						</p>
 						<div className="mt-7 flex flex-wrap justify-center gap-2">
 							{kinds.map((item) => (
@@ -303,7 +307,7 @@ export function HomePage() {
 									)}
 								>
 									<item.icon filled={kind === item.id} />
-									{item.id}
+									{item.label}
 								</button>
 							))}
 						</div>
@@ -336,13 +340,13 @@ export function HomePage() {
 											}
 										>
 											<LibraryIcon />
-											<span className="truncate">{system ? system.name : "No design system"}</span>
+											<span className="truncate">{system ? system.name : t("No design system")}</span>
 											<ChevronDownIcon />
 										</DropdownMenuTrigger>
 										<DropdownMenuContent align="start" className="w-64">
 											<DropdownMenuGroup>
-												<DropdownMenuLabel>Design system for the new project</DropdownMenuLabel>
-												<DropdownMenuItem onClick={() => setSystem(null)}>None</DropdownMenuItem>
+												<DropdownMenuLabel>{t("Design system for the new project")}</DropdownMenuLabel>
+												<DropdownMenuItem onClick={() => setSystem(null)}>{t("None")}</DropdownMenuItem>
 												{systems.map((item) => (
 													<DropdownMenuItem key={item.id} onClick={() => setSystem(item)}>
 														<span className="flex shrink-0 -space-x-1">
@@ -379,11 +383,11 @@ export function HomePage() {
 										) : (
 											<PaletteIcon />
 										)}
-										<span className="truncate">{brand ? brand.name : "Brand"}</span>
+										<span className="truncate">{brand ? brand.name : t("Brand")}</span>
 										{brand && (
 											<span
 												role="button"
-												aria-label="Remove brand"
+												aria-label={t("Remove brand")}
 												onClick={(event) => {
 													event.stopPropagation();
 													setBrand(null);
@@ -400,7 +404,7 @@ export function HomePage() {
 									<button
 										type="submit"
 										disabled={prompt.empty || prompt.attaching || starting}
-										aria-label="Start"
+										aria-label={t("Start")}
 										className={cn(pill, "size-8 justify-center bg-primary text-white hover:bg-primary-hover active:scale-[0.96]")}
 									>
 										{starting ? <Spinner /> : <ArrowUpIcon />}
@@ -410,13 +414,13 @@ export function HomePage() {
 						</div>
 						<div className="mt-4 flex flex-wrap justify-center gap-2">
 							{[
-								{ label: "Import from codebase", icon: FolderCodeIcon, onClick: importFolder, disabled: starting },
-								{ label: "Import Figma file", icon: PenToolIcon, onClick: importFigmaFile, disabled: starting },
-								{ label: "Recreate a screenshot", icon: ScanIcon, onClick: recreateScreenshot, disabled: starting },
-								{ label: "Open project…", icon: FolderOpenIcon, onClick: openExisting, disabled: false },
+								{ id: "codebase", label: t("Import from codebase"), icon: FolderCodeIcon, onClick: importFolder, disabled: starting },
+								{ id: "figma", label: t("Import Figma file"), icon: PenToolIcon, onClick: importFigmaFile, disabled: starting },
+								{ id: "screenshot", label: t("Recreate a screenshot"), icon: ScanIcon, onClick: recreateScreenshot, disabled: starting },
+								{ id: "open", label: t("Open project…"), icon: FolderOpenIcon, onClick: openExisting, disabled: false },
 							].map((action) => (
 								<button
-									key={action.label}
+									key={action.id}
 									type="button"
 									disabled={action.disabled}
 									onClick={action.onClick}
@@ -432,9 +436,9 @@ export function HomePage() {
 					<div className="mx-auto mt-10 flex min-h-0 w-full max-w-6xl flex-1 gap-12">
 						<section aria-labelledby="history-title" className="flex min-h-0 w-[260px] shrink-0 flex-col">
 							<h2 id="history-title" className="flex h-9 items-center px-3 text-[15px] font-semibold">
-								Recent chats
+								{t("Recent chats")}
 							</h2>
-							{history.length === 0 && <p className="px-3 text-[13px] text-muted-foreground">Your conversations appear here.</p>}
+							{history.length === 0 && <p className="px-3 text-[13px] text-muted-foreground">{t("Your conversations appear here.")}</p>}
 							<ul className="mt-1 flex min-h-0 flex-col overflow-y-auto pb-10 [scrollbar-width:none]">
 								{history.map((item) => (
 									<li key={`${item.project.id}:${item.id}`}>
@@ -454,21 +458,21 @@ export function HomePage() {
 						<Tabs
 							value={files}
 							onValueChange={(value: "projects" | "systems") => setFiles(value)}
-							render={<section aria-label="Files" />}
+							render={<section aria-label={t("Files")} />}
 							className="min-h-0 min-w-0 flex-1 gap-0"
 						>
 							<div className="flex items-center justify-between gap-3">
 								<TabsList>
 									<TabsTrigger value="projects" className="h-7 px-3.5">
-										Projects
+										{t("Projects")}
 									</TabsTrigger>
 									<TabsTrigger value="systems" className="h-7 px-3.5">
-										Design systems
+										{t("Design systems")}
 									</TabsTrigger>
 								</TabsList>
 								<button type="button" onClick={create} className={cn(pill, "h-9 border px-3.5 text-[13px] font-medium hover:bg-muted")}>
 									<PlusIcon />
-									New project
+									{t("New project")}
 								</button>
 							</div>
 							<TabsContent value="projects" className="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-10 [scrollbar-width:none]">
@@ -478,12 +482,12 @@ export function HomePage() {
 											<EmptyMedia variant="icon">
 												<Logo />
 											</EmptyMedia>
-											<EmptyTitle>No projects yet</EmptyTitle>
-											<EmptyDescription>Describe a design above, or create an empty project.</EmptyDescription>
+											<EmptyTitle>{t("No projects yet")}</EmptyTitle>
+											<EmptyDescription>{t("Describe a design above, or create an empty project.")}</EmptyDescription>
 										</EmptyHeader>
 										<EmptyContent>
 											<Button variant="outline" onClick={create}>
-												New project
+												{t("New project")}
 											</Button>
 										</EmptyContent>
 									</Empty>
@@ -503,7 +507,7 @@ export function HomePage() {
 															<ProjectPreview project={project} />
 														</div>
 														<h3 className="mt-3 truncate px-1 text-[14px] font-medium">{project.name}</h3>
-														<p className="px-1 text-[12px] text-muted-foreground">Edited {edited}</p>
+														<p className="px-1 text-[12px] text-muted-foreground">{t("Edited {time}", { time: edited })}</p>
 													</ContextMenuTrigger>
 													<ContextMenuContent className="w-48">
 														<ContextMenuItem
@@ -516,28 +520,28 @@ export function HomePage() {
 															}
 														>
 															<PencilIcon />
-															Edit
+															{t("Edit")}
 														</ContextMenuItem>
 														<ContextMenuItem onClick={() => changeIcon(project)}>
 															<ImageIcon />
-															Change icon…
+															{t("Change icon…")}
 														</ContextMenuItem>
 														{project.icon && (
 															<ContextMenuItem
-																onClick={() => run(() => api.setProjectIcon(project.id, null), "Could not remove the icon")}
+																onClick={() => run(() => api.setProjectIcon(project.id, null), t("Could not remove the icon"))}
 															>
 																<ImageOffIcon />
-																Remove icon
+																{t("Remove icon")}
 															</ContextMenuItem>
 														)}
 														<ContextMenuItem onClick={() => api.revealProject(project.id)}>
 															<FolderSearchIcon />
-															Show in Finder
+															{t("Show in Finder")}
 														</ContextMenuItem>
 														<ContextMenuSeparator />
 														<ContextMenuItem variant="destructive" onClick={() => setEdit({ kind: "delete", project })}>
 															<Trash2Icon />
-															Delete
+															{t("Delete")}
 														</ContextMenuItem>
 													</ContextMenuContent>
 												</ContextMenu>
@@ -550,10 +554,11 @@ export function HomePage() {
 								{systems.length === 0 && (
 									<Empty className="border border-dashed">
 										<EmptyHeader>
-											<EmptyTitle>No saved design systems</EmptyTitle>
+											<EmptyTitle>{t("No saved design systems")}</EmptyTitle>
 											<EmptyDescription>
-												Open a project, generate its design system in the Design system tab, then save it to the library to reuse it
-												anywhere.
+												{t(
+													"Open a project, generate its design system in the Design system tab, then save it to the library to reuse it anywhere.",
+												)}
 											</EmptyDescription>
 										</EmptyHeader>
 									</Empty>
@@ -571,7 +576,7 @@ export function HomePage() {
 														</div>
 														<h3 className="mt-3 truncate px-1 text-[14px] font-medium">{item.name}</h3>
 														<p className="px-1 text-[12px] text-muted-foreground">
-															{colors} colors · {item.components.length} components
+															{t("{colors} colors · {components} components", { colors, components: item.components.length })}
 														</p>
 													</DropdownMenuTrigger>
 													<DropdownMenuContent align="start" className="w-56">
@@ -580,12 +585,12 @@ export function HomePage() {
 															onClick={() => start(item.name, (project) => api.applyDesignSystem(project.id, item.id))}
 														>
 															<PlusIcon />
-															New project with it
+															{t("New project with it")}
 														</DropdownMenuItem>
 														{source && (
 															<DropdownMenuItem onClick={() => openProject(source)}>
 																<FolderOpenIcon />
-																Open {source.name}
+																{t("Open {name}", { name: source.name })}
 															</DropdownMenuItem>
 														)}
 														<DropdownMenuSeparator />
@@ -598,7 +603,7 @@ export function HomePage() {
 															}
 														>
 															<Trash2Icon />
-															Delete
+															{t("Delete")}
 														</DropdownMenuItem>
 													</DropdownMenuContent>
 												</DropdownMenu>
@@ -616,22 +621,22 @@ export function HomePage() {
 				<DialogContent className="sm:max-w-sm">
 					<form key={shown?.kind === "edit" ? shown.project.id : "create"} onSubmit={submit} className="flex flex-col gap-4">
 						<DialogHeader>
-							<DialogTitle>{shown?.kind === "edit" ? "Edit project" : "New project"}</DialogTitle>
+							<DialogTitle>{shown?.kind === "edit" ? t("Edit project") : t("New project")}</DialogTitle>
 						</DialogHeader>
 						<Field>
-							<FieldLabel htmlFor="project-name">Name</FieldLabel>
+							<FieldLabel htmlFor="project-name">{t("Name")}</FieldLabel>
 							<Input
 								id="project-name"
 								name="name"
 								required
 								autoFocus
-								placeholder="Acme website"
+								placeholder={t("Acme website")}
 								defaultValue={shown?.kind === "edit" ? shown.project.name : ""}
 							/>
 						</Field>
 						{(shown?.kind === "create" || shown?.kind === "edit") && (
 							<Field>
-								<FieldLabel>Location</FieldLabel>
+								<FieldLabel>{t("Location")}</FieldLabel>
 								<div className="flex items-center gap-2">
 									<div
 										className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
@@ -647,12 +652,12 @@ export function HomePage() {
 											const location = await openFile({
 												directory: true,
 												defaultPath: shown.location,
-												title: "Choose where to save the project",
+												title: t("Choose where to save the project"),
 											});
 											if (location) setEdit({ ...shown, location });
 										}}
 									>
-										Change…
+										{t("Change…")}
 									</Button>
 								</div>
 							</Field>
@@ -660,7 +665,7 @@ export function HomePage() {
 						<DialogFooter>
 							<Button type="submit" disabled={saving}>
 								{saving && <Spinner />}
-								{shown?.kind === "edit" ? "Save" : "Create"}
+								{shown?.kind === "edit" ? t("Save") : t("Create")}
 							</Button>
 						</DialogFooter>
 					</form>
@@ -670,11 +675,11 @@ export function HomePage() {
 			<AlertDialog open={edit?.kind === "delete"} onOpenChange={(open) => !open && setEdit(null)}>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete {shown?.kind === "delete" && shown.project.name}?</AlertDialogTitle>
-						<AlertDialogDescription>The project file moves to the Trash, so you can still restore it from there.</AlertDialogDescription>
+						<AlertDialogTitle>{t("Delete {name}?", { name: shown?.kind === "delete" ? shown.project.name : "" })}</AlertDialogTitle>
+						<AlertDialogDescription>{t("The project file moves to the Trash, so you can still restore it from there.")}</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
 						<AlertDialogAction
 							variant="destructive"
 							disabled={saving}
@@ -683,16 +688,16 @@ export function HomePage() {
 								run(async () => {
 									await api.deleteProject(shown.project.id);
 									closeTab(shown.project.id);
-								}, "Could not delete the project")
+								}, t("Could not delete the project"))
 							}
 						>
 							{saving && <Spinner />}
-							Delete
+							{t("Delete")}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
-			<BrandDialog open={brandOpen} action="Use for new project" onClose={() => setBrandOpen(false)} onUse={setBrand} />
+			<BrandDialog open={brandOpen} action={t("Use for new project")} onClose={() => setBrandOpen(false)} onUse={setBrand} />
 		</div>
 	);
 }

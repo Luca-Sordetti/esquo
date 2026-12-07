@@ -6,11 +6,11 @@ Features we decided to build, and ideas we rejected for now. Move an item to Don
 
 Every item keeps the app simple: no new panel or setting when an existing surface can host it, sensible defaults, and controls shown only where and when they apply.
 
-- **Localized UI**: translate the app interface, French first, picked from the system language.
 - **Shaders**: animated WebGL fills and effects on any layer, with an export story for PNG, video and code; needs a design pass first.
 
 ## Done
 
+- **Localized UI**: the interface and the macOS menu follow the computer's language (French or English, English otherwise), with a Language override in Settings › General. Errors from the core stay in English.
 - **Vectorize a bitmap**: Vectorize (canvas menu › Image, Inspect tab, command palette) traces the selected image into an inline SVG of editable paths with VTracer in the core, offline and with no account; best on logos, icons and flat illustrations.
 - **Gradients and inner shadows**: the Inspect tab edits a linear gradient (add or remove, drag the from/via/to stops on a bar, pick their colors, type the angle) and an Inner shadow size (`inset-shadow-*`), written as Tailwind classes. On-canvas gradient handles were left out: the inspector bar covers the same edits without a new overlay.
 - **Arithmetic in number fields**: design token values accept expressions such as `120*2`, `16px+8` or `(8+4)*2px` (`+ - * /`, parentheses, one unit), evaluated on blur. The inspector has no numeric fields yet; new ones should reuse `calculate` in `src/panels/layers.tsx`.

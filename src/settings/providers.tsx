@@ -12,6 +12,7 @@ import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PROVIDERS, ProviderLogo } from "@/components/provider-logo";
 import { SettingsSection } from "@/settings/section";
+import { t } from "@/lib/i18n";
 
 let reload = 0;
 
@@ -29,7 +30,7 @@ async function configure(provider: Provider, patch: ProviderConfig | null) {
 		const models = await api.agentModels();
 		if (request === reload) useStore.setState({ models });
 	} catch (error) {
-		toast.add({ title: "Could not save the provider", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not save the provider"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -44,7 +45,7 @@ export function ProvidersSettings() {
 		try {
 			setStatuses(await api.providerStatus());
 		} catch (error) {
-			toast.add({ title: "Could not check the providers", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not check the providers"), description: errorMessage(error), type: "error" });
 		} finally {
 			setChecking(false);
 		}
@@ -59,14 +60,14 @@ export function ProvidersSettings() {
 
 	return (
 		<SettingsSection
-			title="Providers"
-			description="The agent CLIs that design on the canvas, each signed in with your own account. Installed ones are detected automatically."
+			title={t("Providers")}
+			description={t("The agent CLIs that design on the canvas, each signed in with your own account. Installed ones are detected automatically.")}
 			actions={
 				<>
-					<span className="text-xs text-muted-foreground">{checking ? "Checking…" : "Checked just now"}</span>
+					<span className="text-xs text-muted-foreground">{checking ? t("Checking…") : t("Checked just now")}</span>
 					<Button variant="outline" size="sm" disabled={checking} onClick={check}>
 						{checking && <LoaderIcon className="animate-spin" />}
-						Refresh
+						{t("Refresh")}
 					</Button>
 				</>
 			}
@@ -80,7 +81,7 @@ export function ProvidersSettings() {
 					<div className="divide-y overflow-hidden rounded-xl border">
 						{shown.length === 0 && (
 							<p className="px-4 py-6 text-center text-sm text-muted-foreground">
-								No agent CLI found. Install Claude Code, Codex, opencode or Antigravity and sign in.
+								{t("No agent CLI found. Install Claude Code, Codex, opencode or Antigravity and sign in.")}
 							</p>
 						)}
 						{shown.map((status) => {
@@ -88,6 +89,7 @@ export function ProvidersSettings() {
 							const config = configs[status.id];
 							const enabled = Boolean(status.path) && config?.enabled !== false;
 							const expanded = open === status.id;
+							const [pathBefore, pathAfter] = t("Leave empty to use the {cli} found on your PATH.").split("{cli}");
 							return (
 								<div key={status.id}>
 									<div className="flex items-center gap-3 px-4 py-3">
@@ -116,7 +118,7 @@ export function ProvidersSettings() {
 															!status.path && "bg-muted-foreground",
 														)}
 													/>
-													{status.path ? status.status : "Not found. Set the path to its CLI below."}
+													{status.path ? status.status : t("Not found. Set the path to its CLI below.")}
 												</span>
 											</span>
 											<ChevronDownIcon
@@ -130,17 +132,17 @@ export function ProvidersSettings() {
 											checked={enabled}
 											disabled={!status.path}
 											onCheckedChange={(checked) => configure(status.id, { enabled: checked })}
-											aria-label={`Enable ${provider.name}`}
+											aria-label={t("Enable {provider}", { provider: provider.name })}
 										/>
 									</div>
 									{expanded && (
 										<div className="flex flex-col gap-4 border-t bg-muted/40 px-4 py-4 animate-in fade-in-0 duration-150">
 											<Field>
-												<FieldLabel htmlFor={`path-${status.id}`}>Binary path</FieldLabel>
+												<FieldLabel htmlFor={`path-${status.id}`}>{t("Binary path")}</FieldLabel>
 												<Input
 													id={`path-${status.id}`}
 													defaultValue={config?.path ?? ""}
-													placeholder={status.path ?? `/path/to/${provider.cli}`}
+													placeholder={status.path ?? t("/path/to/{cli}", { cli: provider.cli })}
 													onBlur={async (event) => {
 														const path = event.target.value.trim() || null;
 														if (path === (config?.path ?? null)) return;
@@ -149,7 +151,9 @@ export function ProvidersSettings() {
 													}}
 												/>
 												<FieldDescription>
-													Leave empty to use the <code>{provider.cli}</code> found on your PATH.
+													{pathBefore}
+													<code>{provider.cli}</code>
+													{pathAfter}
 												</FieldDescription>
 											</Field>
 											{config?.added && (
@@ -163,7 +167,7 @@ export function ProvidersSettings() {
 														check();
 													}}
 												>
-													Remove provider
+													{t("Remove provider")}
 												</Button>
 											)}
 										</div>
@@ -176,7 +180,7 @@ export function ProvidersSettings() {
 						<DropdownMenu>
 							<DropdownMenuTrigger render={<Button variant="outline" size="sm" className="w-fit" />}>
 								<PlusIcon />
-								Add provider
+								{t("Add provider")}
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="start" className="w-52">
 								{missing.map((status) => (

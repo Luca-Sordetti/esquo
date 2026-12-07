@@ -1,5 +1,6 @@
 import type { DesignSystem } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export function DesignSystemPreview({ system, className }: { system: DesignSystem; className?: string }) {
 	const { tokens } = system;
@@ -26,7 +27,7 @@ export function DesignSystemPreview({ system, className }: { system: DesignSyste
 						fontFamily: tokens["--font-sans"],
 					}}
 				>
-					Button
+					{t("Button")}
 				</span>
 			</div>
 			<div className="flex flex-wrap gap-1.5">

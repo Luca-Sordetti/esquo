@@ -8,6 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type VoiceEvent = { kind: "text"; text: string; done: boolean } | { kind: "error"; message: string } | { kind: "end" };
 type Phase = "idle" | "starting" | "listening" | "stopping";
@@ -46,7 +47,7 @@ export function VoiceButton({ editor }: { editor: Editor | null }) {
 		} catch (error) {
 			range.current = null;
 			move("idle");
-			toast.add({ title: "Could not start dictation", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not start dictation"), description: errorMessage(error), type: "error" });
 		}
 	};
 	control.current.stop = () => {
@@ -57,7 +58,7 @@ export function VoiceButton({ editor }: { editor: Editor | null }) {
 	useEffect(() => {
 		if (!editor) return;
 		const unlisten = listen<VoiceEvent>("voice", ({ payload }) => {
-			if (payload.kind === "error") return toast.add({ title: "Dictation stopped", description: payload.message, type: "error" });
+			if (payload.kind === "error") return toast.add({ title: t("Dictation stopped"), description: payload.message, type: "error" });
 			if (payload.kind === "end") {
 				range.current = null;
 				return move("idle");
@@ -138,9 +139,9 @@ export function VoiceButton({ editor }: { editor: Editor | null }) {
 				}
 			>
 				{phase === "starting" ? <Spinner /> : <MicIcon className={cn("size-4.5", recording && "animate-pulse")} />}
-				<span className="sr-only">{recording ? "Stop dictation" : "Dictate"}</span>
+				<span className="sr-only">{recording ? t("Stop dictation") : t("Dictate")}</span>
 			</TooltipTrigger>
-			<TooltipContent side="top">{recording ? "Stop dictation (Esc)" : "Dictate (hold ⌥Space)"}</TooltipContent>
+			<TooltipContent side="top">{recording ? t("Stop dictation (Esc)") : t("Dictate (hold ⌥Space)")}</TooltipContent>
 		</Tooltip>
 	);
 }

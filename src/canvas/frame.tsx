@@ -9,7 +9,7 @@ import { agentColors } from "@/agent/chat";
 import { bitmapLayer } from "@/canvas/bitmaps";
 import { useComments } from "@/canvas/comments";
 import { LayoutGrid } from "@/canvas/grid";
-import { designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
+import { canvasCss, designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
 import { TileContent, thumbWidth } from "@/canvas/tile";
 import { Truncated } from "@/components/truncated";
 import { audit } from "@/canvas/audit";
@@ -18,6 +18,7 @@ import { toVector } from "@/canvas/vector";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export type WheelInput = { deltaX: number; deltaY: number; zoom: boolean; pinch: boolean; clientX: number; clientY: number };
 export type PanInput = { phase: "start" | "move" | "end"; x: number; y: number };
@@ -171,7 +172,7 @@ export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zo
 				[...frames].map(([other, box]) => ({ op: "update", id: other, frame: { ...box, x: box.x + dx, y: box.y + dy } })),
 			)
 			.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-		for (const failed of report.failed) toast.add({ title: "Could not move the frame", description: failed.error, type: "error" });
+		for (const failed of report.failed) toast.add({ title: t("Could not move the frame"), description: failed.error, type: "error" });
 		if (report.failed.length > 0) useStore.setState({ moving: null });
 	};
 	handle.addEventListener("pointermove", move);
@@ -619,9 +620,12 @@ export const Frame = memo(function Frame({
 
 	useEffect(() => {
 		const design = ref.current?.contentDocument?.getElementById("design");
-		if (ready && design && css !== null && design.textContent !== css) {
-			design.textContent = css;
-			syncBackground();
+		if (ready && design && css !== null) {
+			const next = canvasCss(css);
+			if (design.textContent !== next) {
+				design.textContent = next;
+				syncBackground();
+			}
 		}
 	}, [ready, css]);
 
@@ -730,7 +734,7 @@ export const Frame = memo(function Frame({
 					if (owner === node) op = { op: "update", id: node, text };
 					else if (bound) op = { op: "update", id: owner, props: { ...instance?.props, [bound]: text } };
 					const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-					for (const failed of report.failed) toast.add({ title: "Could not edit the text", description: failed.error, type: "error" });
+					for (const failed of report.failed) toast.add({ title: t("Could not edit the text"), description: failed.error, type: "error" });
 					if (report.failed.length > 0) target.textContent = original;
 				},
 				{ once: true },
@@ -816,24 +820,20 @@ export const Frame = memo(function Frame({
 	let ringColor = component ? "transparent" : "var(--frame-edge)";
 	if (picked) ringColor = "var(--primary)";
 	if (agent) ringColor = agent.css;
-	const ringWidth = (picked || agent ? 2 : 1) / zoom;
+	const ringWidth = `calc(${picked || agent ? 2 : 1}px / var(--zoom))`;
 	const left = frame.x + (mobile ? frame.width + MOBILE_GAP : 0) + (shift?.x ?? 0);
 	const top = frame.y + (shift?.y ?? 0);
 	origin.current.left = left;
 	origin.current.top = top;
-	const pixels = zoom * devicePixelRatio;
-	const snapX = Math.round(left * pixels);
-	const snapY = Math.round(top * pixels);
-	const edge = { left: snapX / pixels - left, top: snapY / pixels - top };
 
 	async function saveReference() {
 		if (!project) return;
 		try {
 			await api.addReferenceNode(project.id, id, "");
 			useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
-			toast.add({ title: "Saved as a reference", description: "The agent can use it as a style example.", type: "success" });
+			toast.add({ title: t("Saved as a reference"), description: t("The agent can use it as a style example."), type: "success" });
 		} catch (error) {
-			toast.add({ title: "Could not save the reference", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not save the reference"), description: errorMessage(error), type: "error" });
 		}
 	}
 
@@ -853,7 +853,7 @@ export const Frame = memo(function Frame({
 					onPointerDown={(event) => startMove(event, id, zoom)}
 					className={cn("cursor-grab truncate text-xs text-muted-foreground hover:text-foreground active:cursor-grabbing", picked && "text-primary")}
 				>
-					<Truncated text={mobile ? `${root.name || id} · Mobile` : root.name || root.kind || id} className="block" />
+					<Truncated text={mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id} className="block" />
 				</button>
 				{cursor && agent && (
 					<span
@@ -861,7 +861,7 @@ export const Frame = memo(function Frame({
 						style={{ color: agent.css, background: `color-mix(in oklab, ${agent.css} 15%, transparent)` }}
 					>
 						<span className="size-1.5 rounded-full" style={{ background: agent.css }} />
-						{cursor.label} is {cursor.action}
+						{cursor.action === "editing" ? t("{agent} is editing", { agent: cursor.label }) : t("{agent} is reading", { agent: cursor.label })}
 					</span>
 				)}
 				<div className="pointer-events-none ml-auto flex items-center text-transparent transition-colors group-hover/frame:pointer-events-auto group-hover/frame:text-muted-foreground [&_button]:text-inherit [&_button:hover]:text-foreground">
@@ -869,8 +869,8 @@ export const Frame = memo(function Frame({
 						<Button
 							variant="ghost"
 							size="icon-xs"
-							aria-label={root.mode === "dark" ? "Show in light mode" : "Show in dark mode"}
-							title={root.mode === "dark" ? "Show in light mode" : "Show in dark mode"}
+							aria-label={root.mode === "dark" ? t("Show in light mode") : t("Show in dark mode")}
+							title={root.mode === "dark" ? t("Show in light mode") : t("Show in dark mode")}
 							onClick={() => {
 								const { project } = useStore.getState();
 								if (project) api.applyOps(project.id, [{ op: "update", id, mode: root.mode === "dark" ? "light" : "dark" }]);
@@ -879,26 +879,29 @@ export const Frame = memo(function Frame({
 							{root.mode === "dark" ? <SunIcon /> : <MoonIcon />}
 						</Button>
 					)}
-					<Button variant="ghost" size="icon-xs" aria-label="I like this" onClick={() => setSignalDraft({ nodeId: id, verdict: "like" })}>
+					<Button variant="ghost" size="icon-xs" aria-label={t("I like this")} onClick={() => setSignalDraft({ nodeId: id, verdict: "like" })}>
 						<ThumbsUpIcon />
 					</Button>
-					<Button variant="ghost" size="icon-xs" aria-label="I don't like this" onClick={() => setSignalDraft({ nodeId: id, verdict: "dislike" })}>
+					<Button
+						variant="ghost"
+						size="icon-xs"
+						aria-label={t("I don’t like this")}
+						onClick={() => setSignalDraft({ nodeId: id, verdict: "dislike" })}
+					>
 						<ThumbsDownIcon />
 					</Button>
-					<Button variant="ghost" size="icon-xs" aria-label="Save as reference" onClick={saveReference}>
+					<Button variant="ghost" size="icon-xs" aria-label={t("Save as reference")} onClick={saveReference}>
 						<BookmarkPlusIcon />
 					</Button>
 				</div>
 			</div>
 			<div
-				className={cn("relative overflow-clip", !component && !background && "bg-white")}
+				className={cn("relative overflow-clip", !painted && !component && !background && "bg-white")}
 				style={{
-					left: edge.left,
-					top: edge.top,
-					width: (Math.round((left + width) * pixels) - snapX) / pixels,
-					height: (Math.round((top + height) * pixels) - snapY) / pixels,
-					background: background || undefined,
-					boxShadow: `0 0 0 ${ringWidth}px ${ringColor}`,
+					width,
+					height,
+					background: !painted ? background || undefined : undefined,
+					boxShadow: `0 0 0 ${ringWidth} ${ringColor}`,
 				}}
 			>
 				<iframe
@@ -908,8 +911,8 @@ export const Frame = memo(function Frame({
 					srcDoc={srcDoc}
 					onLoad={handleLoad}
 					scrolling="no"
-					className="absolute block"
-					style={{ left: -edge.left, top: -edge.top, width, height, background: background || undefined }}
+					className={cn("absolute top-0 left-0 block", !component && !background && "bg-white")}
+					style={{ width, height, background: background || undefined }}
 				/>
 				{!painted && <TileContent id={id} mobile={mobile} width={width} thumb={thumbWidth(width, zoom)} />}
 				<LayoutGrid id={id} kind={root.kind} width={width} />

@@ -6,6 +6,7 @@ import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { pageOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export type Presence = {
 	name?: string;
@@ -49,7 +50,7 @@ export function openJoinLinks(urls: string[] | null) {
 export function listenCollab() {
 	const status = listen<{ project: string; status: CollabStatus }>("collab-status", ({ payload }) => {
 		useCollab.setState((state) => ({ status: { ...state.status, [payload.project]: payload.status } }));
-		if (payload.status === "removed") toast.add({ title: "Collaboration ended", description: "This project is now a local copy.", type: "info" });
+		if (payload.status === "removed") toast.add({ title: t("Collaboration ended"), description: t("This project is now a local copy."), type: "info" });
 	});
 	const peers = listen<{ project: string; peers: Record<string, Presence> }>("collab-peers", ({ payload }) =>
 		useCollab.setState((state) => ({ peers: { ...state.peers, [payload.project]: payload.peers } })),
@@ -138,7 +139,7 @@ export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page
 							className="mt-4 -ml-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap text-white shadow-sm"
 							style={{ background: color }}
 						>
-							{presence.away ? `${presence.name ?? "Guest"} · away` : (presence.name ?? "Guest")}
+							{presence.away ? t("{name} · away", { name: presence.name ?? t("Guest") }) : (presence.name ?? t("Guest"))}
 						</span>
 					</div>
 				);
@@ -155,9 +156,9 @@ export function PeerAvatars({ projectId }: { projectId: string }) {
 	return (
 		<div className="flex items-center -space-x-1.5 px-1">
 			{entries.slice(0, 5).map(([peer, presence]) => {
-				const name = presence.name ?? "Guest";
+				const name = presence.name ?? t("Guest");
 				const active = following === peer;
-				const label = active ? `Stop following ${name}` : `Follow ${name}`;
+				const label = active ? t("Stop following {name}", { name }) : t("Follow {name}", { name });
 				return (
 					<Tooltip key={peer}>
 						<TooltipTrigger
@@ -183,7 +184,7 @@ export function PeerAvatars({ projectId }: { projectId: string }) {
 						>
 							{name.slice(0, 1).toUpperCase()}
 						</TooltipTrigger>
-						<TooltipContent>{presence.away ? `${label} · in another tab` : label}</TooltipContent>
+						<TooltipContent>{presence.away ? t("{label} · in another tab", { label }) : label}</TooltipContent>
 					</Tooltip>
 				);
 			})}

@@ -26,30 +26,31 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const tools: Record<string, { icon: ComponentType<{ className?: string }>; label: string }> = {
-	get_document: { icon: ScanSearchIcon, label: "Read the canvas" },
-	edit_document: { icon: PenToolIcon, label: "Edited the design" },
-	generate_image: { icon: ImageIcon, label: "Generated an image" },
-	read_skill: { icon: BookOpenIcon, label: "Read skill" },
-	get_style: { icon: PaletteIcon, label: "Looked at styles" },
-	read_memory: { icon: SparklesIcon, label: "Recalled your taste" },
-	remember: { icon: BookmarkIcon, label: "Noted a preference" },
-	view_reference: { icon: EyeIcon, label: "Studied a reference" },
-	view_frame: { icon: CameraIcon, label: "Checked the result" },
-	codebase_tree: { icon: FolderTreeIcon, label: "Explored the code" },
-	read_code: { icon: FileCodeIcon, label: "Read code" },
-	export: { icon: DownloadIcon, label: "Exported" },
-	comments: { icon: MessageSquarePlusIcon, label: "Handled comments" },
-	delegate: { icon: UsersIcon, label: "Briefed the agents" },
-	WebFetch: { icon: GlobeIcon, label: "Opened a page" },
-	WebSearch: { icon: SearchIcon, label: "Searched the web" },
+	get_document: { icon: ScanSearchIcon, label: t("Read the canvas") },
+	edit_document: { icon: PenToolIcon, label: t("Edited the design") },
+	generate_image: { icon: ImageIcon, label: t("Generated an image") },
+	read_skill: { icon: BookOpenIcon, label: t("Read skill") },
+	get_style: { icon: PaletteIcon, label: t("Looked at styles") },
+	read_memory: { icon: SparklesIcon, label: t("Recalled your taste") },
+	remember: { icon: BookmarkIcon, label: t("Noted a preference") },
+	view_reference: { icon: EyeIcon, label: t("Studied a reference") },
+	view_frame: { icon: CameraIcon, label: t("Checked the result") },
+	codebase_tree: { icon: FolderTreeIcon, label: t("Explored the code") },
+	read_code: { icon: FileCodeIcon, label: t("Read code") },
+	export: { icon: DownloadIcon, label: t("Exported") },
+	comments: { icon: MessageSquarePlusIcon, label: t("Handled comments") },
+	delegate: { icon: UsersIcon, label: t("Briefed the agents") },
+	WebFetch: { icon: GlobeIcon, label: t("Opened a page") },
+	WebSearch: { icon: SearchIcon, label: t("Searched the web") },
 };
 
 const suggestions = [
-	"Design a landing page for a coffee subscription",
-	"Create a mobile onboarding flow in three screens",
-	"Build an analytics dashboard for a SaaS",
+	t("Design a landing page for a coffee subscription"),
+	t("Create a mobile onboarding flow in three screens"),
+	t("Build an analytics dashboard for a SaaS"),
 ];
 
 const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: Turn; distant: boolean; restorable: boolean }) {
@@ -77,9 +78,10 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 	const thinking = turn.runs.filter((run) => run.liveThinking);
 	const expandable = work.length > 0 || thinking.length > 0;
 	const lastTool = work.findLast(({ step }) => step.kind === "tool");
-	const status = thinking.length > 0 || !lastTool ? "Thinking" : (tools[lastTool.step.name ?? ""]?.label ?? "Working");
+	const status = thinking.length > 0 || !lastTool ? t("Thinking") : (tools[lastTool.step.name ?? ""]?.label ?? t("Working"));
+	const label = (run: Run) => (run.label === "Lead" ? t("Lead") : run.label);
 	const agent = (run: Run) =>
-		multiple && <span className={cn("shrink-0 font-medium", agentColors[(run.slot ?? 0) % agentColors.length].text)}>{run.label}</span>;
+		multiple && <span className={cn("shrink-0 font-medium", agentColors[(run.slot ?? 0) % agentColors.length].text)}>{label(run)}</span>;
 
 	return (
 		<div className={cn("group/turn flex flex-col gap-3", distant && "[contain-intrinsic-size:auto_10rem] [content-visibility:auto]")}>
@@ -143,12 +145,18 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 								{running ? (
 									<>
 										<span className="text-shimmer font-medium">
-											{multiple ? `${turn.runs.filter((run) => run.running).length} agents working` : status}…
+											{multiple
+												? t("{count} agents working…", { count: turn.runs.filter((run) => run.running).length })
+												: t("{status}…", { status })}
 										</span>
 										<span className="tabular-nums">{duration}</span>
 									</>
 								) : (
-									<span>{multiple ? `${turn.runs.length} agents worked for ${duration}` : `Worked for ${duration}`}</span>
+									<span>
+										{multiple
+											? t("{count} agents worked for {duration}", { count: turn.runs.length, duration })
+											: t("Worked for {duration}", { duration })}
+									</span>
 								)}
 								{expandable && <ChevronRightIcon className={cn("size-3 transition-transform duration-200", open && "rotate-90")} />}
 							</button>
@@ -163,7 +171,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 												render={
 													<button
 														type="button"
-														aria-label={`Follow ${run.label}`}
+														aria-label={t("Follow {agent}", { agent: label(run) })}
 														aria-pressed={active}
 														onClick={() => {
 															useCollab.setState({ following: null });
@@ -178,7 +186,9 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 											>
 												<LocateFixedIcon filled={active} className="size-3" />
 											</TooltipTrigger>
-											<TooltipContent>{active ? "Stop following" : `Follow ${run.label} on the canvas`}</TooltipContent>
+											<TooltipContent>
+												{active ? t("Stop following") : t("Follow {agent} on the canvas", { agent: label(run) })}
+											</TooltipContent>
 										</Tooltip>
 									);
 								})}
@@ -188,7 +198,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 										render={
 											<button
 												type="button"
-												aria-label="Restore the design to before this message"
+												aria-label={t("Restore the design to before this message")}
 												onClick={() => restoreCheckpoint(turn.id, null)}
 												className="ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-[opacity,color,background-color] group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
 											/>
@@ -196,7 +206,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 									>
 										<Undo2Icon className="size-3.5" />
 									</TooltipTrigger>
-									<TooltipContent>Restore the design to before this message</TooltipContent>
+									<TooltipContent>{t("Restore the design to before this message")}</TooltipContent>
 								</Tooltip>
 							)}
 						</div>
@@ -219,7 +229,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 												</div>
 											);
 										}
-										const tool = tools[step.name ?? ""] ?? { icon: WrenchIcon, label: step.name ?? "Tool" };
+										const tool = tools[step.name ?? ""] ?? { icon: WrenchIcon, label: step.name ?? t("Tool") };
 										return (
 											<div key={step.id} className="flex items-center gap-2 text-xs animate-in fade-in-0 duration-200">
 												<tool.icon className="size-3 shrink-0 text-muted-foreground" />
@@ -292,9 +302,11 @@ export function Messages() {
 			<div className="flex flex-1 flex-col justify-end gap-3 px-6 pb-4 animate-in fade-in-0 duration-300">
 				<Logo className="size-6 text-muted-foreground" />
 				<div>
-					<div className="text-[15px] font-medium">What should we design?</div>
+					<div className="text-[15px] font-medium">{t("What should we design?")}</div>
 					<p className="text-sm text-muted-foreground">
-						{blank ? "Plan, research or brief first: the canvas opens with the first frame." : "The canvas updates live while the agent works."}
+						{blank
+							? t("Plan, research or brief first: the canvas opens with the first frame.")
+							: t("The canvas updates live while the agent works.")}
 					</p>
 				</div>
 				<div className="flex flex-col gap-1.5">

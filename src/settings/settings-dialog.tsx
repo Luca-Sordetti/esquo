@@ -20,38 +20,43 @@ import { ProvidersSettings } from "@/settings/providers";
 import { SettingsSection } from "@/settings/section";
 import { SkillsSettings } from "@/settings/skills";
 import { version } from "../../package.json";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { languageChoice, t } from "@/lib/i18n";
 
 const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ filled?: boolean }> }[] = [
-	{ id: "general", label: "General", icon: SlidersHorizontalIcon },
-	{ id: "providers", label: "Providers", icon: AgentIcon },
-	{ id: "images", label: "Image generation", icon: ImageIcon },
-	{ id: "skills", label: "Skills", icon: BookOpenIcon },
-	{ id: "learn", label: "Learn design", icon: SparklesIcon },
-	{ id: "connect", label: "Connect agents", icon: ConnectIcon },
+	{ id: "general", label: t("General"), icon: SlidersHorizontalIcon },
+	{ id: "providers", label: t("Providers"), icon: AgentIcon },
+	{ id: "images", label: t("Image generation"), icon: ImageIcon },
+	{ id: "skills", label: t("Skills"), icon: BookOpenIcon },
+	{ id: "learn", label: t("Learn design"), icon: SparklesIcon },
+	{ id: "connect", label: t("Connect agents"), icon: ConnectIcon },
 ];
 
-const themes: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
+const themes: Record<Theme, string> = { light: t("Light"), dark: t("Dark"), system: t("System") };
 
-const imageProviders: Record<Settings["imageProvider"], string> = { codex: "Codex CLI (your ChatGPT plan)", openAi: "OpenAI API key" };
+const languages: Record<string, string> = { system: t("System"), en: "English", fr: "Français" };
+
+const imageProviders: Record<Settings["imageProvider"], string> = { codex: t("Codex CLI (your ChatGPT plan)"), openAi: t("OpenAI API key") };
 
 async function update(patch: Partial<Settings>) {
 	const settings = useStore.getState().settings;
 	if (!settings) return;
 	const next = { ...settings, ...patch };
 	useStore.setState({ settings: next });
-	await api.saveSettings(next).catch((error) => toast.add({ title: "Could not save settings", description: errorMessage(error), type: "error" }));
+	await api.saveSettings(next).catch((error) => toast.add({ title: t("Could not save settings"), description: errorMessage(error), type: "error" }));
 }
 
 function GeneralSettings() {
 	const settings = useStore((state) => state.settings);
 	const theme = useTheme();
+	const [choice, setChoice] = useState(languageChoice ?? "system");
 	if (!settings) return null;
 
 	return (
-		<SettingsSection title="General" description="Your name and the appearance of the app.">
+		<SettingsSection title={t("General")} description={t("Your name and the appearance of the app.")}>
 			<FieldGroup className="max-w-md">
 				<Field>
-					<FieldLabel htmlFor="your-name">Your name</FieldLabel>
+					<FieldLabel htmlFor="your-name">{t("Your name")}</FieldLabel>
 					<Input
 						id="your-name"
 						defaultValue={settings.name}
@@ -61,10 +66,10 @@ function GeneralSettings() {
 							else if (name !== settings.name) update({ name });
 						}}
 					/>
-					<FieldDescription>Shown to collaborators next to your cursor.</FieldDescription>
+					<FieldDescription>{t("Shown to collaborators next to your cursor.")}</FieldDescription>
 				</Field>
 				<Field>
-					<FieldLabel>Theme</FieldLabel>
+					<FieldLabel>{t("Theme")}</FieldLabel>
 					<ToggleGroup
 						variant="outline"
 						spacing={0}
@@ -78,6 +83,40 @@ function GeneralSettings() {
 							</ToggleGroupItem>
 						))}
 					</ToggleGroup>
+				</Field>
+				<Field>
+					<FieldLabel>{t("Language")}</FieldLabel>
+					<Select
+						value={choice}
+						onValueChange={(value) => {
+							if (!value || value === choice) return;
+							try {
+								if (value === "system") localStorage.removeItem("language");
+								else localStorage.setItem("language", String(value));
+							} catch {
+								return;
+							}
+							setChoice(String(value));
+							update({ language: value === "system" ? null : String(value) });
+							toast.add({
+								title: t("Restart Esquo to change the language"),
+								timeout: 0,
+								actionProps: { children: t("Restart"), onClick: () => relaunch() },
+							});
+						}}
+					>
+						<SelectTrigger className="w-full">
+							<SelectValue>{languages[choice]}</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(languages).map(([id, label]) => (
+								<SelectItem key={id} value={id}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<FieldDescription>{t("System follows your computer's language, with English when it is not available.")}</FieldDescription>
 				</Field>
 			</FieldGroup>
 		</SettingsSection>
@@ -102,9 +141,9 @@ function ConnectSettings() {
 		setConnecting(agent.id);
 		try {
 			await api.connectAgent(agent.id);
-			toast.add({ title: `Esquo added to ${agent.label}`, description: "Restart running sessions to load it.", type: "success" });
+			toast.add({ title: t("Esquo added to {agent}", { agent: agent.label }), description: t("Restart running sessions to load it."), type: "success" });
 		} catch (error) {
-			toast.add({ title: `Could not add Esquo to ${agent.label}`, description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not add Esquo to {agent}", { agent: agent.label }), description: errorMessage(error), type: "error" });
 		} finally {
 			setConnecting(null);
 		}
@@ -112,8 +151,10 @@ function ConnectSettings() {
 
 	return (
 		<SettingsSection
-			title="Connect agents"
-			description="Let Claude Code or Codex in your own projects read and edit these designs: exact HTML and Tailwind, screenshots, measured styles and images, to reproduce them pixel-perfect. Keep Esquo open while they work."
+			title={t("Connect agents")}
+			description={t(
+				"Let Claude Code or Codex in your own projects read and edit these designs: exact HTML and Tailwind, screenshots, measured styles and images, to reproduce them pixel-perfect. Keep Esquo open while they work.",
+			)}
 		>
 			<FieldGroup>
 				{agents.map((agent) => (
@@ -122,7 +163,7 @@ function ConnectSettings() {
 							<FieldLabel>{agent.label}</FieldLabel>
 							<Button variant="outline" size="sm" disabled={connecting !== null} onClick={() => connect(agent)}>
 								{connecting === agent.id && <Spinner />}
-								Add to {agent.label}
+								{t("Add to {agent}", { agent: agent.label })}
 							</Button>
 						</div>
 						<div className="flex items-start gap-2">
@@ -132,8 +173,8 @@ function ConnectSettings() {
 							<Button
 								variant="ghost"
 								size="icon-sm"
-								aria-label={`Copy the ${agent.label} command`}
-								onClick={() => writeText(agent.command).then(() => toast.add({ title: "Command copied", type: "success" }))}
+								aria-label={t("Copy the {agent} command", { agent: agent.label })}
+								onClick={() => writeText(agent.command).then(() => toast.add({ title: t("Command copied"), type: "success" }))}
 							>
 								<CopyIcon />
 							</Button>
@@ -141,8 +182,9 @@ function ConnectSettings() {
 					</Field>
 				))}
 				<FieldDescription>
-					Add Esquo in one click, or run the command yourself in a terminal. Then ask your agent, for example: "Reproduce the Home frame of my Esquo
-					project in this codebase, pixel-perfect."
+					{t(
+						'Add Esquo in one click, or run the command yourself in a terminal. Then ask your agent, for example: "Reproduce the Home frame of my Esquo project in this codebase, pixel-perfect."',
+					)}
 				</FieldDescription>
 			</FieldGroup>
 		</SettingsSection>
@@ -164,19 +206,19 @@ function ImageSettings() {
 		try {
 			await api.setSecret("openai", String(new FormData(event.currentTarget).get("key")));
 			setHasKey(await api.hasSecret("openai"));
-			toast.add({ title: "OpenAI key saved to the keychain", type: "success" });
+			toast.add({ title: t("OpenAI key saved to the keychain"), type: "success" });
 		} catch (error) {
-			toast.add({ title: "Could not save the key", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not save the key"), description: errorMessage(error), type: "error" });
 		} finally {
 			setSaving(false);
 		}
 	}
 
 	return (
-		<SettingsSection title="Image generation" description="Used when the agent generates images, whichever agent is designing.">
+		<SettingsSection title={t("Image generation")} description={t("Used when the agent generates images, whichever agent is designing.")}>
 			<FieldGroup className="max-w-md">
 				<Field>
-					<FieldLabel>Generate images with</FieldLabel>
+					<FieldLabel>{t("Generate images with")}</FieldLabel>
 					<Select value={provider} onValueChange={(imageProvider) => update({ imageProvider: imageProvider as Settings["imageProvider"] })}>
 						<SelectTrigger className="w-full">
 							<SelectValue>{imageProviders[provider]}</SelectValue>
@@ -191,19 +233,19 @@ function ImageSettings() {
 					</Select>
 					<FieldDescription>
 						{provider === "codex"
-							? "Runs the Codex CLI's built-in image generation with your ChatGPT sign-in. No API key needed."
-							: "Calls gpt-image-1 with your own API key, billed to your OpenAI account."}
+							? t("Runs the Codex CLI's built-in image generation with your ChatGPT sign-in. No API key needed.")
+							: t("Calls gpt-image-1 with your own API key, billed to your OpenAI account.")}
 					</FieldDescription>
 				</Field>
 				{provider === "openAi" && (
 					<form onSubmit={save} className="animate-in fade-in-0 duration-200">
 						<Field>
-							<FieldLabel htmlFor="openai-key">OpenAI API key</FieldLabel>
-							<Input id="openai-key" name="key" type="password" placeholder={hasKey ? "Saved in the keychain" : "sk-…"} />
-							<FieldDescription>Save an empty field to remove the key.</FieldDescription>
+							<FieldLabel htmlFor="openai-key">{t("OpenAI API key")}</FieldLabel>
+							<Input id="openai-key" name="key" type="password" placeholder={hasKey ? t("Saved in the keychain") : "sk-…"} />
+							<FieldDescription>{t("Save an empty field to remove the key.")}</FieldDescription>
 							<Button type="submit" variant="outline" size="sm" disabled={saving} className="w-fit">
 								{saving && <Spinner />}
-								Save key
+								{t("Save key")}
 							</Button>
 						</Field>
 					</form>
@@ -222,7 +264,7 @@ export function SettingsDialog() {
 			<DialogContent className="h-[min(48rem,calc(100dvh-4rem))] grid-cols-[260px_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-5xl">
 				<nav className="flex flex-col gap-0.5 border-r px-4 pt-8">
 					<div className="flex items-center gap-2 px-3 pb-4">
-						<span className="text-[22px] font-semibold tracking-tight">Settings</span>
+						<span className="text-[22px] font-semibold tracking-tight">{t("Settings")}</span>
 						<Badge variant="secondary">v{version}</Badge>
 						{import.meta.env.DEV && <Badge variant="secondary">DEV</Badge>}
 					</div>

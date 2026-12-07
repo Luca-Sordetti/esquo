@@ -14,6 +14,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { ImagePreview } from "@/agent/chip";
 import { capture, renderHtml } from "@/canvas/frame";
 import { listenCollab, openJoinLinks } from "@/canvas/collab";
+import { t } from "@/lib/i18n";
 
 let boot: Promise<unknown> | null = null;
 
@@ -33,7 +34,7 @@ export default function App() {
 				if (pending) useStore.getState().openProject(pending);
 				openJoinLinks(await getCurrent());
 			})
-			.catch((error) => toast.add({ title: "Could not load your projects", description: errorMessage(error), type: "error" }));
+			.catch((error) => toast.add({ title: t("Could not load your projects"), description: errorMessage(error), type: "error" }));
 
 		if (import.meta.env.PROD)
 			check()
@@ -41,10 +42,10 @@ export default function App() {
 					if (!update) return;
 					await update.downloadAndInstall();
 					toast.add({
-						title: `Version ${update.version} is ready`,
-						description: "Restart to finish updating.",
+						title: t("Version {version} is ready", { version: update.version }),
+						description: t("Restart to finish updating."),
 						timeout: 0,
-						actionProps: { children: "Restart", onClick: () => relaunch() },
+						actionProps: { children: t("Restart"), onClick: () => relaunch() },
 					});
 				})
 				.catch(() => {});
@@ -128,7 +129,7 @@ export default function App() {
 		const opened = listen<ProjectMeta>("open-project", (event) => useStore.getState().openProject(event.payload));
 		const assetReady = listen<{ project: string; path: string; error: string | null }>("asset-ready", ({ payload }) => {
 			if (payload.error) {
-				toast.add({ title: "An image could not be generated", description: payload.error, type: "error" });
+				toast.add({ title: t("An image could not be generated"), description: payload.error, type: "error" });
 				return;
 			}
 			useStore.setState((state) => ({ assetVersions: { ...state.assetVersions, [payload.path]: Date.now() } }));

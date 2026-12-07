@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { useRetained } from "@/hooks/use-retained";
 import { api, errorMessage, type ImageAction } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import { toNode } from "@/canvas/svg-html";
 
@@ -58,7 +59,7 @@ async function replaceImage(target: ImageTarget, path: string, aspect?: ImageAsp
 		? { op: "update" as const, id: instance.id, overrides: { ...overrides, [target.id]: { ...patch, ...changes } } }
 		: { op: "update" as const, id: node.id, ...changes };
 	const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-	for (const failed of report.failed) toast.add({ title: "Could not replace the image", description: failed.error, type: "error" });
+	for (const failed of report.failed) toast.add({ title: t("Could not replace the image"), description: failed.error, type: "error" });
 }
 
 export async function editImage(action: ImageAction, aspect?: ImageAspect) {
@@ -79,9 +80,12 @@ export async function editImage(action: ImageAction, aspect?: ImageAspect) {
 			return;
 		}
 		await replaceImage(target, paths[0], aspect);
-		toast.add({ title: action === "extend" ? `Extending to ${aspect}` : "Removing the background", description: "The image updates in about a minute." });
+		toast.add({
+			title: action === "extend" ? t("Extending to {aspect}", { aspect: aspect ?? "" }) : t("Removing the background"),
+			description: t("The image updates in about a minute."),
+		});
 	} catch (error) {
-		toast.add({ title: "Could not edit the image", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not edit the image"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -92,12 +96,12 @@ export async function vectorizeImage() {
 	if (!project || !target || !node) return;
 	const parent = node.parent ? snapshot.nodes.get(node.parent) : undefined;
 	if (target.instance || node.tag !== "img" || !parent)
-		return toast.add({ title: "Could not vectorize", description: "Vectorize works on image layers outside components.", type: "error" });
-	const progress = toast.add({ title: "Vectorizing the image…", type: "loading", timeout: 0 });
+		return toast.add({ title: t("Could not vectorize"), description: t("Vectorize works on image layers outside components."), type: "error" });
+	const progress = toast.add({ title: t("Vectorizing the image…"), type: "loading", timeout: 0 });
 	try {
 		const svg = await api.vectorizeImage(project.id, target.source);
 		const vector = toNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement);
-		if (!vector) throw new Error("The traced SVG could not be read.");
+		if (!vector) throw new Error(t("The traced SVG could not be read."));
 		const cover = /(^|\s)object-cover(\s|$)/.test(node.class);
 		const report = await api.applyOps(project.id, [
 			{ op: "delete", id: node.id },
@@ -114,9 +118,9 @@ export async function vectorizeImage() {
 			},
 		]);
 		if (report.failed.length > 0) throw new Error(report.failed[0].error);
-		toast.update(progress, { title: "Image vectorized", type: "success", timeout: 4000 });
+		toast.update(progress, { title: t("Image vectorized"), type: "success", timeout: 4000 });
 	} catch (error) {
-		toast.update(progress, { title: "Could not vectorize", description: errorMessage(error), type: "error", timeout: 6000 });
+		toast.update(progress, { title: t("Could not vectorize"), description: errorMessage(error), type: "error", timeout: 6000 });
 	}
 }
 
@@ -143,8 +147,8 @@ export function ImageVariationsDialog() {
 		<Dialog open={state.target !== null} onOpenChange={(open) => !open && close()}>
 			<DialogContent className="sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle>Variations</DialogTitle>
-					<DialogDescription>Pick one to replace the image. They take about a minute to render; closing keeps the original.</DialogDescription>
+					<DialogTitle>{t("Variations")}</DialogTitle>
+					<DialogDescription>{t("Pick one to replace the image. They take about a minute to render; closing keeps the original.")}</DialogDescription>
 				</DialogHeader>
 				{shown && (
 					<div className="grid grid-cols-2 gap-3">
@@ -164,9 +168,9 @@ export function ImageVariationsDialog() {
 								>
 									{ready && <img src={url(path)} alt="" className="size-full object-contain" />}
 									{!ready && !failed && <Spinner className="text-muted-foreground" />}
-									{failed && <span className="px-4 text-xs text-muted-foreground">Could not generate this variation</span>}
+									{failed && <span className="px-4 text-xs text-muted-foreground">{t("Could not generate this variation")}</span>}
 									<span className="absolute top-2 left-2 rounded-md bg-background/90 px-1.5 py-0.5 text-xs font-medium text-foreground">
-										{index === 0 ? "Original" : `Variation ${index}`}
+										{index === 0 ? t("Original") : t("Variation {index}", { index })}
 									</span>
 								</button>
 							);

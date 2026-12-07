@@ -4,6 +4,7 @@ import { designCss, shadowSheet, useDesignCss } from "@/canvas/styles";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const THUMBS = [64, 128, 256, 512, 1024];
 
@@ -150,7 +151,7 @@ export const Tile = memo(function Tile({ id, mobile = false, zoom, titled }: { i
 							picked && "text-primary",
 						)}
 					>
-						{mobile ? `${root.name || id} · Mobile` : root.name || root.kind || id}
+						{mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
 					</button>
 				</div>
 			)}

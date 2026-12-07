@@ -17,8 +17,9 @@ import { useRetained } from "@/hooks/use-retained";
 import { type AgentEvent, api, errorMessage, type Learn, type Memory, type MemoryKind, type MemoryScope, type Reference, type Signal } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { SettingsSection } from "@/settings/section";
+import { t } from "@/lib/i18n";
 
-const kinds: Record<MemoryKind, string> = { preference: "Likes", avoid: "Avoids", reference: "Reference" };
+const kinds: Record<MemoryKind, string> = { preference: t("Likes"), avoid: t("Avoids"), reference: t("Reference") };
 
 const blank: Memory = { id: "", scope: "global", name: "", description: "", kind: "preference", status: "active", source: "manual", created: 0, body: "" };
 
@@ -39,7 +40,7 @@ export function LearnSettings() {
 	const projects = useStore((state) => state.projects);
 	const [target, setTarget] = useState<string | null>(project?.id ?? null);
 	const scope: MemoryScope = target ? "project" : "global";
-	const targetName = projects.find((item) => item.id === target)?.name ?? project?.name ?? "This project";
+	const targetName = projects.find((item) => item.id === target)?.name ?? project?.name ?? t("This project");
 	const settings = useStore((state) => state.settings);
 	const dataDir = useStore((state) => state.dataDir);
 	const tasteVersion = useStore((state) => state.tasteVersion);
@@ -66,7 +67,7 @@ export function LearnSettings() {
 	async function learn(key: string, learn: Learn) {
 		const runIn = target ?? project?.id ?? projects[0]?.id;
 		if (!runIn || !settings) {
-			toast.add({ title: "Create a project first", description: "Learning runs the agent inside a project.", type: "error" });
+			toast.add({ title: t("Create a project first"), description: t("Learning runs the agent inside a project."), type: "error" });
 			return;
 		}
 		setLearning((current) => ({ ...current, [key]: "" }));
@@ -88,9 +89,9 @@ export function LearnSettings() {
 				},
 				events,
 			);
-			toast.add({ title: "Learning finished", description: "New memories are listed below or in the inbox.", type: "success" });
+			toast.add({ title: t("Learning finished"), description: t("New memories are listed below or in the inbox."), type: "success" });
 		} catch (error) {
-			toast.add({ title: "Learning failed", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Learning failed"), description: errorMessage(error), type: "error" });
 		} finally {
 			setLearning(({ [key]: _done, ...rest }) => rest);
 			useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
@@ -104,7 +105,7 @@ export function LearnSettings() {
 			setEditing(null);
 			useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
 		} catch (error) {
-			toast.add({ title: "Could not save the memory", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not save the memory"), description: errorMessage(error), type: "error" });
 		} finally {
 			setSaving(false);
 		}
@@ -113,7 +114,7 @@ export function LearnSettings() {
 	async function removeMemory(memory: Memory) {
 		await api
 			.removeMemory(target, memory.scope, memory.id)
-			.catch((error) => toast.add({ title: "Could not remove the memory", description: errorMessage(error), type: "error" }));
+			.catch((error) => toast.add({ title: t("Could not remove the memory"), description: errorMessage(error), type: "error" }));
 		setEditing(null);
 		useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
 	}
@@ -127,7 +128,7 @@ export function LearnSettings() {
 			setAdding(null);
 			load();
 		} catch (error) {
-			toast.add({ title: "Could not add the reference", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not add the reference"), description: errorMessage(error), type: "error" });
 		} finally {
 			setSaving(false);
 		}
@@ -142,7 +143,7 @@ export function LearnSettings() {
 	async function removeReference(reference: Reference) {
 		await api
 			.removeReference(reference.id)
-			.catch((error) => toast.add({ title: "Could not remove the reference", description: errorMessage(error), type: "error" }));
+			.catch((error) => toast.add({ title: t("Could not remove the reference"), description: errorMessage(error), type: "error" }));
 		setViewing(null);
 		useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
 	}
@@ -165,10 +166,10 @@ export function LearnSettings() {
 				<p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">{memory.description}</p>
 			</ContextMenuTrigger>
 			<ContextMenuContent className="w-40">
-				<ContextMenuItem onClick={() => setEditing(memory)}>Edit</ContextMenuItem>
+				<ContextMenuItem onClick={() => setEditing(memory)}>{t("Edit")}</ContextMenuItem>
 				<ContextMenuSeparator />
 				<ContextMenuItem variant="destructive" onClick={() => removeMemory(memory)}>
-					Delete
+					{t("Delete")}
 				</ContextMenuItem>
 			</ContextMenuContent>
 		</ContextMenu>
@@ -176,41 +177,42 @@ export function LearnSettings() {
 	const visibleReferences = references.filter((reference) =>
 		target ? reference.project === target && reference.scope === "project" : reference.scope === "global",
 	);
+	const learningCount = Object.keys(learning).length;
+	const learningTool = Object.values(learning).findLast(Boolean) ?? "";
+	let description = t("Reactions and edits teach the agent what you like; it looks at your references directly. Only approved memories reach its prompt.");
+	if (learningCount === 1) description = t("Learning 1 item… {tool}", { tool: learningTool });
+	else if (learningCount > 1) description = t("Learning {count} items… {tool}", { count: learningCount, tool: learningTool });
 
 	return (
 		<SettingsSection
-			title="Learn design"
-			description={
-				Object.keys(learning).length > 0
-					? `Learning ${Object.keys(learning).length === 1 ? "1 item" : `${Object.keys(learning).length} items`}… ${Object.values(learning).findLast(Boolean) ?? ""}`
-					: "Reactions and edits teach the agent what you like; it looks at your references directly. Only approved memories reach its prompt."
-			}
+			title={t("Learn design")}
+			description={description}
 			actions={
 				<>
 					<Button variant="outline" className="h-9 rounded-full px-3.5 text-[13px] font-medium" onClick={() => setAdding({ paths: [], note: "" })}>
 						<ImagePlusIcon />
-						Add reference
+						{t("Add reference")}
 					</Button>
 					<Button variant="outline" className="h-9 rounded-full px-3.5 text-[13px] font-medium" onClick={() => setEditing({ ...blank, scope })}>
 						<PlusIcon />
-						New memory
+						{t("New memory")}
 					</Button>
 				</>
 			}
 		>
 			<div className="flex items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3.5">
 				<div className="min-w-0">
-					<div className="text-[15px] font-medium">{target ? targetName : "Your taste"}</div>
+					<div className="text-[15px] font-medium">{target ? targetName : t("Your taste")}</div>
 					<p className="mt-0.5 text-[13px] text-muted-foreground">
-						{target ? "Inspiration for this project only, such as a client's brand. It adds to your taste." : "Applies to every project."}
+						{target ? t("Inspiration for this project only, such as a client's brand. It adds to your taste.") : t("Applies to every project.")}
 					</p>
 				</div>
 				<Select value={target ?? "global"} onValueChange={(value) => setTarget(value === "global" ? null : String(value))}>
 					<SelectTrigger className="w-48 shrink-0">
-						<SelectValue>{target ? targetName : "All projects"}</SelectValue>
+						<SelectValue>{target ? targetName : t("All projects")}</SelectValue>
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value="global">All projects</SelectItem>
+						<SelectItem value="global">{t("All projects")}</SelectItem>
 						{projects.map((item) => (
 							<SelectItem key={item.id} value={item.id}>
 								{item.name}
@@ -221,7 +223,7 @@ export function LearnSettings() {
 			</div>
 
 			{pending.length > 0 && (
-				<Group title={`Suggestions · ${pending.length}`}>
+				<Group title={t("Suggestions · {count}", { count: pending.length })}>
 					<div className="grid grid-cols-2 gap-3">
 						{pending.map((memory) => (
 							<div
@@ -234,10 +236,15 @@ export function LearnSettings() {
 								</button>
 								<div className="mt-auto flex items-center gap-1">
 									<Badge variant="outline">{kinds[memory.kind]}</Badge>
-									<Button variant="ghost" size="icon-xs" aria-label="Reject" className="ml-auto" onClick={() => removeMemory(memory)}>
+									<Button variant="ghost" size="icon-xs" aria-label={t("Reject")} className="ml-auto" onClick={() => removeMemory(memory)}>
 										<XIcon />
 									</Button>
-									<Button variant="secondary" size="icon-xs" aria-label="Approve" onClick={() => saveMemory({ ...memory, status: "active" })}>
+									<Button
+										variant="secondary"
+										size="icon-xs"
+										aria-label={t("Approve")}
+										onClick={() => saveMemory({ ...memory, status: "active" })}
+									>
 										<CheckIcon />
 									</Button>
 								</div>
@@ -249,7 +256,7 @@ export function LearnSettings() {
 
 			{!target && (
 				<Group
-					title="Reactions"
+					title={t("Reactions")}
 					action={
 						<Button
 							variant="outline"
@@ -258,22 +265,24 @@ export function LearnSettings() {
 							onClick={() => learn("distill", { kind: "distill", signals: fresh.map((signal) => signal.id) })}
 						>
 							{"distill" in learning && <Spinner />}
-							Distill
+							{t("Distill")}
 						</Button>
 					}
 				>
 					<p className="text-[13px] text-muted-foreground">
 						{fresh.length === 0
-							? "Like or dislike a design on the canvas, or edit its classes, to collect reactions."
-							: `${fresh.length} new reactions to turn into suggestions.`}
+							? t("Like or dislike a design on the canvas, or edit its classes, to collect reactions.")
+							: t("{count} new reactions to turn into suggestions.", { count: fresh.length })}
 					</p>
 				</Group>
 			)}
 
-			<Group title="References">
+			<Group title={t("References")}>
 				{visibleReferences.length === 0 && (
 					<p className="text-[13px] text-muted-foreground">
-						{target ? "Add screenshots of this client's brand, sites or apps." : "Add screenshots, or bookmark designs you like on the canvas."}
+						{target
+							? t("Add screenshots of this client's brand, sites or apps.")
+							: t("Add screenshots, or bookmark designs you like on the canvas.")}
 					</p>
 				)}
 				<div className="grid grid-cols-3 gap-3">
@@ -297,16 +306,16 @@ export function LearnSettings() {
 									)}
 									{reference.files.length > 1 && (
 										<Badge variant="secondary" className="absolute right-1.5 bottom-1.5">
-											{reference.files.length} screens
+											{t("{count} screens", { count: reference.files.length })}
 										</Badge>
 									)}
 								</div>
 							</ContextMenuTrigger>
 							<ContextMenuContent className="w-44">
-								<ContextMenuItem onClick={() => setViewing(reference)}>Open</ContextMenuItem>
+								<ContextMenuItem onClick={() => setViewing(reference)}>{t("Open")}</ContextMenuItem>
 								<ContextMenuSeparator />
 								<ContextMenuItem variant="destructive" onClick={() => removeReference(reference)}>
-									Delete
+									{t("Delete")}
 								</ContextMenuItem>
 							</ContextMenuContent>
 						</ContextMenu>
@@ -314,8 +323,10 @@ export function LearnSettings() {
 				</div>
 			</Group>
 
-			<Group title={target ? "Memories" : "General taste"}>
-				{general.length === 0 && <p className="text-[13px] text-muted-foreground">Memories from reactions, edits and conversations land here.</p>}
+			<Group title={target ? t("Memories") : t("General taste")}>
+				{general.length === 0 && (
+					<p className="text-[13px] text-muted-foreground">{t("Memories from reactions, edits and conversations land here.")}</p>
+				)}
 				<div className="flex flex-col gap-0.5">{general.map(memoryRow)}</div>
 			</Group>
 
@@ -330,14 +341,14 @@ export function LearnSettings() {
 							}}
 						>
 							<DialogHeader>
-								<DialogTitle>{shownMemory.id ? shownMemory.name : "New memory"}</DialogTitle>
+								<DialogTitle>{shownMemory.id ? shownMemory.name : t("New memory")}</DialogTitle>
 								<DialogDescription>
-									The rule is the one line the agent sees in every prompt. It reads the details when it needs them.
+									{t("The rule is the one line the agent sees in every prompt. It reads the details when it needs them.")}
 								</DialogDescription>
 							</DialogHeader>
 							<FieldGroup>
 								<Field>
-									<FieldLabel htmlFor="memory-name">Name</FieldLabel>
+									<FieldLabel htmlFor="memory-name">{t("Name")}</FieldLabel>
 									<Input
 										id="memory-name"
 										required
@@ -346,18 +357,18 @@ export function LearnSettings() {
 									/>
 								</Field>
 								<Field>
-									<FieldLabel htmlFor="memory-description">Rule</FieldLabel>
+									<FieldLabel htmlFor="memory-description">{t("Rule")}</FieldLabel>
 									<Input
 										id="memory-description"
 										required
-										placeholder="Prefers 6-8px radii on cards and buttons"
+										placeholder={t("Prefers 6-8px radii on cards and buttons")}
 										value={shownMemory.description}
 										onChange={(event) => setEditing({ ...shownMemory, description: event.target.value })}
 									/>
 								</Field>
 								<div className="grid grid-cols-2 gap-3">
 									<Field>
-										<FieldLabel>Kind</FieldLabel>
+										<FieldLabel>{t("Kind")}</FieldLabel>
 										<Select value={shownMemory.kind} onValueChange={(kind) => setEditing({ ...shownMemory, kind: kind as MemoryKind })}>
 											<SelectTrigger className="w-full">
 												<SelectValue>{kinds[shownMemory.kind]}</SelectValue>
@@ -373,7 +384,7 @@ export function LearnSettings() {
 									</Field>
 								</div>
 								<Field>
-									<FieldLabel htmlFor="memory-body">Details</FieldLabel>
+									<FieldLabel htmlFor="memory-body">{t("Details")}</FieldLabel>
 									<Textarea
 										id="memory-body"
 										rows={6}
@@ -386,12 +397,12 @@ export function LearnSettings() {
 							<DialogFooter>
 								{shownMemory.id && (
 									<Button type="button" variant="outline" className="mr-auto" onClick={() => removeMemory(shownMemory)}>
-										Delete
+										{t("Delete")}
 									</Button>
 								)}
 								<Button type="submit" disabled={saving}>
 									{saving && <Spinner />}
-									Save
+									{t("Save")}
 								</Button>
 							</DialogFooter>
 						</form>
@@ -404,7 +415,8 @@ export function LearnSettings() {
 					{shownViewing && (
 						<>
 							<DialogTitle className="truncate pr-8 text-sm">
-								{shownViewing.note || (shownViewing.files.length > 1 ? `${shownViewing.files.length} screens` : "Reference")}
+								{shownViewing.note ||
+									(shownViewing.files.length > 1 ? t("{count} screens", { count: shownViewing.files.length }) : t("Reference"))}
 							</DialogTitle>
 							<div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
 								{shownViewing.files
@@ -429,10 +441,11 @@ export function LearnSettings() {
 					{shownReference && (
 						<form className="flex flex-col gap-4" onSubmit={addReference}>
 							<DialogHeader>
-								<DialogTitle>Add a reference</DialogTitle>
+								<DialogTitle>{t("Add a reference")}</DialogTitle>
 								<DialogDescription>
-									One or more screens of a design you like, such as several pages of one site. The agent looks at them directly when a design
-									fits their style.
+									{t(
+										"One or more screens of a design you like, such as several pages of one site. The agent looks at them directly when a design fits their style.",
+									)}
 								</DialogDescription>
 							</DialogHeader>
 							<div className="grid grid-cols-3 gap-2">
@@ -441,7 +454,7 @@ export function LearnSettings() {
 										<img src={convertFileSrc(path)} alt="" className="aspect-4/3 w-full rounded-lg border object-cover" />
 										<button
 											type="button"
-											aria-label="Remove screen"
+											aria-label={t("Remove screen")}
 											onClick={() => setAdding({ ...shownReference, paths: shownReference.paths.filter((item) => item !== path) })}
 											className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border bg-popover text-muted-foreground opacity-0 transition-opacity group-hover/screen:opacity-100 hover:text-foreground"
 										>
@@ -454,7 +467,7 @@ export function LearnSettings() {
 									onClick={async () => {
 										const picked = await openFile({
 											multiple: true,
-											filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+											filters: [{ name: t("Images"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
 										});
 										if (!picked) return;
 										await api.allowPreview(picked);
@@ -463,16 +476,16 @@ export function LearnSettings() {
 									className="flex aspect-4/3 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
 								>
 									<ImagePlusIcon className="size-4" />
-									{shownReference.paths.length === 0 ? "Add screens" : "Add more"}
+									{shownReference.paths.length === 0 ? t("Add screens") : t("Add more")}
 								</button>
 							</div>
 
 							<Field>
-								<FieldLabel htmlFor="reference-note">What do you like about it?</FieldLabel>
+								<FieldLabel htmlFor="reference-note">{t("What do you like about it?")}</FieldLabel>
 								<Textarea
 									id="reference-note"
 									rows={3}
-									placeholder="The calm type scale and the generous spacing"
+									placeholder={t("The calm type scale and the generous spacing")}
 									value={shownReference.note}
 									onChange={(event) => setAdding({ ...shownReference, note: event.target.value })}
 								/>
@@ -480,7 +493,7 @@ export function LearnSettings() {
 							<DialogFooter>
 								<Button type="submit" disabled={saving || shownReference.paths.length === 0}>
 									{saving && <Spinner />}
-									Add reference
+									{t("Add reference")}
 								</Button>
 							</DialogFooter>
 						</form>

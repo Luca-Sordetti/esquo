@@ -53,6 +53,7 @@ import {
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { api, type Checkpoint } from "@/lib/api";
 import { pageOf, useStore } from "@/lib/store";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type View = { x: number; y: number; zoom: number };
@@ -60,13 +61,13 @@ type View = { x: number; y: number; zoom: number };
 export const views = new Map<string, View>();
 
 export const visions = {
-	none: { label: "Normal vision", filter: undefined },
-	protanopia: { label: "Protanopia", filter: "url(#vision-protanopia)" },
-	deuteranopia: { label: "Deuteranopia", filter: "url(#vision-deuteranopia)" },
-	tritanopia: { label: "Tritanopia", filter: "url(#vision-tritanopia)" },
-	achromatopsia: { label: "Achromatopsia", filter: "grayscale(1)" },
-	blurred: { label: "Blurred vision", filter: "blur(3px)" },
-	contrast: { label: "Low contrast", filter: "contrast(0.5) brightness(1.15)" },
+	none: { label: t("Normal vision"), filter: undefined },
+	protanopia: { label: t("Protanopia"), filter: "url(#vision-protanopia)" },
+	deuteranopia: { label: t("Deuteranopia"), filter: "url(#vision-deuteranopia)" },
+	tritanopia: { label: t("Tritanopia"), filter: "url(#vision-tritanopia)" },
+	achromatopsia: { label: t("Achromatopsia"), filter: "grayscale(1)" },
+	blurred: { label: t("Blurred vision"), filter: "blur(3px)" },
+	contrast: { label: t("Low contrast"), filter: "contrast(0.5) brightness(1.15)" },
 } satisfies Record<string, { label: string; filter: string | undefined }>;
 
 export type Vision = keyof typeof visions;
@@ -1053,19 +1054,19 @@ export function Canvas() {
 					{count > 0 && (
 						<>
 							<DropdownMenuGroup>
-								<DropdownMenuLabel>{count === 1 ? "1 selected" : `${count} selected`}</DropdownMenuLabel>
+								<DropdownMenuLabel>{count === 1 ? t("1 selected") : t("{count} selected", { count })}</DropdownMenuLabel>
 								<DropdownMenuItem disabled={count !== 1} onClick={previewScreen}>
 									<PlayIcon />
-									Preview
+									{t("Preview")}
 								</DropdownMenuItem>
 								<DropdownMenuItem disabled={count !== 1} onClick={viewOnPhone}>
 									<QrCodeIcon />
-									View on phone
+									{t("View on phone")}
 								</DropdownMenuItem>
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger>
 										<CopyIcon />
-										Copy as
+										{t("Copy as")}
 									</DropdownMenuSubTrigger>
 									<DropdownMenuSubContent className="w-48">
 										<DropdownMenuItem disabled={count !== 1} onClick={copySelection}>
@@ -1080,7 +1081,7 @@ export function Canvas() {
 											<>
 												<DropdownMenuSeparator />
 												<DropdownMenuGroup>
-													<DropdownMenuLabel>Code</DropdownMenuLabel>
+													<DropdownMenuLabel>{t("Code")}</DropdownMenuLabel>
 													<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", false)}>React</DropdownMenuItem>
 													<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", false)}>Vue</DropdownMenuItem>
 													<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", false)}>HTML</DropdownMenuItem>
@@ -1092,7 +1093,7 @@ export function Canvas() {
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger>
 										<DownloadIcon />
-										Export as
+										{t("Export as")}
 									</DropdownMenuSubTrigger>
 									<DropdownMenuSubContent className="w-48">
 										<DropdownMenuItem onClick={() => exportSelection("png")}>
@@ -1106,18 +1107,18 @@ export function Canvas() {
 										<DropdownMenuItem onClick={() => exportSelection("svg")}>SVG</DropdownMenuItem>
 										{pdfTargets.length > 0 && (
 											<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
-												{pdfTargets === slides ? "PDF (all slides)" : "PDF"}
+												{pdfTargets === slides ? t("PDF (all slides)") : "PDF"}
 											</DropdownMenuItem>
 										)}
 										{filmable.length > 0 && filmable.length === count && (
-											<DropdownMenuItem onClick={() => setFilming(filmable)}>Video…</DropdownMenuItem>
+											<DropdownMenuItem onClick={() => setFilming(filmable)}>{t("Video…")}</DropdownMenuItem>
 										)}
-										{store.frames.length > 0 && <DropdownMenuItem onClick={exportStoreShots}>Store screenshots…</DropdownMenuItem>}
+										{store.frames.length > 0 && <DropdownMenuItem onClick={exportStoreShots}>{t("Store screenshots…")}</DropdownMenuItem>}
 										{versionRoot && (
 											<>
 												<DropdownMenuSeparator />
 												<DropdownMenuGroup>
-													<DropdownMenuLabel>Code to folder</DropdownMenuLabel>
+													<DropdownMenuLabel>{t("Code to folder")}</DropdownMenuLabel>
 													<DropdownMenuItem onClick={() => exportCode(versionRoot, "react", true)}>React…</DropdownMenuItem>
 													<DropdownMenuItem onClick={() => exportCode(versionRoot, "vue", true)}>Vue…</DropdownMenuItem>
 													<DropdownMenuItem onClick={() => exportCode(versionRoot, "html", true)}>HTML…</DropdownMenuItem>
@@ -1129,52 +1130,52 @@ export function Canvas() {
 								{versionRoot && (
 									<DropdownMenuItem onClick={() => checkAccessibility(versionRoot)}>
 										<AccessibilityIcon />
-										Check accessibility
+										{t("Check accessibility")}
 									</DropdownMenuItem>
 								)}
 								{versionRoot && (
 									<DropdownMenuItem onClick={() => checkConsistency(versionRoot)}>
 										<RulerIcon />
-										Check consistency
+										{t("Check consistency")}
 									</DropdownMenuItem>
 								)}
 								{versionRoot && (
 									<DropdownMenuItem disabled={running} onClick={() => designStates(versionRoot)}>
 										<CopyPlusIcon />
-										Design states
+										{t("Design states")}
 									</DropdownMenuItem>
 								)}
 								{filmable.length > 0 && filmable.length === count && (
 									<DropdownMenuItem disabled={running} onClick={() => setMarketing(filmable)}>
 										<SmartphoneIcon />
-										Store screenshots…
+										{t("Store screenshots…")}
 									</DropdownMenuItem>
 								)}
 								{store.sources.length > 0 && (
 									<DropdownMenuItem onClick={refreshStoreShots}>
 										<RefreshCwIcon />
-										Refresh store screenshots
+										{t("Refresh store screenshots")}
 									</DropdownMenuItem>
 								)}
 								{translatable.length > 0 && translatable.length === count && (
 									<DropdownMenuItem disabled={running} onClick={() => setTranslating(translatable)}>
 										<LanguagesIcon />
-										Translate…
+										{t("Translate…")}
 									</DropdownMenuItem>
 								)}
 								{menu.open && imageTarget() && (
 									<DropdownMenuSub>
 										<DropdownMenuSubTrigger>
 											<ImageIcon />
-											Image
+											{t("Image")}
 										</DropdownMenuSubTrigger>
 										<DropdownMenuSubContent className="w-48">
-											<DropdownMenuItem onClick={() => editImage("remove-background")}>Remove background</DropdownMenuItem>
-											<DropdownMenuItem onClick={() => editImage("variations")}>Variations…</DropdownMenuItem>
-											<DropdownMenuItem onClick={vectorizeImage}>Vectorize</DropdownMenuItem>
+											<DropdownMenuItem onClick={() => editImage("remove-background")}>{t("Remove background")}</DropdownMenuItem>
+											<DropdownMenuItem onClick={() => editImage("variations")}>{t("Variations…")}</DropdownMenuItem>
+											<DropdownMenuItem onClick={vectorizeImage}>{t("Vectorize")}</DropdownMenuItem>
 											<DropdownMenuSeparator />
 											<DropdownMenuGroup>
-												<DropdownMenuLabel>Extend to</DropdownMenuLabel>
+												<DropdownMenuLabel>{t("Extend to")}</DropdownMenuLabel>
 												{IMAGE_ASPECTS.map((aspect) => (
 													<DropdownMenuItem key={aspect} onClick={() => editImage("extend", aspect)}>
 														{aspect}
@@ -1196,14 +1197,14 @@ export function Canvas() {
 									>
 										<DropdownMenuSubTrigger>
 											<HistoryIcon />
-											Version history
+											{t("Version history")}
 										</DropdownMenuSubTrigger>
 										<DropdownMenuSubContent className="w-72">
-											{versions === null && <DropdownMenuItem disabled>Loading…</DropdownMenuItem>}
-											{versions?.length === 0 && <DropdownMenuItem disabled>No earlier versions</DropdownMenuItem>}
+											{versions === null && <DropdownMenuItem disabled>{t("Loading…")}</DropdownMenuItem>}
+											{versions?.length === 0 && <DropdownMenuItem disabled>{t("No earlier versions")}</DropdownMenuItem>}
 											{versions?.map((version) => (
 												<DropdownMenuItem key={version.id} onClick={() => setComparison({ root: versionRoot, version })}>
-													<span className="min-w-0 flex-1 truncate">Before “{version.label}”</span>
+													<span className="min-w-0 flex-1 truncate">{t("Before “{label}”", { label: version.label })}</span>
 													<DropdownMenuShortcut>
 														{new Date(version.created * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
 													</DropdownMenuShortcut>
@@ -1219,16 +1220,16 @@ export function Canvas() {
 					{count === 0 && pdfTargets.length > 0 && (
 						<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
 							<DownloadIcon />
-							{pdfTargets === slides ? "Export slides as PDF" : "Export as PDF"}
+							{pdfTargets === slides ? t("Export slides as PDF") : t("Export as PDF")}
 						</DropdownMenuItem>
 					)}
 					<DropdownMenuItem disabled={tidyTargets.length < 2} onClick={() => tidyUp(tidyTargets)}>
 						<LayoutGridIcon />
-						{tidyTargets === roots ? "Tidy up page" : "Tidy up selection"}
+						{tidyTargets === roots ? t("Tidy up page") : t("Tidy up selection")}
 					</DropdownMenuItem>
 					<DropdownMenuItem disabled={gridTargets.length === 0} onClick={() => toggleLayoutGrid(gridTargets)}>
 						<Columns3Icon />
-						{gridShown(gridTargets) ? "Hide layout grid" : "Show layout grid"}
+						{gridShown(gridTargets) ? t("Hide layout grid") : t("Show layout grid")}
 						<DropdownMenuShortcut>⌃G</DropdownMenuShortcut>
 					</DropdownMenuItem>
 					{count > 0 && (
@@ -1236,7 +1237,7 @@ export function Canvas() {
 							<DropdownMenuSeparator />
 							<DropdownMenuItem variant="destructive" onClick={deleteSelection}>
 								<Trash2Icon />
-								Delete
+								{t("Delete")}
 								<DropdownMenuShortcut>⌫</DropdownMenuShortcut>
 							</DropdownMenuItem>
 						</>
@@ -1253,13 +1254,13 @@ export function Canvas() {
 						className="pointer-events-auto absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-xs font-medium text-black shadow-sm"
 						style={{ background: agentColors[(followed?.slot ?? 0) % agentColors.length].css }}
 					>
-						Following {followed?.label ?? "the agent"}
+						{followed?.label ? t("Following {name}", { name: followed.label }) : t("Following the agent")}
 						<button
 							type="button"
 							className="rounded-full bg-black/10 px-2 py-0.5 hover:bg-black/20"
 							onClick={() => useStore.setState({ following: null })}
 						>
-							Stop
+							{t("Stop")}
 						</button>
 					</div>
 				</div>
@@ -1271,13 +1272,13 @@ export function Canvas() {
 						className="pointer-events-auto absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-xs font-medium text-white shadow-sm"
 						style={{ background: peerColor(leaderId) }}
 					>
-						Following {leader?.name ?? "Guest"}
+						{t("Following {name}", { name: leader?.name ?? t("Guest") })}
 						<button
 							type="button"
 							className="rounded-full bg-white/20 px-2 py-0.5 hover:bg-white/30"
 							onClick={() => useCollab.setState({ following: null })}
 						>
-							Stop
+							{t("Stop")}
 						</button>
 					</div>
 				</div>
@@ -1286,25 +1287,25 @@ export function Canvas() {
 			{roots.length === 0 && (
 				<Empty className="pointer-events-none absolute inset-0">
 					<EmptyHeader>
-						<EmptyTitle>An empty canvas</EmptyTitle>
-						<EmptyDescription>Describe a landing page, an app screen, a dashboard or a deck in the agent panel.</EmptyDescription>
+						<EmptyTitle>{t("An empty canvas")}</EmptyTitle>
+						<EmptyDescription>{t("Describe a landing page, an app screen, a dashboard or a deck in the agent panel.")}</EmptyDescription>
 					</EmptyHeader>
 				</Empty>
 			)}
 
 			<DropdownMenu>
 				<DropdownMenuTrigger
-					aria-label={`Current page: ${currentPage.name}`}
+					aria-label={t("Current page: {name}", { name: currentPage.name })}
 					className="absolute top-3 left-4 z-10 flex h-9 transform-gpu max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border bg-background pr-2.5 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
 				>
 					<FileIcon className="size-4 shrink-0 text-muted-foreground" />
 					<span className="truncate font-medium">{currentPage.name}</span>
-					<span className="shrink-0 text-muted-foreground">{roots.length === 1 ? "1 frame" : `${roots.length} frames`}</span>
+					<span className="shrink-0 text-muted-foreground">{roots.length === 1 ? t("1 frame") : t("{count} frames", { count: roots.length })}</span>
 					<ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="start" className="w-56">
 					<DropdownMenuGroup>
-						<DropdownMenuLabel>Pages</DropdownMenuLabel>
+						<DropdownMenuLabel>{t("Pages")}</DropdownMenuLabel>
 						{snapshot.pages.map((item) => (
 							<DropdownMenuItem key={item.id} onClick={() => setPage(item.id)}>
 								<FileIcon />
@@ -1329,9 +1330,9 @@ export function Canvas() {
 					variant="ghost"
 					size="icon-sm"
 					className={cn("rounded-full text-muted-foreground", commenting && "bg-selected text-selected-foreground")}
-					aria-label="Comment (C)"
+					aria-label={t("Comment (C)")}
 					aria-pressed={commenting}
-					title="Comment (C)"
+					title={t("Comment (C)")}
 					onClick={() => toggleComments()}
 				>
 					<MessageSquarePlusIcon />
@@ -1340,9 +1341,9 @@ export function Canvas() {
 					variant="ghost"
 					size="icon-sm"
 					className={cn("rounded-full text-muted-foreground", flows && "bg-selected text-selected-foreground")}
-					aria-label="Show prototype links"
+					aria-label={t("Show prototype links")}
 					aria-pressed={flows}
-					title="Show prototype links"
+					title={t("Show prototype links")}
 					onClick={toggleFlows}
 				>
 					<LinkIcon />
@@ -1354,8 +1355,8 @@ export function Canvas() {
 								variant="ghost"
 								size="icon-sm"
 								className={cn("rounded-full text-muted-foreground", vision !== "none" && "bg-selected text-selected-foreground")}
-								aria-label="Vision simulation"
-								title="Vision simulation"
+								aria-label={t("Vision simulation")}
+								title={t("Vision simulation")}
 							/>
 						}
 					>
@@ -1363,7 +1364,7 @@ export function Canvas() {
 					</DropdownMenuTrigger>
 					<DropdownMenuContent side="top" align="end" className="w-48">
 						<DropdownMenuRadioGroup value={vision} onValueChange={changeVision}>
-							<DropdownMenuLabel>Simulate</DropdownMenuLabel>
+							<DropdownMenuLabel>{t("Simulate")}</DropdownMenuLabel>
 							{(Object.keys(visions) as Vision[]).map((key) => (
 								<DropdownMenuRadioItem key={key} value={key}>
 									{visions[key].label}
@@ -1373,15 +1374,15 @@ export function Canvas() {
 					</DropdownMenuContent>
 				</DropdownMenu>
 				<span className="mx-0.5 h-4 w-px bg-border" />
-				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomAt(0.8)}>
+				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label={t("Zoom out")} onClick={() => zoomAt(0.8)}>
 					<MinusIcon />
 				</Button>
 				<span ref={percent} className="w-11 text-center tabular-nums" />
-				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>
+				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label={t("Zoom in")} onClick={() => zoomAt(1.25)}>
 					<PlusIcon />
 				</Button>
 				<span className="mx-0.5 h-4 w-px bg-border" />
-				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom to fit" onClick={fit}>
+				<Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label={t("Zoom to fit")} onClick={fit}>
 					<ScanIcon />
 				</Button>
 			</div>

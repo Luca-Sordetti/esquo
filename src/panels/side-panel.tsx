@@ -23,9 +23,10 @@ import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type PropDef, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const ICON_SETS = [
-	{ id: "", label: "All" },
+	{ id: "", label: t("All") },
 	{ id: "lucide", label: "Lucide" },
 	{ id: "tabler", label: "Tabler" },
 	{ id: "ph", label: "Phosphor" },
@@ -49,7 +50,7 @@ function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
 				api
 					.searchIcons(search, set || undefined)
 					.then((found) => !stale && setIcons(found))
-					.catch((error) => toast.add({ title: "Could not search icons", description: errorMessage(error), type: "error" })),
+					.catch((error) => toast.add({ title: t("Could not search icons"), description: errorMessage(error), type: "error" })),
 			250,
 		);
 		return () => {
@@ -62,11 +63,11 @@ function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger render={<Button variant="outline" size="sm" />}>
 				<SmileIcon />
-				Icon
+				{t("Icon")}
 			</PopoverTrigger>
 			<PopoverContent align="start" className="w-80 gap-0 p-0">
 				<div className="flex flex-col gap-2 p-2">
-					<Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search icons" className="h-8" />
+					<Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search icons")} className="h-8" />
 					<div className="flex flex-wrap gap-1">
 						{ICON_SETS.map((option) => (
 							<button
@@ -86,7 +87,7 @@ function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
 				<div className="h-72 overflow-y-auto px-2 pb-2">
 					{icons.length === 0 && (
 						<p className="px-1 py-1.5 text-sm text-muted-foreground">
-							{query.trim() ? "No icons found." : "Type to search Iconify's open source icon sets."}
+							{query.trim() ? t("No icons found.") : t("Type to search Iconify's open source icon sets.")}
 						</p>
 					)}
 					<div className="grid grid-cols-7 gap-1">
@@ -118,6 +119,7 @@ function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
 const PALETTE =
 	/^(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+$|^(white|black|transparent|current|inherit)$|^\[(#|rgb|hsl|oklch|color)/;
 const COLOR_PREFIXES: Record<string, string> = { Color: "text", Background: "bg", Border: "border" };
+const COLOR_INPUTS: Record<string, string> = { Color: t("Color color"), Background: t("Background color"), Border: t("Border color") };
 
 function ComputedStyles({ id, part, className, onChange }: { id: string; part: string | null; className: string; onChange: (value: string) => void }) {
 	const colorTokens = useStore((state) =>
@@ -156,11 +158,11 @@ function ComputedStyles({ id, part, className, onChange }: { id: string; part: s
 
 	return groups.map((group) => (
 		<section key={group.title} className="flex flex-col gap-2">
-			<h3 className="text-[13px] font-medium text-muted-foreground">{group.title}</h3>
+			<h3 className="text-[13px] font-medium text-muted-foreground">{t(group.title)}</h3>
 			<dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
 				{group.rows.map((row) => (
 					<div key={row.label} className="contents">
-						<dt className="text-muted-foreground">{row.label}</dt>
+						<dt className="text-muted-foreground">{t(row.label)}</dt>
 						<dd className="flex min-w-0 items-center gap-1.5 font-mono select-text">
 							{row.swatch && !COLOR_PREFIXES[row.label] && (
 								<span className="size-3 shrink-0 rounded-sm ring-1 ring-border" style={{ background: row.swatch }} />
@@ -169,7 +171,7 @@ function ComputedStyles({ id, part, className, onChange }: { id: string; part: s
 								<label className="relative size-3 shrink-0 cursor-pointer rounded-sm ring-1 ring-border" style={{ background: row.swatch }}>
 									<input
 										type="color"
-										aria-label={`${row.label} color`}
+										aria-label={COLOR_INPUTS[row.label]}
 										defaultValue={row.value.slice(0, 7).toLowerCase()}
 										onChange={(event) => {
 											const prefix = COLOR_PREFIXES[row.label];
@@ -214,19 +216,19 @@ function Inspector() {
 	if (selection.length > 1) {
 		return (
 			<div className="flex flex-col gap-3 px-3">
-				<p className="flex h-9 items-center text-sm">{selection.length} layers selected</p>
+				<p className="flex h-9 items-center text-sm">{t("{count} layers selected", { count: selection.length })}</p>
 				<div className="flex flex-wrap gap-1.5">
 					<Button variant="outline" size="sm" onClick={() => exportSelection("png")}>
 						<DownloadIcon />
-						Export PNG
+						{t("Export PNG")}
 					</Button>
 					<Button variant="outline" size="sm" onClick={() => exportSelection("jpeg")}>
 						<DownloadIcon />
-						Export JPG
+						{t("Export JPG")}
 					</Button>
 					<Button variant="ghost" size="sm" className="text-destructive" onClick={deleteSelection}>
 						<Trash2Icon />
-						Delete
+						{t("Delete")}
 					</Button>
 				</div>
 			</div>
@@ -234,7 +236,7 @@ function Inspector() {
 	}
 
 	if (!node || !instance || !project || !selected)
-		return <p className="flex h-9 items-center px-3 text-sm text-muted-foreground">Select a layer to inspect it.</p>;
+		return <p className="flex h-9 items-center px-3 text-sm text-muted-foreground">{t("Select a layer to inspect it.")}</p>;
 
 	const component = instance.tag === "instance" ? snapshot.nodes.get(instance.component ?? "") : undefined;
 	const definition = (component?.props ?? {}) as Record<string, PropDef>;
@@ -249,7 +251,11 @@ function Inspector() {
 		const root = snapshot.nodes.get(id);
 		return root && isFixed(root) ? [{ id, name: root.name || id }] : [];
 	});
-	const linkLabels: Record<string, string> = { none: "No link", back: "Back", ...Object.fromEntries(screens.map((screen) => [screen.id, screen.name])) };
+	const linkLabels: Record<string, string> = {
+		none: t("No link"),
+		back: t("Back"),
+		...Object.fromEntries(screens.map((screen) => [screen.id, screen.name])),
+	};
 
 	const setLink = (value: string) => {
 		const target = value === "none" ? null : value;
@@ -274,7 +280,7 @@ function Inspector() {
 	async function insertIcon(name: string) {
 		if (!node) return;
 		const svg = await api.iconSvg(name).catch((error) => {
-			toast.add({ title: "Could not load the icon", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not load the icon"), description: errorMessage(error), type: "error" });
 			return null;
 		});
 		const element = svg && new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
@@ -292,7 +298,7 @@ function Inspector() {
 	async function apply(op: Op) {
 		if (!project) return;
 		const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-		for (const failed of report.failed) toast.add({ title: "Could not apply the change", description: failed.error, type: "error" });
+		for (const failed of report.failed) toast.add({ title: t("Could not apply the change"), description: failed.error, type: "error" });
 	}
 
 	return (
@@ -304,11 +310,13 @@ function Inspector() {
 				<Badge variant="outline" className="font-mono">
 					{node.tag}
 				</Badge>
-				<span className="truncate font-mono text-xs text-muted-foreground">{part ? `in ${instance.name || "component instance"}` : node.id}</span>
+				<span className="truncate font-mono text-xs text-muted-foreground">
+					{part ? t("in {name}", { name: instance.name || t("component instance") }) : node.id}
+				</span>
 			</div>
 			{Object.keys(definition).length > 0 && (
 				<section className="flex flex-col gap-3">
-					<h3 className="text-[13px] font-medium text-muted-foreground">{component?.name || "Component"} props</h3>
+					<h3 className="text-[13px] font-medium text-muted-foreground">{t("{name} props", { name: component?.name || t("Component") })}</h3>
 					{Object.entries(definition).map(([name, prop]) => {
 						const value = values[name] ?? prop.default;
 						if (prop.type === "boolean")
@@ -351,7 +359,7 @@ function Inspector() {
 			)}
 			{node.kind === "component" && node.props && (
 				<section className="flex flex-col gap-2">
-					<h3 className="text-[13px] font-medium text-muted-foreground">Props</h3>
+					<h3 className="text-[13px] font-medium text-muted-foreground">{t("Props")}</h3>
 					<dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
 						{Object.entries(node.props as Record<string, PropDef>).map(([name, prop]) => (
 							<div key={name} className="contents">
@@ -365,7 +373,7 @@ function Inspector() {
 			<FieldGroup>
 				{node.kind && (
 					<Field>
-						<FieldLabel htmlFor="node-name">Name</FieldLabel>
+						<FieldLabel htmlFor="node-name">{t("Name")}</FieldLabel>
 						<Textarea
 							id="node-name"
 							rows={1}
@@ -376,7 +384,7 @@ function Inspector() {
 				)}
 				{node.tag !== "instance" && (
 					<Field>
-						<FieldLabel htmlFor="node-class">Classes</FieldLabel>
+						<FieldLabel htmlFor="node-class">{t("Classes")}</FieldLabel>
 						<Textarea
 							id="node-class"
 							rows={5}
@@ -388,7 +396,7 @@ function Inspector() {
 				)}
 				{node.tag !== "instance" && (patch?.text !== undefined || node.text !== undefined || node.children.length === 0) && (
 					<Field>
-						<FieldLabel htmlFor="node-text">Text</FieldLabel>
+						<FieldLabel htmlFor="node-text">{t("Text")}</FieldLabel>
 						<Textarea
 							id="node-text"
 							rows={3}
@@ -400,14 +408,14 @@ function Inspector() {
 				)}
 				{node.tag !== "instance" && !node.kind && (
 					<Field>
-						<FieldLabel>Link to</FieldLabel>
+						<FieldLabel>{t("Link to")}</FieldLabel>
 						<Select value={link} onValueChange={(value) => value !== link && setLink(String(value))}>
 							<SelectTrigger className="w-full">
 								<SelectValue>{linkLabels[link] ?? link}</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="none">No link</SelectItem>
-								<SelectItem value="back">Back</SelectItem>
+								<SelectItem value="none">{t("No link")}</SelectItem>
+								<SelectItem value="back">{t("Back")}</SelectItem>
 								{screens.map((screen) => (
 									<SelectItem key={screen.id} value={screen.id}>
 										{screen.name}
@@ -433,13 +441,13 @@ function Inspector() {
 			{node.tag !== "instance" && <ComputedStyles id={selected} part={part} className={className} onChange={(value) => change("class", value)} />}
 			{imageTarget() && (
 				<section className="flex flex-col gap-2">
-					<h3 className="text-[13px] font-medium text-muted-foreground">Image</h3>
+					<h3 className="text-[13px] font-medium text-muted-foreground">{t("Image")}</h3>
 					<div className="flex flex-wrap gap-1.5">
 						<Button variant="outline" size="sm" onClick={() => editImage("remove-background")}>
-							Remove background
+							{t("Remove background")}
 						</Button>
 						<Button variant="outline" size="sm" onClick={() => editImage("variations")}>
-							Variations…
+							{t("Variations…")}
 						</Button>
 						<Button
 							variant="outline"
@@ -451,10 +459,10 @@ function Inspector() {
 							}}
 						>
 							{vectorizing && <Spinner />}
-							Vectorize
+							{t("Vectorize")}
 						</Button>
 						<DropdownMenu>
-							<DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>Extend…</DropdownMenuTrigger>
+							<DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>{t("Extend…")}</DropdownMenuTrigger>
 							<DropdownMenuContent className="w-32">
 								{IMAGE_ASPECTS.map((aspect) => (
 									<DropdownMenuItem key={aspect} onClick={() => editImage("extend", aspect)}>
@@ -470,11 +478,11 @@ function Inspector() {
 				{!part && node.tag !== "instance" && !node.text && <IconPicker onPick={insertIcon} />}
 				<Button variant="outline" size="sm" onClick={() => setSignalDraft({ nodeId: node.id, verdict: "like" })}>
 					<ThumbsUpIcon />
-					Like
+					{t("Like")}
 				</Button>
 				<Button variant="outline" size="sm" onClick={() => setSignalDraft({ nodeId: node.id, verdict: "dislike" })}>
 					<ThumbsDownIcon />
-					Dislike
+					{t("Dislike")}
 				</Button>
 				<Button
 					variant="outline"
@@ -482,12 +490,12 @@ function Inspector() {
 					onClick={() =>
 						api.addReferenceNode(project.id, node.id, "").then(() => {
 							useStore.setState((state) => ({ tasteVersion: state.tasteVersion + 1 }));
-							toast.add({ title: "Saved as a reference", type: "success" });
+							toast.add({ title: t("Saved as a reference"), type: "success" });
 						})
 					}
 				>
 					<BookmarkPlusIcon />
-					Reference
+					{t("Reference")}
 				</Button>
 				{!part && (
 					<Button
@@ -497,7 +505,7 @@ function Inspector() {
 						onClick={() => apply({ op: "delete", id: node.id }).then(() => useStore.getState().select(null))}
 					>
 						<Trash2Icon />
-						Delete
+						{t("Delete")}
 					</Button>
 				)}
 			</div>
@@ -515,7 +523,7 @@ export function SidePanel({ open }: { open: boolean }) {
 
 	return (
 		<aside
-			aria-label="Project panel"
+			aria-label={t("Project panel")}
 			inert={!open}
 			className={cn(
 				"flex shrink-0 overflow-hidden bg-background transition-[width,border-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
@@ -526,9 +534,9 @@ export function SidePanel({ open }: { open: boolean }) {
 				<Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="min-h-0 flex-1 gap-0">
 					<div className="flex h-14 shrink-0 items-center px-3">
 						<TabsList className="w-full">
-							<TabsTrigger value="layers">Layers</TabsTrigger>
-							<TabsTrigger value="design">Design</TabsTrigger>
-							<TabsTrigger value="inspect">Inspect</TabsTrigger>
+							<TabsTrigger value="layers">{t("Layers")}</TabsTrigger>
+							<TabsTrigger value="design">{t("Design")}</TabsTrigger>
+							<TabsTrigger value="inspect">{t("Inspect")}</TabsTrigger>
 						</TabsList>
 					</div>
 					<TabsContent value="layers" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4 animate-in fade-in-0 duration-200">
@@ -549,7 +557,7 @@ export function SidePanel({ open }: { open: boolean }) {
 					>
 						<MousePointerClickIcon className="size-4 shrink-0" />
 						<span className="min-w-0 truncate">
-							<span className="font-medium text-foreground">{name} selected</span> · Ask the agent or inspect it
+							<span className="font-medium text-foreground">{t("{name} selected", { name })}</span> · {t("Ask the agent or inspect it")}
 						</span>
 					</button>
 				)}

@@ -5,13 +5,14 @@ import { canvasWidth, capture, isResponsive, MOBILE_HEIGHT, pointer } from "@/ca
 import { svgToHtml } from "@/canvas/svg-html";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type NodeInput, type Op } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { pageOf, useStore } from "@/lib/store";
 
 export async function deleteSelection() {
 	const { project, snapshot, selection, part, select } = useStore.getState();
 	if (!project || selection.length === 0) return;
 	if (part) {
-		toast.add({ title: "This element belongs to a component", description: "Edit the component itself to remove it.", type: "error" });
+		toast.add({ title: t("This element belongs to a component"), description: t("Edit the component itself to remove it."), type: "error" });
 		return;
 	}
 	const picked = new Set(selection);
@@ -29,7 +30,7 @@ export async function deleteSelection() {
 			ids.map((id) => ({ op: "delete", id })),
 		)
 		.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-	for (const failed of report.failed) toast.add({ title: "Could not delete", description: failed.error, type: "error" });
+	for (const failed of report.failed) toast.add({ title: t("Could not delete"), description: failed.error, type: "error" });
 	select(null);
 }
 
@@ -42,7 +43,7 @@ export function copyFrames() {
 	const marker = ids.map((id) => snapshot.nodes.get(id)?.name || id).join("\n");
 	copied = { project: project.id, ids, marker };
 	writeText(marker).catch(() => {});
-	toast.add({ title: ids.length === 1 ? "Frame copied" : `${ids.length} frames copied`, type: "success" });
+	toast.add({ title: ids.length === 1 ? t("Frame copied") : t("{count} frames copied", { count: ids.length }), type: "success" });
 	return true;
 }
 
@@ -56,7 +57,7 @@ export async function pasteFrames() {
 		selectMany(ids);
 		if (ids[0] && !point) useStore.setState({ reveal: { id: ids[0], at: Date.now() } });
 	} catch (error) {
-		toast.add({ title: "Could not paste", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not paste"), description: errorMessage(error), type: "error" });
 	}
 	return true;
 }
@@ -80,7 +81,7 @@ export async function exportSelection(format: "png" | "jpeg" | "svg") {
 			if (!path) return;
 			paths = [path];
 		} else {
-			const folder = await open({ directory: true, title: `Export ${files.length} items` });
+			const folder = await open({ directory: true, title: t("Export {count} items", { count: files.length }) });
 			if (typeof folder !== "string") return;
 			paths = files.map((file) => `${folder}/${file.name}`);
 		}
@@ -98,9 +99,12 @@ export async function exportSelection(format: "png" | "jpeg" | "svg") {
 			});
 			await api.writeExport(paths[index], data);
 		}
-		toast.add({ title: files.length === 1 ? `Exported ${files[0].name}` : `Exported ${files.length} images`, type: "success" });
+		toast.add({
+			title: files.length === 1 ? t("Exported {name}", { name: files[0].name }) : t("Exported {count} images", { count: files.length }),
+			type: "success",
+		});
 	} catch (error) {
-		toast.add({ title: "Could not export", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not export"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -114,7 +118,11 @@ export async function exportPdf(ids: string[]) {
 	frames.sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x);
 	const path = await save({ defaultPath: `${project.name}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
 	if (!path) return;
-	const progress = toast.add({ title: `Exporting ${frames.length === 1 ? "1 frame" : `${frames.length} frames`}…`, type: "loading", timeout: 0 });
+	const progress = toast.add({
+		title: frames.length === 1 ? t("Exporting 1 frame…") : t("Exporting {count} frames…", { count: frames.length }),
+		type: "loading",
+		timeout: 0,
+	});
 	try {
 		const encoder = new TextEncoder();
 		const chunks: Uint8Array[] = [];
@@ -172,9 +180,9 @@ export async function exportPdf(ids: string[]) {
 		let binary = "";
 		for (let index = 0; index < pdf.length; index += 0x8000) binary += String.fromCharCode(...pdf.subarray(index, index + 0x8000));
 		await api.writeExport(path, btoa(binary));
-		toast.update(progress, { title: `Exported ${path.split("/").pop()}`, type: "success", timeout: 5000 });
+		toast.update(progress, { title: t("Exported {name}", { name: path.split("/").pop() ?? "" }), type: "success", timeout: 5000 });
 	} catch (error) {
-		toast.update(progress, { title: "Could not export the PDF", description: errorMessage(error), type: "error", timeout: 5000 });
+		toast.update(progress, { title: t("Could not export the PDF"), description: errorMessage(error), type: "error", timeout: 5000 });
 	}
 }
 
@@ -184,9 +192,9 @@ export async function copySelection() {
 	try {
 		const png = Uint8Array.from(atob(await capture(selection[0], "png", 2)), (char) => char.charCodeAt(0));
 		await writeImage(png);
-		toast.add({ title: "Copied as PNG", type: "success" });
+		toast.add({ title: t("Copied as PNG"), type: "success" });
 	} catch (error) {
-		toast.add({ title: "Could not copy", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not copy"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -195,9 +203,9 @@ export async function copySvg() {
 	if (selection.length !== 1) return;
 	try {
 		await writeText(await capture(selection[0], "png", 2, false, { vector: true }));
-		toast.add({ title: "Copied as SVG", description: "Paste it in Figma to get editable layers.", type: "success" });
+		toast.add({ title: t("Copied as SVG"), description: t("Paste it in Figma to get editable layers."), type: "success" });
 	} catch (error) {
-		toast.add({ title: "Could not copy", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not copy"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -233,7 +241,7 @@ export async function tidyUp(ids: string[]) {
 		y += Math.max(...row.map((box) => box.height)) + 160;
 	}
 	const report = await api.applyOps(project.id, ops).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-	for (const failed of report.failed) toast.add({ title: "Could not tidy up", description: failed.error, type: "error" });
+	for (const failed of report.failed) toast.add({ title: t("Could not tidy up"), description: failed.error, type: "error" });
 }
 
 export function previewRoot() {
@@ -244,7 +252,7 @@ export function previewRoot() {
 	const current = page ?? snapshot.pages[0].id;
 	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === current);
 	const found = roots.find((id) => snapshot.nodes.get(id)?.kind === "screen") ?? roots[0];
-	if (!found) toast.add({ title: "Nothing to preview", description: "Add a screen to this page first.", type: "error" });
+	if (!found) toast.add({ title: t("Nothing to preview"), description: t("Add a screen to this page first."), type: "error" });
 	return found ?? null;
 }
 
@@ -254,7 +262,7 @@ export async function previewScreen() {
 	if (!project || !root) return;
 	await api
 		.openPreview(project.id, root)
-		.catch((error) => toast.add({ title: "Could not open the preview", description: errorMessage(error), type: "error" }));
+		.catch((error) => toast.add({ title: t("Could not open the preview"), description: errorMessage(error), type: "error" }));
 }
 
 export async function shareScreens() {
@@ -263,10 +271,10 @@ export async function shareScreens() {
 	try {
 		const url = await api.publishShare(project.id);
 		await writeText(url);
-		toast.add({ title: "Link copied", description: url, type: "success" });
+		toast.add({ title: t("Link copied"), description: url, type: "success" });
 		return url;
 	} catch (error) {
-		toast.add({ title: "Could not share", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not share"), description: errorMessage(error), type: "error" });
 		return null;
 	}
 }
@@ -278,12 +286,12 @@ export async function restoreCheckpoint(id: string, root: string | null) {
 		const restored = await api.restoreCheckpoint(project.id, id, root);
 		if (root && restored[0]) useStore.setState({ reveal: { id: root, at: Date.now() } });
 		toast.add({
-			title: root ? "Frame restored" : "Design restored",
+			title: root ? t("Frame restored") : t("Design restored"),
 			type: "success",
-			actionProps: { children: "Undo", onClick: () => api.undo(project.id, false) },
+			actionProps: { children: t("Undo"), onClick: () => api.undo(project.id, false) },
 		});
 	} catch (error) {
-		toast.add({ title: "Could not restore", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not restore"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -296,15 +304,19 @@ export async function exportCode(root: string, format: keyof typeof formats, sav
 		if (!save) {
 			const { files } = await api.exportCode(project.id, root, format, null);
 			await writeText(files[0].content);
-			toast.add({ title: `${formats[format]} code copied`, type: "success" });
+			toast.add({ title: t("{format} code copied", { format: formats[format] }), type: "success" });
 			return;
 		}
-		const folder = await open({ directory: true, title: `Export ${formats[format]} code to` });
+		const folder = await open({ directory: true, title: t("Export {format} code to", { format: formats[format] }) });
 		if (!folder) return;
 		const { dir, files } = await api.exportCode(project.id, root, format, folder);
-		toast.add({ title: `Exported ${files.length === 1 ? "1 file" : `${files.length} files`}`, description: dir ?? undefined, type: "success" });
+		toast.add({
+			title: files.length === 1 ? t("Exported 1 file") : t("Exported {count} files", { count: files.length }),
+			description: dir ?? undefined,
+			type: "success",
+		});
 	} catch (error) {
-		toast.add({ title: "Could not export the code", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not export the code"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -360,7 +372,7 @@ async function pasteImage(blob: Blob, name: string) {
 
 async function pasteSvg(markup: string, name: string) {
 	const parsed = new DOMParser().parseFromString(markup, "image/svg+xml").documentElement;
-	if (parsed.tagName !== "svg" || parsed.querySelector("parsererror")) throw new Error("The clipboard SVG is not valid");
+	if (parsed.tagName !== "svg" || parsed.querySelector("parsererror")) throw new Error(t("The clipboard SVG is not valid"));
 	const original = new XMLSerializer().serializeToString(parsed);
 	const viewBox = parsed
 		.getAttribute("viewBox")
@@ -426,13 +438,13 @@ export async function pasteClipboard(data: DataTransfer | null) {
 	try {
 		const file = [...(data?.files ?? [])].find((item) => item.type.startsWith("image/"));
 		const label = file?.name.replace(/\.[^.]+$/, "");
-		if (file?.type === "image/svg+xml") return await pasteSvg(await file.text(), label || "Pasted SVG");
-		if (file) return await pasteImage(file, label || "Pasted image");
+		if (file?.type === "image/svg+xml") return await pasteSvg(await file.text(), label || t("Pasted SVG"));
+		if (file) return await pasteImage(file, label || t("Pasted image"));
 		const text = data?.getData("text/plain") ?? "";
-		if (isSvg(text)) return await pasteSvg(text, "Pasted SVG");
+		if (isSvg(text)) return await pasteSvg(text, t("Pasted SVG"));
 		if (copied && text === copied.marker) return await pasteFrames();
 		const plain = data ? text : await readText().catch(() => "");
-		if (isSvg(plain)) return await pasteSvg(plain, "Pasted SVG");
+		if (isSvg(plain)) return await pasteSvg(plain, t("Pasted SVG"));
 		if (copied && plain === copied.marker) return await pasteFrames();
 		const image = await readImage().catch(() => null);
 		if (image) {
@@ -442,32 +454,36 @@ export async function pasteClipboard(data: DataTransfer | null) {
 			canvas.height = height;
 			canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(await image.rgba()), width, height), 0, 0);
 			const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-			if (png) return await pasteImage(png, "Pasted image");
+			if (png) return await pasteImage(png, t("Pasted image"));
 		}
 		if (copied && !plain) await pasteFrames();
 	} catch (error) {
-		toast.add({ title: "Could not paste", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not paste"), description: errorMessage(error), type: "error" });
 	}
 }
 
 export async function pickFigmaFile() {
-	const path = await open({ filters: [{ name: "Figma file", extensions: ["fig"] }], title: "Choose a Figma file to import" });
+	const path = await open({ filters: [{ name: t("Figma file"), extensions: ["fig"] }], title: t("Choose a Figma file to import") });
 	return typeof path === "string" ? path : null;
 }
 
 export async function importFigma(projectId: string, path: string) {
-	const progress = toast.add({ title: `Importing ${path.split("/").pop()}…`, type: "loading", timeout: 0 });
+	const progress = toast.add({ title: t("Importing {name}…", { name: path.split("/").pop() ?? "" }), type: "loading", timeout: 0 });
 	try {
 		const report = await api.importFigma(projectId, path);
-		const pages = `${report.pages} page${report.pages === 1 ? "" : "s"}`;
-		const frames = `${report.frames} frame${report.frames === 1 ? "" : "s"}`;
+		const counts = { frames: report.frames, pages: report.pages };
+		let title = t("Imported {frames} frames on {pages} pages", counts);
+		if (report.frames === 1 && report.pages === 1) title = t("Imported 1 frame on 1 page");
+		else if (report.frames === 1) title = t("Imported 1 frame on {pages} pages", counts);
+		else if (report.pages === 1) title = t("Imported {frames} frames on 1 page", counts);
 		toast.update(progress, {
-			title: `Imported ${frames} on ${pages}`,
-			description: report.failed.length > 0 ? `${report.failed.length} could not be imported: ${report.failed[0]}` : undefined,
+			title,
+			description:
+				report.failed.length > 0 ? t("{count} could not be imported: {first}", { count: report.failed.length, first: report.failed[0] }) : undefined,
 			type: report.frames > 0 ? "success" : "error",
 			timeout: 6000,
 		});
 	} catch (error) {
-		toast.update(progress, { title: "Could not import the Figma file", description: errorMessage(error), type: "error", timeout: 6000 });
+		toast.update(progress, { title: t("Could not import the Figma file"), description: errorMessage(error), type: "error", timeout: 6000 });
 	}
 }

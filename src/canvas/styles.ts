@@ -75,6 +75,39 @@ export function designCss(snapshot: Snapshot) {
 	return css;
 }
 
+const COMPOSITED_TRANSITIONS = new Set([
+	"transform",
+	"translate",
+	"scale",
+	"rotate",
+	"opacity",
+	"filter",
+	"backdrop-filter",
+	"-webkit-backdrop-filter",
+	"clip-path",
+]);
+const SAFE_ALL_TRANSITIONS = "color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow";
+
+let canvasCssSource = "";
+let canvasCssResult = "";
+
+export function canvasCss(css: string) {
+	if (css === canvasCssSource) return canvasCssResult;
+	canvasCssSource = css;
+	canvasCssResult = css
+		.replace(/transition-property\s*:\s*([^;}]+)/g, (_match, raw: string) => {
+			const list = raw
+				.split(",")
+				.map((item) => item.trim())
+				.filter(Boolean);
+			if (list.length === 1 && list[0] === "all") return `transition-property: ${SAFE_ALL_TRANSITIONS}`;
+			const kept = list.filter((item) => !COMPOSITED_TRANSITIONS.has(item));
+			return `transition-property: ${kept.length > 0 ? kept.join(", ") : "none"}`;
+		})
+		.replace(/will-change\s*:\s*[^;}]+/g, "will-change: auto");
+	return canvasCssResult;
+}
+
 export async function loadDesignCss(snapshot: Snapshot) {
 	await compiler(snapshot.theme);
 	return designCss(snapshot) ?? "";

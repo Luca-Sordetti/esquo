@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 import { isRunning, send } from "@/agent/chat";
 import { darkTheme, tidyUp } from "@/canvas/actions";
+import { t } from "@/lib/i18n";
 
 const ROW = 34;
 
@@ -42,7 +43,7 @@ async function apply(ops: Op[]) {
 	const project = useStore.getState().project;
 	if (!project) return [];
 	const report = await api.applyOps(project.id, ops).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-	for (const failed of report.failed) toast.add({ title: "Could not apply the change", description: failed.error, type: "error" });
+	for (const failed of report.failed) toast.add({ title: t("Could not apply the change"), description: failed.error, type: "error" });
 	return report.applied;
 }
 
@@ -60,7 +61,8 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 	if (node.tag === "instance") Icon = ComponentIcon;
 	if (!node.kind && node.text && node.children.length === 0) Icon = TypeIcon;
 	const component = node.tag === "instance" || node.kind === "component";
-	const label = node.name || (node.tag === "instance" ? `instance of ${node.component}` : node.text?.slice(0, 40) || node.tag);
+	const label =
+		node.name || (node.tag === "instance" ? t("instance of {component}", { component: node.component ?? "" }) : node.text?.slice(0, 40) || node.tag);
 	let ancestor = selected === id ? null : selected;
 	while (ancestor && ancestor !== id) ancestor = nodes.get(ancestor)?.parent || null;
 	const expanded = open ?? ancestor === id;
@@ -77,7 +79,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 		>
 			<button
 				type="button"
-				aria-label={expanded ? "Collapse" : "Expand"}
+				aria-label={expanded ? t("Collapse") : t("Expand")}
 				onClick={() => setOpen(!expanded)}
 				className={cn(
 					"flex size-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground",
@@ -112,7 +114,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 						{pages.length > 1 && (
 							<>
 								<ContextMenuSub>
-									<ContextMenuSubTrigger>Move to page</ContextMenuSubTrigger>
+									<ContextMenuSubTrigger>{t("Move to page")}</ContextMenuSubTrigger>
 									<ContextMenuSubContent>
 										{pages.map((page) => (
 											<ContextMenuItem
@@ -128,7 +130,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 							</>
 						)}
 						<ContextMenuItem variant="destructive" onClick={() => apply([{ op: "delete", id }]).then(() => select(null))}>
-							Delete
+							{t("Delete")}
 						</ContextMenuItem>
 					</ContextMenuContent>
 				</ContextMenu>
@@ -192,7 +194,7 @@ export function PagesTab() {
 	}, []);
 
 	async function addPage() {
-		const [created] = await apply([{ op: "add_page", name: `Page ${snapshot.pages.length + 1}` }]);
+		const [created] = await apply([{ op: "add_page", name: t("Page {count}", { count: snapshot.pages.length + 1 }) }]);
 		const id = created?.ids[0];
 		if (!id) return;
 		setPage(id);
@@ -209,11 +211,11 @@ export function PagesTab() {
 		<>
 			<label className="flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-sm text-muted-foreground transition-colors duration-150 ease-out focus-within:border-ring/50">
 				<SearchIcon className="size-4 shrink-0" />
-				<span className="sr-only">Search layers</span>
+				<span className="sr-only">{t("Search layers")}</span>
 				<input
 					type="search"
 					value={query}
-					placeholder="Search layers"
+					placeholder={t("Search layers")}
 					onChange={(event) => setQuery(event.target.value)}
 					onKeyDown={(event) => event.key === "Escape" && setQuery("")}
 					className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
@@ -221,7 +223,7 @@ export function PagesTab() {
 			</label>
 			{search && (
 				<div className="mt-3 flex flex-col gap-0.5">
-					{matches.length === 0 && <p className="px-2 text-sm text-muted-foreground">No layers match.</p>}
+					{matches.length === 0 && <p className="px-2 text-sm text-muted-foreground">{t("No layers match.")}</p>}
 					{matches.map((node) => (
 						<button
 							key={node.id}
@@ -236,8 +238,8 @@ export function PagesTab() {
 				</div>
 			)}
 			<div className={cn("mt-4 flex h-8 items-center justify-between pl-2", search && "hidden")}>
-				<span className="text-[13px] font-medium text-muted-foreground">Pages</span>
-				<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Add page" onClick={addPage}>
+				<span className="text-[13px] font-medium text-muted-foreground">{t("Pages")}</span>
+				<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={t("Add page")} onClick={addPage}>
 					<PlusIcon />
 				</Button>
 			</div>
@@ -283,7 +285,7 @@ export function PagesTab() {
 								<span className="ml-auto text-[13px] font-normal text-muted-foreground tabular-nums">{count}</span>
 							</ContextMenuTrigger>
 							<ContextMenuContent className="w-44">
-								<ContextMenuItem onClick={() => setRenaming(item.id)}>Rename</ContextMenuItem>
+								<ContextMenuItem onClick={() => setRenaming(item.id)}>{t("Rename")}</ContextMenuItem>
 								<ContextMenuItem
 									disabled={count < 2}
 									onClick={() => {
@@ -291,7 +293,7 @@ export function PagesTab() {
 										tidyUp(snapshot.roots.filter((id) => pageOf(snapshot, id) === item.id));
 									}}
 								>
-									Tidy up frames
+									{t("Tidy up frames")}
 								</ContextMenuItem>
 								<ContextMenuSeparator />
 								<ContextMenuItem
@@ -304,7 +306,7 @@ export function PagesTab() {
 										])
 									}
 								>
-									Delete page
+									{t("Delete page")}
 								</ContextMenuItem>
 							</ContextMenuContent>
 						</ContextMenu>
@@ -315,15 +317,15 @@ export function PagesTab() {
 				<hr className="my-3" />
 				<div className="flex h-8 items-center justify-between gap-2 pl-2">
 					<Truncated
-						text={`Frames on ${snapshot.pages.find((item) => item.id === page)?.name ?? "this page"}`}
+						text={t("Frames on {page}", { page: snapshot.pages.find((item) => item.id === page)?.name ?? t("this page") })}
 						className="text-[13px] font-medium text-muted-foreground"
 					/>
 					<Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" disabled={roots.length < 2} onClick={() => tidyUp(roots)}>
 						<LayoutGridIcon />
-						Tidy up
+						{t("Tidy up")}
 					</Button>
 				</div>
-				{roots.length === 0 && <p className="px-2 text-sm text-muted-foreground">No frames on this page yet.</p>}
+				{roots.length === 0 && <p className="px-2 text-sm text-muted-foreground">{t("No frames on this page yet.")}</p>}
 				<div
 					ref={list}
 					className="flex flex-col gap-0.5"
@@ -368,7 +370,7 @@ function FontPicker({ trigger, onPick }: { trigger: ReactElement; onPick: (font:
 		fontList ??= api.googleFonts();
 		fontList.then(setFonts).catch((error) => {
 			fontList = null;
-			toast.add({ title: "Could not load Google Fonts", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not load Google Fonts"), description: errorMessage(error), type: "error" });
 		});
 	}
 
@@ -377,11 +379,13 @@ function FontPicker({ trigger, onPick }: { trigger: ReactElement; onPick: (font:
 			<PopoverTrigger render={trigger} />
 			<PopoverContent align="start" className="w-72 gap-0 p-0">
 				<div className="p-2">
-					<Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Google Fonts" className="h-8" />
+					<Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search Google Fonts")} className="h-8" />
 				</div>
 				<div className="flex h-80 flex-col overflow-y-auto px-1 pb-1">
-					{fonts.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Loading fonts…</p>}
-					{fonts.length > 0 && matches.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">No font matches "{query.trim()}".</p>}
+					{fonts.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("Loading fonts…")}</p>}
+					{fonts.length > 0 && matches.length === 0 && (
+						<p className="px-2 py-1.5 text-sm text-muted-foreground">{t('No font matches "{query}".', { query: query.trim() })}</p>
+					)}
 					{matches.map((font) => (
 						<button
 							key={font.family}
@@ -454,7 +458,7 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 						trigger={
 							<button
 								type="button"
-								aria-label={`Change ${name}`}
+								aria-label={t("Change {token}", { token: name })}
 								className="grid size-5 shrink-0 place-items-center rounded-md text-xs ring-1 ring-foreground/15 hover:bg-background"
 								style={{ fontFamily: value }}
 							>
@@ -468,7 +472,7 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 						{hex && (
 							<input
 								type="color"
-								aria-label={`Change ${name}`}
+								aria-label={t("Change {token}", { token: name })}
 								defaultValue={value}
 								onChange={(event) => set(event.target.value)}
 								className="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -478,7 +482,7 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 				)}
 				{color && (
 					<label
-						title={dark ? `Dark mode: ${dark}` : "Set a dark mode value"}
+						title={dark ? t("Dark mode: {value}", { value: dark }) : t("Set a dark mode value")}
 						className={cn(
 							"relative size-5 shrink-0 cursor-pointer rounded-md",
 							dark ? "ring-1 ring-foreground/15" : "border border-dashed border-muted-foreground/50",
@@ -489,7 +493,7 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 						{darkHex && (
 							<input
 								type="color"
-								aria-label={`Change the dark mode value of ${name}`}
+								aria-label={t("Change the dark mode value of {token}", { token: name })}
 								defaultValue={dark ?? value}
 								onChange={(event) => setDark(event.target.value)}
 								className="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -512,12 +516,12 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 				/>
 			</ContextMenuTrigger>
 			<ContextMenuContent className="w-48">
-				{dark && <ContextMenuItem onClick={() => setDark(null)}>Remove dark value</ContextMenuItem>}
+				{dark && <ContextMenuItem onClick={() => setDark(null)}>{t("Remove dark value")}</ContextMenuItem>}
 				<ContextMenuItem
 					variant="destructive"
 					onClick={() => apply([{ op: "set_tokens", tokens: dark ? { [name]: null, [`dark:${name}`]: null } : { [name]: null } }])}
 				>
-					Delete token
+					{t("Delete token")}
 				</ContextMenuItem>
 			</ContextMenuContent>
 		</ContextMenu>
@@ -535,9 +539,9 @@ export function DesignSystemTab() {
 		if (node.component) uses.set(node.component, (uses.get(node.component) ?? 0) + 1);
 	}
 	const groups = [
-		{ title: "Colors", tokens: snapshot.tokens.filter(([name]) => name.startsWith("--color-")) },
-		{ title: "Typography", tokens: snapshot.tokens.filter(([name]) => /^--(font|text|tracking|leading)/.test(name)) },
-		{ title: "Shape", tokens: snapshot.tokens.filter(([name]) => !/^--(color|font|text|tracking|leading)/.test(name)) },
+		{ title: "Colors", label: t("Colors"), tokens: snapshot.tokens.filter(([name]) => name.startsWith("--color-")) },
+		{ title: "Typography", label: t("Typography"), tokens: snapshot.tokens.filter(([name]) => /^--(font|text|tracking|leading)/.test(name)) },
+		{ title: "Shape", label: t("Shape"), tokens: snapshot.tokens.filter(([name]) => !/^--(color|font|text|tracking|leading)/.test(name)) },
 	].filter((group) => group.tokens.length > 0 || group.title === "Typography");
 	const newFont = ["--font-sans", "--font-display", "--font-mono"].find((name) => !snapshot.tokens.some(([token]) => token === name));
 	const project = useStore((state) => state.project);
@@ -548,24 +552,30 @@ export function DesignSystemTab() {
 		if (!project) return;
 		try {
 			const system = await api.saveDesignSystem(project.id, project.name);
-			toast.add({ title: `Saved "${system.name}"`, description: "Use it in any project from this tab or from Home.", type: "success" });
+			toast.add({
+				title: t('Saved "{name}"', { name: system.name }),
+				description: t("Use it in any project from this tab or from Home."),
+				type: "success",
+			});
 		} catch (error) {
-			toast.add({ title: "Could not save the design system", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not save the design system"), description: errorMessage(error), type: "error" });
 		}
 	}
 
 	async function applySystem(system: DesignSystem) {
 		if (!project) return;
 		const report = await api.applyDesignSystem(project.id, system.id).catch((error) => {
-			toast.add({ title: "Could not use the design system", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not use the design system"), description: errorMessage(error), type: "error" });
 			return null;
 		});
 		if (!report) return;
 		const skipped = report.failed.length;
+		let description = t("Tokens and components were added.");
+		if (skipped === 1) description = t("1 component was already in this project.");
+		else if (skipped > 1) description = t("{count} components were already in this project.", { count: skipped });
 		toast.add({
-			title: `Using ${system.name}`,
-			description:
-				skipped > 0 ? `${skipped} component${skipped === 1 ? " was" : "s were"} already in this project.` : "Tokens and components were added.",
+			title: t("Using {name}", { name: system.name }),
+			description,
 			type: "success",
 		});
 	}
@@ -584,10 +594,10 @@ export function DesignSystemTab() {
 	return (
 		<>
 			<div className="flex h-9 items-center justify-between">
-				<span className="text-[15px] font-medium">{project?.name ? `${project.name} theme` : "Theme"}</span>
+				<span className="text-[15px] font-medium">{project?.name ? t("{name} theme", { name: project.name }) : t("Theme")}</span>
 				<Button variant="ghost" size="sm" disabled={running} onClick={generate}>
 					<SparklesIcon />
-					{snapshot.tokens.length > 0 ? "Update" : "Generate"}
+					{snapshot.tokens.length > 0 ? t("Update") : t("Generate")}
 				</Button>
 			</div>
 			<div className="mt-2 flex gap-2 pb-2">
@@ -598,13 +608,13 @@ export function DesignSystemTab() {
 				>
 					<DropdownMenuTrigger render={<Button variant="outline" className="h-9 flex-1 rounded-full" />}>
 						<LibraryIcon />
-						Use saved
+						{t("Use saved")}
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="start" className="w-64">
 						<DropdownMenuGroup>
-							<DropdownMenuLabel>Saved design systems</DropdownMenuLabel>
+							<DropdownMenuLabel>{t("Saved design systems")}</DropdownMenuLabel>
 							{library.length === 0 && (
-								<p className="px-2 py-1.5 text-sm text-muted-foreground">Save a project's design system to reuse it here.</p>
+								<p className="px-2 py-1.5 text-sm text-muted-foreground">{t("Save a project's design system to reuse it here.")}</p>
 							)}
 							{library.map((system) => (
 								<DropdownMenuItem key={system.id} onClick={() => applySystem(system)} className="flex-col items-stretch gap-1.5">
@@ -622,22 +632,22 @@ export function DesignSystemTab() {
 					onClick={saveSystem}
 				>
 					<BookmarkPlusIcon />
-					Save
+					{t("Save")}
 				</Button>
 			</div>
 			{snapshot.tokens.length === 0 && (
 				<p className="px-1 pb-2 text-sm text-muted-foreground">
-					No design tokens yet. Generate them from your frames so every screen follows one theme you can change in one place.
+					{t("No design tokens yet. Generate them from your frames so every screen follows one theme you can change in one place.")}
 				</p>
 			)}
 			{groups.map((group) => (
 				<div key={group.title} className="flex flex-col">
 					<div className="flex items-center justify-between pt-3 pb-1">
-						<span className="px-1 text-[13px] font-medium text-muted-foreground">{group.title}</span>
+						<span className="px-1 text-[13px] font-medium text-muted-foreground">{group.label}</span>
 						{group.title === "Colors" && (
 							<Button variant="ghost" size="sm" className="h-7 text-muted-foreground" disabled={running} onClick={() => darkTheme(hasDark)}>
 								<MoonIcon />
-								{hasDark ? "Update dark theme" : "Dark theme"}
+								{hasDark ? t("Update dark theme") : t("Dark theme")}
 							</Button>
 						)}
 						{group.title === "Typography" && newFont && (
@@ -646,7 +656,7 @@ export function DesignSystemTab() {
 								trigger={
 									<Button variant="ghost" size="sm" className="h-7 text-muted-foreground">
 										<PlusIcon />
-										Add font
+										{t("Add font")}
 									</Button>
 								}
 							/>
@@ -658,8 +668,8 @@ export function DesignSystemTab() {
 				</div>
 			))}
 			<hr className="my-3" />
-			<span className="px-1 pb-1 text-[13px] font-medium text-muted-foreground">Components</span>
-			{components.length === 0 && <p className="px-1 text-sm text-muted-foreground">No components yet.</p>}
+			<span className="px-1 pb-1 text-[13px] font-medium text-muted-foreground">{t("Components")}</span>
+			{components.length === 0 && <p className="px-1 text-sm text-muted-foreground">{t("No components yet.")}</p>}
 			{components.map((id) => {
 				const node = snapshot.nodes.get(id);
 				const count = uses.get(id) ?? 0;
@@ -677,7 +687,8 @@ export function DesignSystemTab() {
 						<span className="flex min-w-0 flex-col">
 							<Truncated text={node?.name || id} className="text-sm" />
 							<span className="truncate text-xs text-muted-foreground">
-								{count === 1 ? "1 instance" : `${count} instances`} · {snapshot.pages.find((page) => page.id === pageOf(snapshot, id))?.name}
+								{count === 1 ? t("1 instance") : t("{count} instances", { count })} ·{" "}
+								{snapshot.pages.find((page) => page.id === pageOf(snapshot, id))?.name}
 							</span>
 						</span>
 					</button>

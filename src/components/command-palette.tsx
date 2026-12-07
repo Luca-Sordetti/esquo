@@ -65,6 +65,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { toast } from "@/components/ui/toast";
 import { useRetained } from "@/hooks/use-retained";
 import { api, type Checkpoint, errorMessage, type Skill } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { pageOf, useStore } from "@/lib/store";
 import { setTheme, useTheme } from "@/lib/theme";
 import { designPanes } from "@/pages/design";
@@ -118,8 +119,8 @@ export function CommandPalette() {
 		for (const version of versions.list)
 			commands.push({
 				id: version.id,
-				group: "Version history",
-				label: `Before “${version.label}”`,
+				group: t("Version history"),
+				label: t("Before “{label}”", { label: version.label }),
 				hint: new Date(version.created * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }),
 				icon: <HistoryIcon />,
 				run: () => canvasCommands.current?.compare({ root: versions.root, version }),
@@ -141,10 +142,10 @@ export function CommandPalette() {
 			const tidyTargets = picked.length > 1 ? picked : roots;
 			const store = storeShots(snapshot);
 			const running = isRunning(state.chat);
-			const selected = "Selection";
+			const selected = t("Selection");
 
-			add(count === 1, { group: selected, label: "Copy as PNG", hint: "2x", icon: <CopyIcon />, run: copySelection });
-			add(count === 1, { group: selected, label: "Copy as SVG", hint: "Paste in Figma", icon: <CopyIcon />, run: copySvg });
+			add(count === 1, { group: selected, label: t("Copy as PNG"), hint: "2x", icon: <CopyIcon />, run: copySelection });
+			add(count === 1, { group: selected, label: t("Copy as SVG"), hint: t("Paste in Figma"), icon: <CopyIcon />, run: copySvg });
 			for (const [format, name] of [
 				["react", "React"],
 				["vue", "Vue"],
@@ -152,67 +153,72 @@ export function CommandPalette() {
 			] as const) {
 				add(versionRoot, {
 					group: selected,
-					label: `Copy as ${name} code`,
+					label: t("Copy as {format} code", { format: name }),
 					icon: <CopyIcon />,
 					run: () => versionRoot && exportCode(versionRoot, format, false),
 				});
 				add(versionRoot, {
 					group: selected,
-					label: `Export ${name} code to folder…`,
+					label: t("Export {format} code to folder…", { format: name }),
 					icon: <DownloadIcon />,
 					run: () => versionRoot && exportCode(versionRoot, format, true),
 				});
 			}
-			add(count > 0, { group: selected, label: "Export as PNG", hint: "2x", icon: <DownloadIcon />, run: () => exportSelection("png") });
-			add(count > 0, { group: selected, label: "Export as JPG", hint: "2x", icon: <DownloadIcon />, run: () => exportSelection("jpeg") });
-			add(count > 0, { group: selected, label: "Export as SVG", icon: <DownloadIcon />, run: () => exportSelection("svg") });
+			add(count > 0, { group: selected, label: t("Export as PNG"), hint: "2x", icon: <DownloadIcon />, run: () => exportSelection("png") });
+			add(count > 0, { group: selected, label: t("Export as JPG"), hint: "2x", icon: <DownloadIcon />, run: () => exportSelection("jpeg") });
+			add(count > 0, { group: selected, label: t("Export as SVG"), icon: <DownloadIcon />, run: () => exportSelection("svg") });
 			add(pdfTargets.length > 0, {
-				group: count > 0 ? selected : "Project",
-				label: pdfTargets === slides ? "Export slides as PDF" : "Export as PDF",
+				group: count > 0 ? selected : t("Project"),
+				label: pdfTargets === slides ? t("Export slides as PDF") : t("Export as PDF"),
 				icon: <DownloadIcon />,
 				run: () => exportPdf(pdfTargets),
 			});
 			add(canvas && filmable.length > 0 && filmable.length === count, {
 				group: selected,
-				label: "Export as video…",
+				label: t("Export as video…"),
 				icon: <DownloadIcon />,
 				run: () => canvas?.film(filmable),
 			});
-			add(count > 0 && store.frames.length > 0, { group: selected, label: "Export store screenshots…", icon: <DownloadIcon />, run: exportStoreShots });
+			add(count > 0 && store.frames.length > 0, {
+				group: selected,
+				label: t("Export store screenshots…"),
+				icon: <DownloadIcon />,
+				run: exportStoreShots,
+			});
 			add(versionRoot, {
 				group: selected,
-				label: "Check accessibility",
+				label: t("Check accessibility"),
 				icon: <AccessibilityIcon />,
 				run: () => versionRoot && checkAccessibility(versionRoot),
 			});
-			add(versionRoot, { group: selected, label: "Check consistency", icon: <RulerIcon />, run: () => versionRoot && checkConsistency(versionRoot) });
+			add(versionRoot, { group: selected, label: t("Check consistency"), icon: <RulerIcon />, run: () => versionRoot && checkConsistency(versionRoot) });
 			add(versionRoot && !running, {
 				group: selected,
-				label: "Design states",
+				label: t("Design states"),
 				icon: <CopyPlusIcon />,
 				run: () => versionRoot && designStates(versionRoot),
 			});
 			add(canvas && !running && filmable.length > 0 && filmable.length === count, {
 				group: selected,
-				label: "Store screenshots…",
+				label: t("Store screenshots…"),
 				icon: <SmartphoneIcon />,
 				run: () => canvas?.market(filmable),
 			});
 			add(count > 0 && store.sources.length > 0, {
 				group: selected,
-				label: "Refresh store screenshots",
+				label: t("Refresh store screenshots"),
 				icon: <RefreshCwIcon />,
 				run: refreshStoreShots,
 			});
 			add(canvas && !running && translatable.length > 0 && translatable.length === count, {
 				group: selected,
-				label: "Translate…",
+				label: t("Translate…"),
 				icon: <LanguagesIcon />,
 				run: () => canvas?.translate(translatable),
 			});
 			add(canvas && versionRoot, {
 				group: selected,
-				label: "Version history…",
+				label: t("Version history…"),
 				icon: <HistoryIcon />,
 				keep: true,
 				run: () =>
@@ -220,80 +226,95 @@ export function CommandPalette() {
 					api
 						.frameVersions(project.id, versionRoot)
 						.then((list) => {
-							if (list.length === 0) return toast.add({ title: "No earlier versions" });
+							if (list.length === 0) return toast.add({ title: t("No earlier versions") });
 							setVersions({ root: versionRoot, list });
 							setQuery("");
 							setHighlight(0);
 						})
-						.catch((error) => toast.add({ title: "Could not load the versions", description: errorMessage(error), type: "error" })),
+						.catch((error) => toast.add({ title: t("Could not load the versions"), description: errorMessage(error), type: "error" })),
 			});
 			const image = imageTarget();
-			add(image, { group: selected, label: "Remove image background", icon: <SparklesIcon />, run: () => editImage("remove-background") });
-			add(image, { group: selected, label: "Image variations…", icon: <SparklesIcon />, run: () => editImage("variations") });
-			add(image, { group: selected, label: "Vectorize image", icon: <SparklesIcon />, run: vectorizeImage });
+			add(image, { group: selected, label: t("Remove image background"), icon: <SparklesIcon />, run: () => editImage("remove-background") });
+			add(image, { group: selected, label: t("Image variations…"), icon: <SparklesIcon />, run: () => editImage("variations") });
+			add(image, { group: selected, label: t("Vectorize image"), icon: <SparklesIcon />, run: vectorizeImage });
 			for (const aspect of IMAGE_ASPECTS)
-				add(image, { group: selected, label: `Extend image to ${aspect}`, icon: <SparklesIcon />, run: () => editImage("extend", aspect) });
-			add(count > 0, { group: selected, label: "Delete", icon: <Trash2Icon />, shortcut: "⌫", run: deleteSelection });
+				add(image, {
+					group: selected,
+					label: t("Extend image to {aspect}", { aspect }),
+					icon: <SparklesIcon />,
+					run: () => editImage("extend", aspect),
+				});
+			add(count > 0, { group: selected, label: t("Delete"), icon: <Trash2Icon />, shortcut: "⌫", run: deleteSelection });
 
-			add(true, { group: "Project", label: "Preview in browser", icon: <PlayIcon />, run: previewScreen });
-			add(true, { group: "Project", label: "View on phone", icon: <QrCodeIcon />, run: viewOnPhone });
-			add(true, { group: "Project", label: "Publish and copy share link", icon: <ShareIcon />, run: shareScreens });
+			add(true, { group: t("Project"), label: t("Preview in browser"), icon: <PlayIcon />, run: previewScreen });
+			add(true, { group: t("Project"), label: t("View on phone"), icon: <QrCodeIcon />, run: viewOnPhone });
+			add(true, { group: t("Project"), label: t("Publish and copy share link"), icon: <ShareIcon />, run: shareScreens });
 			add(tidyTargets.length > 1, {
-				group: "Project",
-				label: tidyTargets === roots ? "Tidy up page" : "Tidy up selection",
+				group: t("Project"),
+				label: tidyTargets === roots ? t("Tidy up page") : t("Tidy up selection"),
 				icon: <LayoutGridIcon />,
 				run: () => tidyUp(tidyTargets),
 			});
 			const hasDark = Object.keys(snapshot.darkTokens).some((name) => name.startsWith("--color-"));
-			add(!running, { group: "Project", label: hasDark ? "Update dark theme" : "Create dark theme", icon: <MoonIcon />, run: () => darkTheme(hasDark) });
-			add(true, { group: "Project", label: "Undo", icon: <Undo2Icon />, shortcut: "⌘Z", run: () => api.undo(project.id, false) });
-			add(true, { group: "Project", label: "Redo", icon: <Redo2Icon />, shortcut: "⇧⌘Z", run: () => api.undo(project.id, true) });
 			add(!running, {
-				group: "Project",
-				label: "Import from codebase…",
+				group: t("Project"),
+				label: hasDark ? t("Update dark theme") : t("Create dark theme"),
+				icon: <MoonIcon />,
+				run: () => darkTheme(hasDark),
+			});
+			add(true, { group: t("Project"), label: t("Undo"), icon: <Undo2Icon />, shortcut: "⌘Z", run: () => api.undo(project.id, false) });
+			add(true, { group: t("Project"), label: t("Redo"), icon: <Redo2Icon />, shortcut: "⇧⌘Z", run: () => api.undo(project.id, true) });
+			add(!running, {
+				group: t("Project"),
+				label: t("Import from codebase…"),
 				icon: <FolderCodeIcon />,
 				run: async () => {
-					const folder = await openDialog({ directory: true, title: "Choose the project folder to import" });
+					const folder = await openDialog({ directory: true, title: t("Choose the project folder to import") });
 					if (typeof folder === "string") importCodebase(folder);
 				},
 			});
 			add(true, {
-				group: "Project",
-				label: "Import Figma file…",
+				group: t("Project"),
+				label: t("Import Figma file…"),
 				icon: <PenToolIcon />,
 				run: async () => {
 					const path = await pickFigmaFile();
 					if (path) importFigma(project.id, path);
 				},
 			});
-			add(true, { group: "Project", label: "Import from URL…", icon: <GlobeIcon />, run: () => useBrowser.setState({ open: true }) });
-			add(true, { group: "Project", label: "Import brand kit…", icon: <PaletteIcon />, run: () => useBrandDialog.setState({ open: true }) });
+			add(true, { group: t("Project"), label: t("Import from URL…"), icon: <GlobeIcon />, run: () => useBrowser.setState({ open: true }) });
+			add(true, { group: t("Project"), label: t("Import brand kit…"), icon: <PaletteIcon />, run: () => useBrandDialog.setState({ open: true }) });
 
-			add(panes, { group: "View", label: "Toggle agent panel", icon: <SidebarIcon side="left" />, run: () => panes?.setChat((shown) => !shown) });
-			add(panes, { group: "View", label: "Toggle project panel", icon: <SidebarIcon side="right" />, run: () => panes?.setPanel((shown) => !shown) });
-			add(true, { group: "View", label: "Toggle comments", icon: <MessageSquarePlusIcon />, shortcut: "C", run: () => toggleComments() });
+			add(panes, { group: t("View"), label: t("Toggle agent panel"), icon: <SidebarIcon side="left" />, run: () => panes?.setChat((shown) => !shown) });
+			add(panes, {
+				group: t("View"),
+				label: t("Toggle project panel"),
+				icon: <SidebarIcon side="right" />,
+				run: () => panes?.setPanel((shown) => !shown),
+			});
+			add(true, { group: t("View"), label: t("Toggle comments"), icon: <MessageSquarePlusIcon />, shortcut: "C", run: () => toggleComments() });
 			const gridTargets = picked.length > 0 ? picked : roots;
 			add(gridTargets.length > 0, {
-				group: "View",
-				label: `${gridShown(gridTargets) ? "Hide" : "Show"} layout grid`,
+				group: t("View"),
+				label: gridShown(gridTargets) ? t("Hide layout grid") : t("Show layout grid"),
 				icon: <LayoutGridIcon />,
 				shortcut: "⌃G",
 				run: () => toggleLayoutGrid(),
 			});
-			add(canvas, { group: "View", label: "Toggle prototype links", icon: <LinkIcon />, run: () => canvas?.toggleFlows() });
+			add(canvas, { group: t("View"), label: t("Toggle prototype links"), icon: <LinkIcon />, run: () => canvas?.toggleFlows() });
 			for (const key of Object.keys(visions) as Vision[])
 				add(canvas, {
-					group: "View",
-					label: key === "none" ? "Normal vision" : `Simulate ${visions[key].label.toLowerCase()}`,
+					group: t("View"),
+					label: key === "none" ? t("Normal vision") : t("Simulate {vision}", { vision: visions[key].label.toLowerCase() }),
 					icon: <EyeIcon />,
 					run: () => canvas?.changeVision(key),
 				});
 		}
 
-		add(project, { group: "App", label: "Home", icon: <HomeIcon />, run: state.closeProject });
+		add(project, { group: t("App"), label: t("Home"), icon: <HomeIcon />, run: state.closeProject });
 		add(true, {
-			group: "App",
-			label: "New project",
+			group: t("App"),
+			label: t("New project"),
 			icon: <PlusIcon />,
 			run: () => {
 				restore.current = false;
@@ -301,21 +322,21 @@ export function CommandPalette() {
 				requestAnimationFrame(() => mainPrompt.editor?.commands.focus("end"));
 			},
 		});
-		add(true, { group: "App", label: "Settings", icon: <SettingsIcon />, shortcut: "⌘,", run: () => state.openSettings("general") });
-		add(true, { group: "App", label: "Manage skills", icon: <BookOpenIcon />, run: () => state.openSettings("skills") });
-		add(true, { group: "App", label: "Taste", hint: "Learn design", icon: <SparklesIcon />, run: () => state.openSettings("learn") });
-		add(true, { group: "App", label: "Agent providers", icon: <SettingsIcon />, run: () => state.openSettings("providers") });
-		add(true, { group: "App", label: "Connect agents", icon: <ConnectIcon />, run: () => state.openSettings("connect") });
+		add(true, { group: t("App"), label: t("Settings"), icon: <SettingsIcon />, shortcut: "⌘,", run: () => state.openSettings("general") });
+		add(true, { group: t("App"), label: t("Manage skills"), icon: <BookOpenIcon />, run: () => state.openSettings("skills") });
+		add(true, { group: t("App"), label: t("Taste"), hint: t("Learn design"), icon: <SparklesIcon />, run: () => state.openSettings("learn") });
+		add(true, { group: t("App"), label: t("Agent providers"), icon: <SettingsIcon />, run: () => state.openSettings("providers") });
+		add(true, { group: t("App"), label: t("Connect agents"), icon: <ConnectIcon />, run: () => state.openSettings("connect") });
 		add(true, {
-			group: "App",
-			label: dark ? "Switch to light theme" : "Switch to dark theme",
+			group: t("App"),
+			label: dark ? t("Switch to light theme") : t("Switch to dark theme"),
 			icon: dark ? <SunIcon /> : <MoonIcon />,
 			run: () => setTheme(dark ? "light" : "dark"),
 		});
 
 		for (const skill of skills)
 			add(true, {
-				group: "Skills",
+				group: t("Skills"),
 				label: `/${skill.name}`,
 				hint: skill.description,
 				icon: <BookOpenIcon />,
@@ -337,12 +358,12 @@ export function CommandPalette() {
 
 		if (project) {
 			for (const item of snapshot.pages)
-				commands.push({ id: `page:${item.id}`, group: "Pages", label: item.name, icon: <FileIcon />, run: () => state.setPage(item.id) });
+				commands.push({ id: `page:${item.id}`, group: t("Pages"), label: item.name, icon: <FileIcon />, run: () => state.setPage(item.id) });
 			for (const id of snapshot.roots) {
 				const node = snapshot.nodes.get(id);
 				commands.push({
 					id: `frame:${id}`,
-					group: "Frames",
+					group: t("Frames"),
 					label: node?.name || id,
 					hint: snapshot.pages.find((item) => item.id === pageOf(snapshot, id))?.name,
 					icon: <FrameIcon />,
@@ -355,7 +376,7 @@ export function CommandPalette() {
 		for (const item of [...state.tabs.filter((tab) => tab.id !== project?.id), ...others])
 			commands.push({
 				id: `project:${item.id}`,
-				group: state.tabs.includes(item) ? "Open projects" : "Projects",
+				group: state.tabs.includes(item) ? t("Open projects") : t("Projects"),
 				label: item.name,
 				icon: <ProjectIcon project={item} className="size-4 rounded-[4px] text-[0.55rem] font-semibold ring-1 ring-black/5 dark:ring-white/10" />,
 				run: () => state.openProject(item),
@@ -374,12 +395,12 @@ export function CommandPalette() {
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogContent showCloseButton={false} finalFocus={() => restore.current} className="gap-0 overflow-hidden p-0 sm:max-w-xl">
-				<DialogTitle className="sr-only">Command palette</DialogTitle>
+				<DialogTitle className="sr-only">{t("Command palette")}</DialogTitle>
 				<div className="flex items-center gap-2 border-b px-3">
 					<SearchIcon className="size-4 shrink-0 text-muted-foreground" />
 					<Input
 						value={query}
-						placeholder={versions ? "Search versions…" : "Search actions, frames, skills and projects…"}
+						placeholder={versions ? t("Search versions…") : t("Search actions, frames, skills and projects…")}
 						role="combobox"
 						aria-expanded
 						aria-controls="command-list"
@@ -403,7 +424,7 @@ export function CommandPalette() {
 					/>
 				</div>
 				<div ref={list} id="command-list" role="listbox" className="h-96 overflow-y-auto p-1.5">
-					{matches.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No results</p>}
+					{matches.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{t("No results")}</p>}
 					{matches.map((item, index) => (
 						<div key={item.id}>
 							{item.group !== matches[index - 1]?.group && (

@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export function TitleBarButton({ label, onClick, active, children }: { label: string; onClick: () => void; active?: boolean; children: React.ReactNode }) {
 	return (
@@ -42,8 +43,8 @@ function ProjectTabs({ projectMenu }: { projectMenu?: React.ReactNode }) {
 	if (tabs.length === 0) return null;
 
 	return (
-		<nav aria-label="Open projects" className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
-			<button type="button" aria-label="Home" onClick={closeProject} className={icon}>
+		<nav aria-label={t("Open projects")} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+			<button type="button" aria-label={t("Home")} onClick={closeProject} className={icon}>
 				<HomeIcon />
 			</button>
 			<span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-border" />
@@ -65,7 +66,7 @@ function ProjectTabs({ projectMenu }: { projectMenu?: React.ReactNode }) {
 						</button>
 						{current && projectMenu && (
 							<DropdownMenu>
-								<DropdownMenuTrigger aria-label="Project options" className={close}>
+								<DropdownMenuTrigger aria-label={t("Project options")} className={close}>
 									<ChevronDownIcon className="size-3.5" />
 								</DropdownMenuTrigger>
 								<DropdownMenuContent align="start" className="w-64">
@@ -75,7 +76,7 @@ function ProjectTabs({ projectMenu }: { projectMenu?: React.ReactNode }) {
 						)}
 						<button
 							type="button"
-							aria-label={`Close ${item.name}`}
+							aria-label={t("Close {name}", { name: item.name })}
 							onClick={() => closeTab(item.id)}
 							className={cn(close, "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100", current && "opacity-100")}
 						>
@@ -84,7 +85,7 @@ function ProjectTabs({ projectMenu }: { projectMenu?: React.ReactNode }) {
 					</div>
 				);
 			})}
-			<button type="button" aria-label="Open another project" onClick={closeProject} className={icon}>
+			<button type="button" aria-label={t("Open another project")} onClick={closeProject} className={icon}>
 				<PlusIcon />
 			</button>
 		</nav>

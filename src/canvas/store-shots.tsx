@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useRetained } from "@/hooks/use-retained";
 import { api, errorMessage } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { type Snapshot, useStore } from "@/lib/store";
 
 const PLATFORMS = {
@@ -73,24 +74,24 @@ export function storeShots(snapshot: Snapshot) {
 export async function refreshStoreShots() {
 	const { sources } = storeShots(useStore.getState().snapshot);
 	const progress = toast.add({
-		title: `Refreshing ${sources.length === 1 ? "1 screenshot" : `${sources.length} screenshots`}…`,
+		title: sources.length === 1 ? t("Refreshing 1 screenshot…") : t("Refreshing {count} screenshots…", { count: sources.length }),
 		type: "loading",
 		timeout: 0,
 	});
 	try {
 		for (const id of sources) await shoot(id);
-		toast.update(progress, { title: "Screenshots refreshed", type: "success", timeout: 4000 });
+		toast.update(progress, { title: t("Screenshots refreshed"), type: "success", timeout: 4000 });
 	} catch (error) {
-		toast.update(progress, { title: "Could not refresh the screenshots", description: errorMessage(error), type: "error", timeout: 8000 });
+		toast.update(progress, { title: t("Could not refresh the screenshots"), description: errorMessage(error), type: "error", timeout: 8000 });
 	}
 }
 
 export async function exportStoreShots() {
 	const { snapshot } = useStore.getState();
 	const { frames } = storeShots(snapshot);
-	const folder = await open({ directory: true, title: "Export store screenshots to" });
+	const folder = await open({ directory: true, title: t("Export store screenshots to") });
 	if (typeof folder !== "string") return;
-	const progress = toast.add({ title: `Exporting ${frames.length} screenshots…`, type: "loading", timeout: 0 });
+	const progress = toast.add({ title: t("Exporting {count} screenshots…", { count: frames.length }), type: "loading", timeout: 0 });
 	try {
 		const ordered = frames.toSorted((a, b) => {
 			const [first, second] = [snapshot.nodes.get(a)?.frame, snapshot.nodes.get(b)?.frame];
@@ -104,9 +105,9 @@ export async function exportStoreShots() {
 			counts[platform.label] = (counts[platform.label] ?? 0) + 1;
 			await api.writeExport(`${folder}/${platform.label}/${String(counts[platform.label]).padStart(2, "0")}.png`, await capture(id, "png", 1));
 		}
-		toast.update(progress, { title: `Exported ${ordered.length} screenshots`, description: folder, type: "success", timeout: 5000 });
+		toast.update(progress, { title: t("Exported {count} screenshots", { count: ordered.length }), description: folder, type: "success", timeout: 5000 });
 	} catch (error) {
-		toast.update(progress, { title: "Could not export the screenshots", description: errorMessage(error), type: "error", timeout: 8000 });
+		toast.update(progress, { title: t("Could not export the screenshots"), description: errorMessage(error), type: "error", timeout: 8000 });
 	}
 }
 
@@ -121,7 +122,11 @@ export function StoreDialog({ roots, onClose }: { roots: string[] | null; onClos
 		const note = style.trim();
 		const targets = platforms;
 		onClose();
-		const progress = toast.add({ title: `Capturing ${screens.length === 1 ? "1 screen" : `${screens.length} screens`}…`, type: "loading", timeout: 0 });
+		const progress = toast.add({
+			title: screens.length === 1 ? t("Capturing 1 screen…") : t("Capturing {count} screens…", { count: screens.length }),
+			type: "loading",
+			timeout: 0,
+		});
 		try {
 			const frames: string[] = [];
 			for (const platform of targets) {
@@ -133,7 +138,12 @@ export function StoreDialog({ roots, onClose }: { roots: string[] | null; onClos
 				const path = await shoot(id);
 				if (path) shots.push(path);
 			}
-			toast.update(progress, { title: "Screens captured", description: "The agent is designing the store screenshots.", type: "success", timeout: 4000 });
+			toast.update(progress, {
+				title: t("Screens captured"),
+				description: t("The agent is designing the store screenshots."),
+				type: "success",
+				timeout: 4000,
+			});
 			send([
 				{ type: "text", text: "Read the store-screenshots skill and design App Store / Google Play screenshots for " },
 				...screens.flatMap((id, index) => [
@@ -146,7 +156,7 @@ export function StoreDialog({ roots, onClose }: { roots: string[] | null; onClos
 				},
 			]);
 		} catch (error) {
-			toast.update(progress, { title: "Could not capture the screens", description: errorMessage(error), type: "error", timeout: 8000 });
+			toast.update(progress, { title: t("Could not capture the screens"), description: errorMessage(error), type: "error", timeout: 8000 });
 		}
 	}
 
@@ -154,14 +164,15 @@ export function StoreDialog({ roots, onClose }: { roots: string[] | null; onClos
 		<Dialog open={roots !== null} onOpenChange={(open) => !open && onClose()}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Store screenshots</DialogTitle>
+					<DialogTitle>{t("Store screenshots")}</DialogTitle>
 					<DialogDescription>
-						The agent designs a marketing frame per screen on a Store page, with a headline and the real screen in a device. Export them from Export
-						as › Store screenshots.
+						{t(
+							"The agent designs a marketing frame per screen on a Store page, with a headline and the real screen in a device. Export them from Export as › Store screenshots.",
+						)}
 					</DialogDescription>
 				</DialogHeader>
 				<Field>
-					<FieldLabel>Stores</FieldLabel>
+					<FieldLabel>{t("Stores")}</FieldLabel>
 					<ToggleGroup multiple value={platforms} onValueChange={(value) => setPlatforms(value as Platform[])} variant="outline" size="sm">
 						{(Object.keys(PLATFORMS) as Platform[]).map((platform) => (
 							<ToggleGroupItem key={platform} value={platform}>
@@ -170,19 +181,19 @@ export function StoreDialog({ roots, onClose }: { roots: string[] | null; onClos
 						))}
 					</ToggleGroup>
 					<p className="text-xs text-muted-foreground">
-						{platforms.map((platform) => `${PLATFORMS[platform].label}: ${PLATFORMS[platform].size}`).join(" · ")}
+						{platforms.map((platform) => t("{store}: {size}", { store: PLATFORMS[platform].label, size: t(PLATFORMS[platform].size) })).join(" · ")}
 					</p>
 				</Field>
 				<Field>
-					<FieldLabel htmlFor="store-style">Style (optional)</FieldLabel>
-					<Input id="store-style" placeholder="Bold gradient, playful" value={style} onChange={(event) => setStyle(event.target.value)} />
+					<FieldLabel htmlFor="store-style">{t("Style (optional)")}</FieldLabel>
+					<Input id="store-style" placeholder={t("Bold gradient, playful")} value={style} onChange={(event) => setStyle(event.target.value)} />
 				</Field>
 				<DialogFooter>
 					<Button variant="outline" onClick={onClose}>
-						Cancel
+						{t("Cancel")}
 					</Button>
 					<Button disabled={platforms.length === 0} onClick={create}>
-						Create
+						{t("Create")}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

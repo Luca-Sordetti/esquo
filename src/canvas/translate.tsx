@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Toggle } from "@/components/ui/toggle";
 import { useRetained } from "@/hooks/use-retained";
 import { useStore } from "@/lib/store";
+import { t } from "@/lib/i18n";
 
 const LANGUAGES = [
 	"French",
@@ -59,10 +60,16 @@ export function TranslateDialog({ roots, onClose }: { roots: string[] | null; on
 		<Dialog open={roots !== null} onOpenChange={(open) => !open && onClose()}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Translate</DialogTitle>
+					<DialogTitle>{t("Translate")}</DialogTitle>
 					<DialogDescription>
-						The agent adds a copy of {shown && shown.length > 1 ? `the ${shown.length} frames` : "the frame"} per language, right-to-left for Arabic
-						and Hebrew, and fixes text that no longer fits. Pseudo-locale lengthens every text to test the layout before translating.
+						{shown && shown.length > 1
+							? t(
+									"The agent adds a copy of the {count} frames per language, right-to-left for Arabic and Hebrew, and fixes text that no longer fits. Pseudo-locale lengthens every text to test the layout before translating.",
+									{ count: shown.length },
+								)
+							: t(
+									"The agent adds a copy of the frame per language, right-to-left for Arabic and Hebrew, and fixes text that no longer fits. Pseudo-locale lengthens every text to test the layout before translating.",
+								)}
 					</DialogDescription>
 				</DialogHeader>
 				<div className="flex flex-wrap gap-1.5">
@@ -76,20 +83,20 @@ export function TranslateDialog({ roots, onClose }: { roots: string[] | null; on
 								setPicked((current) => (pressed ? [...current, language] : current.filter((item) => item !== language)))
 							}
 						>
-							{language}
+							{t(language)}
 						</Toggle>
 					))}
 				</div>
 				<Field>
-					<FieldLabel htmlFor="translate-other">Other languages</FieldLabel>
-					<Input id="translate-other" placeholder="Polish, Turkish" value={other} onChange={(event) => setOther(event.target.value)} />
+					<FieldLabel htmlFor="translate-other">{t("Other languages")}</FieldLabel>
+					<Input id="translate-other" placeholder={t("Polish, Turkish")} value={other} onChange={(event) => setOther(event.target.value)} />
 				</Field>
 				<DialogFooter>
 					<Button variant="outline" onClick={onClose}>
-						Cancel
+						{t("Cancel")}
 					</Button>
 					<Button disabled={languages.length === 0} onClick={translate}>
-						Translate
+						{t("Translate")}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

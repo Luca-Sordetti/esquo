@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { calculate } from "@/panels/layers";
+import { t } from "@/lib/i18n";
 
 type Kind = "from" | "via" | "to";
 type Stop = { kind: Kind; color: string; position: number };
@@ -16,6 +17,11 @@ const STOP = /^(from|via|to)-(.+)$/;
 const POSITION = /^\d+(\.\d+)?%$/;
 const INSET_SIZES = ["none", "2xs", "xs", "sm"];
 const INSET = /^inset-shadow-(none|2xs|xs|sm|\[.+\])$/;
+const STOP_TEXT: Record<Kind, { stop: string; color: string; hex: string; at: (position: number) => string }> = {
+	from: { stop: t("from stop"), color: t("From color"), hex: t("from hex"), at: (position) => t("from {position}%", { position }) },
+	via: { stop: t("via stop"), color: t("Via color"), hex: t("via hex"), at: (position) => t("via {position}%", { position }) },
+	to: { stop: t("to stop"), color: t("To color"), hex: t("to hex"), at: (position) => t("to {position}%", { position }) },
+};
 
 function hex(color: string) {
 	const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -91,7 +97,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 
 	const insetRow = (
 		<div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 text-xs">
-			<span className="text-muted-foreground">Inner shadow</span>
+			<span className="text-muted-foreground">{t("Inner shadow")}</span>
 			<Select
 				value={inset?.replace("inset-shadow-", "") ?? "none"}
 				onValueChange={(size) => {
@@ -105,7 +111,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 				<SelectContent>
 					{[...new Set([...INSET_SIZES, inset?.replace("inset-shadow-", "") ?? "none"])].map((size) => (
 						<SelectItem key={size} value={size}>
-							{size === "none" ? "None" : size}
+							{size === "none" ? t("None") : size}
 						</SelectItem>
 					))}
 				</SelectContent>
@@ -116,7 +122,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 	if (!direction || stops.length === 0) {
 		return (
 			<section className="flex flex-col gap-2">
-				<h3 className="text-[13px] font-medium text-muted-foreground">Fill</h3>
+				<h3 className="text-[13px] font-medium text-muted-foreground">{t("Fill")}</h3>
 				<Button
 					variant="outline"
 					size="sm"
@@ -135,7 +141,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 					}}
 				>
 					<PlusIcon />
-					Add gradient
+					{t("Add gradient")}
 				</Button>
 				{insetRow}
 			</section>
@@ -151,12 +157,12 @@ export function FillControls({ className, element, onChange }: { className: stri
 	return (
 		<section className="flex flex-col gap-2.5">
 			<div className="flex items-center gap-1">
-				<h3 className="flex-1 text-[13px] font-medium text-muted-foreground">Gradient</h3>
+				<h3 className="flex-1 text-[13px] font-medium text-muted-foreground">{t("Gradient")}</h3>
 				{stops.some((stop) => stop.kind === "via") && (
 					<Button
 						variant="ghost"
 						size="icon-xs"
-						aria-label="Remove the middle stop"
+						aria-label={t("Remove the middle stop")}
 						onClick={() => write({ stops: stops.filter((stop) => stop.kind !== "via") })}
 					>
 						<XIcon />
@@ -166,7 +172,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 					<Button
 						variant="ghost"
 						size="icon-xs"
-						aria-label="Add a middle stop"
+						aria-label={t("Add a middle stop")}
 						onClick={() => {
 							const color = hex(getComputedStyle(element() ?? document.body).getPropertyValue("--tw-gradient-from") || "#ffffff");
 							write({ stops: [...stops, { kind: "via", color, position: 50 }], colors: { via: color } });
@@ -175,7 +181,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 						<PlusIcon />
 					</Button>
 				)}
-				<Button variant="ghost" size="icon-xs" aria-label="Remove gradient" onClick={() => write({ remove: true })}>
+				<Button variant="ghost" size="icon-xs" aria-label={t("Remove gradient")} onClick={() => write({ remove: true })}>
 					<Trash2Icon />
 				</Button>
 			</div>
@@ -184,8 +190,8 @@ export function FillControls({ className, element, onChange }: { className: stri
 					<button
 						key={stop.kind}
 						type="button"
-						aria-label={`${stop.kind} stop`}
-						title={`${stop.kind} ${Math.round(stop.position)}%`}
+						aria-label={STOP_TEXT[stop.kind].stop}
+						title={STOP_TEXT[stop.kind].at(Math.round(stop.position))}
 						data-active={stop.kind === selected.kind || undefined}
 						className="absolute top-1/2 size-4 -translate-1/2 cursor-ew-resize rounded-full shadow-md ring-2 ring-white/60 data-active:size-5 data-active:ring-white"
 						style={{ left: `${stop.position}%`, background: stop.color }}
@@ -199,12 +205,12 @@ export function FillControls({ className, element, onChange }: { className: stri
 				))}
 			</div>
 			<div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 text-xs">
-				<span className="text-muted-foreground capitalize">{selected.kind} color</span>
+				<span className="text-muted-foreground">{STOP_TEXT[selected.kind].color}</span>
 				<div className="flex items-center gap-2">
 					<label className="relative size-7 shrink-0 cursor-pointer rounded-md ring-1 ring-foreground/15" style={{ background: selected.color }}>
 						<input
 							type="color"
-							aria-label={`${selected.kind} color`}
+							aria-label={STOP_TEXT[selected.kind].color}
 							key={selected.kind}
 							defaultValue={hex(selected.color)}
 							onChange={(event) => {
@@ -217,7 +223,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 					</label>
 					<Input
 						key={`${selected.kind}${selected.color}`}
-						aria-label={`${selected.kind} hex`}
+						aria-label={STOP_TEXT[selected.kind].hex}
 						defaultValue={hex(selected.color)}
 						className="h-7 font-mono text-xs focus-visible:border-input focus-visible:ring-0"
 						onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
@@ -232,7 +238,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 			</div>
 			<div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 text-xs">
 				<label htmlFor="gradient-angle" className="text-muted-foreground">
-					Angle
+					{t("Angle")}
 				</label>
 				<Input
 					key={angle}

@@ -32,12 +32,13 @@ import { api, errorMessage, type CollabState, type ProjectMeta, type ShareState 
 import { PeerAvatars, useCollab } from "@/canvas/collab";
 import { useStore } from "@/lib/store";
 import { SidePanel } from "@/panels/side-panel";
+import { t } from "@/lib/i18n";
 
 const collabLabels: Record<CollabState["status"], string> = {
-	connecting: "Connecting…",
-	online: "Live with collaborators",
-	offline: "Offline, edits sync when back online",
-	removed: "Collaboration ended",
+	connecting: t("Connecting…"),
+	online: t("Live with collaborators"),
+	offline: t("Offline, edits sync when back online"),
+	removed: t("Collaboration ended"),
 };
 
 function ShareMenu({ project }: { project: ProjectMeta }) {
@@ -58,7 +59,7 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 			.catch(() => setShare(null));
 		const synced = listen<{ project: string; error: string | null }>("share-synced", ({ payload }) => {
 			if (payload.project === project.id && payload.error)
-				toast.add({ title: "Could not update the shared link", description: payload.error, type: "error" });
+				toast.add({ title: t("Could not update the shared link"), description: payload.error, type: "error" });
 		});
 		return () => {
 			synced.then((stop) => stop());
@@ -77,7 +78,7 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 		setShare({ ...share, live });
 		await api.setShareLive(project.id, live).catch((error) => {
 			setShare({ ...share, live: !live });
-			toast.add({ title: "Could not change live updates", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not change live updates"), description: errorMessage(error), type: "error" });
 		});
 	}
 
@@ -88,10 +89,10 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 			setCollab(state);
 			if (state) {
 				await writeText(state.link);
-				toast.add({ title: "Invite link copied", description: "Collaborators open it to join this project in Esquo.", type: "success" });
+				toast.add({ title: t("Invite link copied"), description: t("Collaborators open it to join this project in Esquo."), type: "success" });
 			}
 		} catch (error) {
-			toast.add({ title: "Could not start collaborating", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not start collaborating"), description: errorMessage(error), type: "error" });
 		}
 		setBusy(false);
 	}
@@ -103,7 +104,7 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 			setCollab(null);
 			useCollab.setState((state) => ({ peers: { ...state.peers, [project.id]: {} } }));
 		} catch (error) {
-			toast.add({ title: "Could not stop collaborating", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not stop collaborating"), description: errorMessage(error), type: "error" });
 		}
 		setBusy(false);
 	}
@@ -113,9 +114,9 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 		try {
 			await api.unpublishShare(project.id);
 			setShare(null);
-			toast.add({ title: "The link no longer works", type: "success" });
+			toast.add({ title: t("The link no longer works"), type: "success" });
 		} catch (error) {
-			toast.add({ title: "Could not stop sharing", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not stop sharing"), description: errorMessage(error), type: "error" });
 		}
 		setBusy(false);
 	}
@@ -127,7 +128,7 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 					<Button
 						variant="ghost"
 						size="icon"
-						aria-label="Share"
+						aria-label={t("Share")}
 						className="text-muted-foreground [&_svg:not([class*='size-'])]:size-4.5 data-popup-open:bg-muted data-popup-open:text-foreground"
 						disabled={busy}
 					/>
@@ -139,8 +140,8 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 				<DropdownMenuItem onClick={publish}>
 					<LinkIcon />
 					<div className="flex flex-col">
-						<span>{share ? "Update and copy link" : "Publish and copy link"}</span>
-						<span className="text-xs text-muted-foreground">Anyone with the link can view every screen</span>
+						<span>{share ? t("Update and copy link") : t("Publish and copy link")}</span>
+						<span className="text-xs text-muted-foreground">{t("Anyone with the link can view every screen")}</span>
 					</div>
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
@@ -150,8 +151,8 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 							onClick={() =>
 								writeText(collab.link).then(() =>
 									toast.add({
-										title: "Invite link copied",
-										description: "Collaborators open it to join this project in Esquo.",
+										title: t("Invite link copied"),
+										description: t("Collaborators open it to join this project in Esquo."),
 										type: "success",
 									}),
 								)
@@ -159,7 +160,7 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 						>
 							<UsersIcon />
 							<div className="flex flex-col">
-								<span>Copy invite link</span>
+								<span>{t("Copy invite link")}</span>
 								<span className="text-xs text-muted-foreground">{collabLabels[status ?? collab.status]}</span>
 							</div>
 						</DropdownMenuItem>
@@ -167,27 +168,27 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 							onClick={() =>
 								writeText(collab.invite).then(() =>
 									toast.add({
-										title: "Invite code copied",
-										description: "Collaborators paste it in the Join button in the sidebar.",
+										title: t("Invite code copied"),
+										description: t("Collaborators paste it in the Join button in the sidebar."),
 										type: "success",
 									}),
 								)
 							}
 						>
 							<CopyIcon />
-							Copy invite code
+							{t("Copy invite code")}
 						</DropdownMenuItem>
 						<DropdownMenuItem variant="destructive" onClick={leave}>
 							<LogOutIcon />
-							{collab.owner ? "Stop collaborating" : "Leave collaboration"}
+							{collab.owner ? t("Stop collaborating") : t("Leave collaboration")}
 						</DropdownMenuItem>
 					</>
 				) : (
 					<DropdownMenuItem onClick={invite}>
 						<UsersIcon />
 						<div className="flex flex-col">
-							<span>Invite collaborators</span>
-							<span className="text-xs text-muted-foreground">Edit this project together in real time</span>
+							<span>{t("Invite collaborators")}</span>
+							<span className="text-xs text-muted-foreground">{t("Edit this project together in real time")}</span>
 						</div>
 					</DropdownMenuItem>
 				)}
@@ -195,21 +196,21 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem
-							onClick={() => writeText(share.url).then(() => toast.add({ title: "Link copied", description: share.url, type: "success" }))}
+							onClick={() => writeText(share.url).then(() => toast.add({ title: t("Link copied"), description: share.url, type: "success" }))}
 						>
 							<CopyIcon />
-							Copy link
+							{t("Copy link")}
 						</DropdownMenuItem>
 						<DropdownMenuCheckboxItem checked={share.live} onCheckedChange={setLive}>
 							<div className="flex flex-col">
-								<span>Live updates</span>
-								<span className="text-xs text-muted-foreground">Updates the link after your edits, once agents finish</span>
+								<span>{t("Live updates")}</span>
+								<span className="text-xs text-muted-foreground">{t("Updates the link after your edits, once agents finish")}</span>
 							</div>
 						</DropdownMenuCheckboxItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem variant="destructive" onClick={unpublish}>
 							<UnlinkIcon />
-							Stop sharing
+							{t("Stop sharing")}
 						</DropdownMenuItem>
 					</>
 				)}
@@ -241,14 +242,14 @@ function DesignTitleBar({
 					<DropdownMenuItem
 						disabled={running}
 						onClick={async () => {
-							const folder = await openDialog({ directory: true, title: "Choose the project folder to import" });
+							const folder = await openDialog({ directory: true, title: t("Choose the project folder to import") });
 							if (typeof folder === "string") importCodebase(folder);
 						}}
 					>
 						<FolderCodeIcon />
 						<div className="flex flex-col">
-							<span>Import from codebase…</span>
-							<span className="text-xs text-muted-foreground">Rebuild every page from its source code</span>
+							<span>{t("Import from codebase…")}</span>
+							<span className="text-xs text-muted-foreground">{t("Rebuild every page from its source code")}</span>
 						</div>
 					</DropdownMenuItem>
 					<DropdownMenuItem
@@ -259,49 +260,49 @@ function DesignTitleBar({
 					>
 						<PenToolIcon />
 						<div className="flex flex-col">
-							<span>Import Figma file…</span>
-							<span className="text-xs text-muted-foreground">Add the pages and frames of a .fig file</span>
+							<span>{t("Import Figma file…")}</span>
+							<span className="text-xs text-muted-foreground">{t("Add the pages and frames of a .fig file")}</span>
 						</div>
 					</DropdownMenuItem>
 					<DropdownMenuItem onClick={() => useBrowser.setState({ open: true })}>
 						<GlobeIcon />
 						<div className="flex flex-col">
-							<span>Import from URL…</span>
-							<span className="text-xs text-muted-foreground">Turn a live web page into an editable screen</span>
+							<span>{t("Import from URL…")}</span>
+							<span className="text-xs text-muted-foreground">{t("Turn a live web page into an editable screen")}</span>
 						</div>
 					</DropdownMenuItem>
 					<DropdownMenuItem onClick={() => useBrandDialog.setState({ open: true })}>
 						<PaletteIcon />
 						<div className="flex flex-col">
-							<span>Import brand kit…</span>
-							<span className="text-xs text-muted-foreground">Colors, fonts and logo from a website or logo file</span>
+							<span>{t("Import brand kit…")}</span>
+							<span className="text-xs text-muted-foreground">{t("Colors, fonts and logo from a website or logo file")}</span>
 						</div>
 					</DropdownMenuItem>
 				</>
 			}
 			actions={
 				<>
-					<TitleBarButton label="Preview in browser" onClick={previewScreen}>
+					<TitleBarButton label={t("Preview in browser")} onClick={previewScreen}>
 						<PlayIcon />
 					</TitleBarButton>
-					<TitleBarButton label="View on phone" onClick={viewOnPhone}>
+					<TitleBarButton label={t("View on phone")} onClick={viewOnPhone}>
 						<SmartphoneIcon />
 					</TitleBarButton>
 					<PeerAvatars projectId={project.id} />
 					<ShareMenu project={project} />
-					<TitleBarButton label="Toggle panel" active={panel} onClick={onTogglePanel}>
+					<TitleBarButton label={t("Toggle panel")} active={panel} onClick={onTogglePanel}>
 						<SidebarIcon side="right" filled={panel} />
 					</TitleBarButton>
 				</>
 			}
 		>
-			<TitleBarButton label="Toggle agent" onClick={onToggleChat}>
+			<TitleBarButton label={t("Toggle agent")} onClick={onToggleChat}>
 				<SidebarIcon side="left" filled={chat} />
 			</TitleBarButton>
-			<TitleBarButton label="Undo (⌘Z)" onClick={() => api.undo(project.id, false)}>
+			<TitleBarButton label={t("Undo (⌘Z)")} onClick={() => api.undo(project.id, false)}>
 				<Undo2Icon />
 			</TitleBarButton>
-			<TitleBarButton label="Redo (⇧⌘Z)" onClick={() => api.undo(project.id, true)}>
+			<TitleBarButton label={t("Redo (⇧⌘Z)")} onClick={() => api.undo(project.id, true)}>
 				<Redo2Icon />
 			</TitleBarButton>
 		</TitleBar>
@@ -387,7 +388,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 			<div className="relative flex min-h-0 flex-1 overflow-hidden">
 				<Rail onAgent={() => setChat(true)} />
 				<section
-					aria-label="Agent"
+					aria-label={t("Agent")}
 					inert={!chat}
 					className={cn(
 						"flex shrink-0 justify-end overflow-hidden transition-[width,border-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",

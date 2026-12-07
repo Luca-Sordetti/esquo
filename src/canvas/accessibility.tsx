@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 
 type Kind = "accessibility" | "consistency";
@@ -21,20 +22,20 @@ const useAudit = create<{ root: string | null; kind: Kind; issues: Issue[]; chec
 }));
 
 const RULES: Record<string, string> = {
-	contrast: "Contrast",
-	alt: "Alt text",
-	name: "Name",
-	label: "Label",
-	h1: "Headings",
-	heading: "Headings",
-	target: "Tap target",
-	overflow: "Text overflow",
-	token: "Color token",
-	spacing: "Spacing",
-	type: "Type scale",
-	radius: "Radius",
-	component: "Component",
-	button: "Buttons",
+	contrast: t("Contrast"),
+	alt: t("Alt text"),
+	name: t("Name"),
+	label: t("Label"),
+	h1: t("Headings"),
+	heading: t("Headings"),
+	target: t("Tap target"),
+	overflow: t("Text overflow"),
+	token: t("Color token"),
+	spacing: t("Spacing"),
+	type: t("Type scale"),
+	radius: t("Radius"),
+	component: t("Component"),
+	button: t("Buttons"),
 };
 
 const FIX: Record<Kind, string> = {
@@ -59,7 +60,7 @@ export async function checkAccessibility(root: string) {
 		if (useAudit.getState().root === root) useAudit.setState({ issues, checking: false });
 	} catch (error) {
 		useAudit.setState({ root: null, checking: false });
-		toast.add({ title: "Could not check accessibility", description: errorMessage(error), type: "error" });
+		toast.add({ title: t("Could not check accessibility"), description: errorMessage(error), type: "error" });
 	}
 }
 
@@ -84,13 +85,15 @@ export function AccessibilityPanel() {
 	const checking = useAudit((state) => state.checking);
 	const kind = useAudit((state) => state.kind);
 	const Icon = kind === "accessibility" ? AccessibilityIcon : RulerIcon;
-	const title = kind === "accessibility" ? "Accessibility" : "Consistency";
+	const title = kind === "accessibility" ? t("Accessibility") : t("Consistency");
+	const check = kind === "accessibility" ? t("Accessibility check") : t("Consistency check");
+	const closeLabel = kind === "accessibility" ? t("Close accessibility check") : t("Close consistency check");
 	const name = useStore((state) => (root ? state.snapshot.nodes.get(root)?.name : ""));
 	const running = useStore((state) => isRunning(state.chat));
 	if (!root) return null;
 	return (
 		<section
-			aria-label={`${title} check`}
+			aria-label={check}
 			data-scroll
 			className="absolute top-4 right-4 z-10 flex transform-gpu max-h-[calc(100%-6rem)] w-80 flex-col rounded-xl border bg-background shadow-lg dark:bg-card"
 			onPointerDown={(event) => event.stopPropagation()}
@@ -98,22 +101,17 @@ export function AccessibilityPanel() {
 			<header className="flex h-11 shrink-0 items-center gap-2 border-b pr-1.5 pl-3">
 				<Icon className="size-4 text-muted-foreground" />
 				<h2 className="min-w-0 flex-1 truncate text-sm font-medium">{name || title}</h2>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					aria-label={`Close ${title.toLowerCase()} check`}
-					onClick={() => useAudit.setState({ root: null, issues: [] })}
-				>
+				<Button variant="ghost" size="icon-sm" aria-label={closeLabel} onClick={() => useAudit.setState({ root: null, issues: [] })}>
 					<XIcon />
 				</Button>
 			</header>
 			{checking && (
 				<p className="flex h-11 items-center gap-2 px-3 text-sm text-muted-foreground">
 					<Spinner />
-					Checking…
+					{t("Checking…")}
 				</p>
 			)}
-			{!checking && issues.length === 0 && <p className="flex h-11 items-center px-3 text-sm text-muted-foreground">No issues found.</p>}
+			{!checking && issues.length === 0 && <p className="flex h-11 items-center px-3 text-sm text-muted-foreground">{t("No issues found.")}</p>}
 			{!checking && issues.length > 0 && (
 				<>
 					<ul data-scroll-area className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5">
@@ -134,12 +132,14 @@ export function AccessibilityPanel() {
 						))}
 					</ul>
 					<footer className="flex shrink-0 items-center gap-2 border-t p-2 pl-3">
-						<span className="flex-1 text-sm text-muted-foreground">{issues.length === 1 ? "1 issue" : `${issues.length} issues`}</span>
+						<span className="flex-1 text-sm text-muted-foreground">
+							{issues.length === 1 ? t("1 issue") : t("{count} issues", { count: issues.length })}
+						</span>
 						<Button variant="ghost" size="sm" onClick={() => (kind === "accessibility" ? checkAccessibility(root) : checkConsistency(root))}>
-							Check again
+							{t("Check again")}
 						</Button>
 						<Button size="sm" disabled={running} onClick={fix}>
-							Fix with agent
+							{t("Fix with agent")}
 						</Button>
 					</footer>
 				</>

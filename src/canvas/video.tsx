@@ -9,6 +9,7 @@ import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useRetained } from "@/hooks/use-retained";
 import { api, errorMessage } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { type Override, type Snapshot, useStore } from "@/lib/store";
 
 type Options = { format: "mp4" | "gif"; size: 1080 | 720; mobile: boolean; seconds: number; transition: "fade" | "slide" | "none" };
@@ -135,15 +136,21 @@ async function exportVideo(flow: string[], options: Options) {
 	const name = snapshot.nodes.get(flow[0])?.name || project.name;
 	const path = await save({ defaultPath: `${name}.${options.format}`, filters: [{ name: options.format.toUpperCase(), extensions: [options.format] }] });
 	if (!path) return;
-	const progress = toast.add({ title: `Capturing ${flow.length === 1 ? "1 screen" : `${flow.length} screens`}…`, type: "loading", timeout: 0 });
+	const progress = toast.add({
+		title: flow.length === 1 ? t("Capturing 1 screen…") : t("Capturing {count} screens…", { count: flow.length }),
+		type: "loading",
+		timeout: 0,
+	});
 	try {
-		const bytes = await render(flow, options, (done, total) => toast.update(progress, { title: `Encoding ${Math.round((done / total) * 100)}%…` }));
+		const bytes = await render(flow, options, (done, total) =>
+			toast.update(progress, { title: t("Encoding {percent}%…", { percent: Math.round((done / total) * 100) }) }),
+		);
 		let binary = "";
 		for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
 		await api.writeExport(path, btoa(binary));
-		toast.update(progress, { title: `Exported ${path.split("/").pop()}`, type: "success", timeout: 5000 });
+		toast.update(progress, { title: t("Exported {name}", { name: path.split("/").pop() ?? "" }), type: "success", timeout: 5000 });
 	} catch (error) {
-		toast.update(progress, { title: "Could not export the video", description: errorMessage(error), type: "error", timeout: 8000 });
+		toast.update(progress, { title: t("Could not export the video"), description: errorMessage(error), type: "error", timeout: 8000 });
 	}
 }
 
@@ -167,15 +174,15 @@ export function VideoDialog({ roots, onClose }: { roots: string[] | null; onClos
 		<Dialog open={roots !== null} onOpenChange={(open) => !open && onClose()}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Export video</DialogTitle>
+					<DialogTitle>{t("Export video")}</DialogTitle>
 					<DialogDescription>
 						{flow.length === 1
-							? "One screen. Link screens with Link to, or select several, to export a flow."
-							: `${flow.length} screens: ${flow.map((id) => snapshot.nodes.get(id)?.name || id).join(" → ")}`}
+							? t("One screen. Link screens with Link to, or select several, to export a flow.")
+							: t("{count} screens: {names}", { count: flow.length, names: flow.map((id) => snapshot.nodes.get(id)?.name || id).join(" → ") })}
 					</DialogDescription>
 				</DialogHeader>
 				<Field>
-					<FieldLabel>Format</FieldLabel>
+					<FieldLabel>{t("Format")}</FieldLabel>
 					<ToggleGroup
 						value={[format]}
 						onValueChange={(value) =>
@@ -191,7 +198,7 @@ export function VideoDialog({ roots, onClose }: { roots: string[] | null; onClos
 					</ToggleGroup>
 				</Field>
 				<Field>
-					<FieldLabel>Size</FieldLabel>
+					<FieldLabel>{t("Size")}</FieldLabel>
 					<ToggleGroup
 						value={[String(options.size)]}
 						onValueChange={(value) => value[0] && setOptions({ ...options, size: Number(value[0]) as Options["size"] })}
@@ -203,20 +210,20 @@ export function VideoDialog({ roots, onClose }: { roots: string[] | null; onClos
 					</ToggleGroup>
 				</Field>
 				<Field>
-					<FieldLabel>Transition</FieldLabel>
+					<FieldLabel>{t("Transition")}</FieldLabel>
 					<ToggleGroup
 						value={[options.transition]}
 						onValueChange={(value) => value[0] && setOptions({ ...options, transition: value[0] as Options["transition"] })}
 						variant="outline"
 						size="sm"
 					>
-						<ToggleGroupItem value="fade">Fade</ToggleGroupItem>
-						<ToggleGroupItem value="slide">Slide</ToggleGroupItem>
-						<ToggleGroupItem value="none">None</ToggleGroupItem>
+						<ToggleGroupItem value="fade">{t("Fade")}</ToggleGroupItem>
+						<ToggleGroupItem value="slide">{t("Slide")}</ToggleGroupItem>
+						<ToggleGroupItem value="none">{t("None")}</ToggleGroupItem>
 					</ToggleGroup>
 				</Field>
 				<Field>
-					<FieldLabel>Seconds per screen</FieldLabel>
+					<FieldLabel>{t("Seconds per screen")}</FieldLabel>
 					<ToggleGroup
 						value={[String(options.seconds)]}
 						onValueChange={(value) => value[0] && setOptions({ ...options, seconds: Number(value[0]) })}
@@ -225,21 +232,21 @@ export function VideoDialog({ roots, onClose }: { roots: string[] | null; onClos
 					>
 						{[1.5, 2.5, 4].map((seconds) => (
 							<ToggleGroupItem key={seconds} value={String(seconds)}>
-								{seconds} s
+								{t("{seconds} s", { seconds })}
 							</ToggleGroupItem>
 						))}
 					</ToggleGroup>
 				</Field>
 				{responsive && (
 					<Field orientation="horizontal" className="justify-between">
-						<FieldLabel htmlFor="video-mobile">Mobile view</FieldLabel>
+						<FieldLabel htmlFor="video-mobile">{t("Mobile view")}</FieldLabel>
 						<Switch id="video-mobile" checked={options.mobile} onCheckedChange={(mobile) => setOptions({ ...options, mobile })} />
 					</Field>
 				)}
-				<p className="text-xs text-muted-foreground">Pages taller than the video scroll from top to bottom.</p>
+				<p className="text-xs text-muted-foreground">{t("Pages taller than the video scroll from top to bottom.")}</p>
 				<DialogFooter>
 					<Button variant="outline" onClick={onClose}>
-						Cancel
+						{t("Cancel")}
 					</Button>
 					<Button
 						disabled={flow.length === 0}
@@ -248,7 +255,7 @@ export function VideoDialog({ roots, onClose }: { roots: string[] | null; onClos
 							onClose();
 						}}
 					>
-						Export
+						{t("Export")}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

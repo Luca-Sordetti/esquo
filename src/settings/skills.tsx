@@ -13,6 +13,7 @@ import { toast } from "@/components/ui/toast";
 import { useRetained } from "@/hooks/use-retained";
 import { api, errorMessage, type Skill, type SkillHit } from "@/lib/api";
 import { SettingsSection } from "@/settings/section";
+import { t } from "@/lib/i18n";
 
 type Editing = { name: string; content: string; skill: Skill | null };
 
@@ -53,7 +54,7 @@ export function SkillsSettings() {
 		try {
 			setHits(await api.searchSkills(String(new FormData(event.currentTarget).get("query"))));
 		} catch (error) {
-			toast.add({ title: "Could not reach skills.sh", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not reach skills.sh"), description: errorMessage(error), type: "error" });
 		} finally {
 			setSearching(false);
 		}
@@ -63,10 +64,10 @@ export function SkillsSettings() {
 		setInstalling(hit.id);
 		try {
 			const name = await api.installSkill(hit.source, hit.skillId);
-			toast.add({ title: `Installed ${name}`, description: "The agent sees it from the next message.", type: "success" });
+			toast.add({ title: t("Installed {name}", { name }), description: t("The agent sees it from the next message."), type: "success" });
 			load();
 		} catch (error) {
-			toast.add({ title: "Could not install the skill", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not install the skill"), description: errorMessage(error), type: "error" });
 		} finally {
 			setInstalling(null);
 		}
@@ -74,8 +75,8 @@ export function SkillsSettings() {
 
 	return (
 		<SettingsSection
-			title="Skills"
-			description="Design guides the agent reads on demand. Its prompt only lists each skill's one-line description."
+			title={t("Skills")}
+			description={t("Design guides the agent reads on demand. Its prompt only lists each skill's one-line description.")}
 			actions={
 				<Button
 					variant="outline"
@@ -83,14 +84,14 @@ export function SkillsSettings() {
 					onClick={() => setEditing({ name: "", content: template, skill: null })}
 				>
 					<PlusIcon />
-					New skill
+					{t("New skill")}
 				</Button>
 			}
 		>
 			<Tabs defaultValue="installed">
 				<TabsList>
-					<TabsTrigger value="installed">Installed</TabsTrigger>
-					<TabsTrigger value="browse">Browse skills.sh</TabsTrigger>
+					<TabsTrigger value="installed">{t("Installed")}</TabsTrigger>
+					<TabsTrigger value="browse">{t("Browse skills.sh")}</TabsTrigger>
 				</TabsList>
 
 				<TabsContent value="installed" className="flex flex-col pt-2 animate-in fade-in-0 duration-200">
@@ -104,11 +105,11 @@ export function SkillsSettings() {
 								<div className="flex items-center gap-2">
 									<span className="truncate text-[15px] font-medium">{skill.name}</span>
 									{skill.customized && skill.builtin && (
-										<span className="inline-flex h-5 items-center rounded-full bg-bubble px-2 text-[11px] font-medium">Edited</span>
+										<span className="inline-flex h-5 items-center rounded-full bg-bubble px-2 text-[11px] font-medium">{t("Edited")}</span>
 									)}
 									{skill.customized && !skill.builtin && (
 										<span className="inline-flex h-5 items-center rounded-full bg-lime px-2 text-[11px] font-medium text-[#18181b]">
-											Added
+											{t("Added")}
 										</span>
 									)}
 								</div>
@@ -117,7 +118,7 @@ export function SkillsSettings() {
 							<Switch
 								className="mt-0.5"
 								checked={skill.enabled}
-								aria-label={`Use ${skill.name}`}
+								aria-label={t("Use {skill}", { skill: skill.name })}
 								onCheckedChange={(enabled) => api.setSkillEnabled(skill.name, enabled).then(load)}
 							/>
 						</div>
@@ -126,13 +127,13 @@ export function SkillsSettings() {
 
 				<TabsContent value="browse" className="flex flex-col gap-3 pt-4 animate-in fade-in-0 duration-200">
 					<form onSubmit={search} className="flex gap-2">
-						<Input name="query" required placeholder="Search skills, e.g. frontend design, brand, accessibility" />
+						<Input name="query" required placeholder={t("Search skills, e.g. frontend design, brand, accessibility")} />
 						<Button type="submit" variant="outline" disabled={searching}>
 							{searching ? <Spinner /> : <SearchIcon />}
-							Search
+							{t("Search")}
 						</Button>
 					</form>
-					{hits?.length === 0 && <p className="text-sm text-muted-foreground">No skills found.</p>}
+					{hits?.length === 0 && <p className="text-sm text-muted-foreground">{t("No skills found.")}</p>}
 					<div className="flex flex-col">
 						{hits?.map((hit) => {
 							const installed = skills.some((skill) => skill.name === hit.skillId && skill.customized);
@@ -141,7 +142,7 @@ export function SkillsSettings() {
 									<div className="min-w-0 flex-1">
 										<div className="truncate text-[15px] font-medium">{hit.name}</div>
 										<p className="mt-0.5 truncate text-[13px] text-muted-foreground">
-											{hit.source} · {installs.format(hit.installs)} installs
+											{t("{source} · {count} installs", { source: hit.source, count: installs.format(hit.installs) })}
 										</p>
 									</div>
 									<Button
@@ -151,7 +152,7 @@ export function SkillsSettings() {
 										onClick={() => install(hit)}
 									>
 										{installing === hit.id ? <Spinner /> : <DownloadIcon />}
-										{installed ? "Update" : "Install"}
+										{installed ? t("Update") : t("Install")}
 									</Button>
 								</div>
 							);
@@ -163,12 +164,14 @@ export function SkillsSettings() {
 			<Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
 				<DialogContent className="sm:max-w-3xl">
 					<DialogHeader>
-						<DialogTitle>{shown?.skill ? shown.skill.name : "New skill"}</DialogTitle>
-						<DialogDescription>YAML frontmatter with name and description, then the guide the agent reads when it needs it.</DialogDescription>
+						<DialogTitle>{shown?.skill ? shown.skill.name : t("New skill")}</DialogTitle>
+						<DialogDescription>
+							{t("YAML frontmatter with name and description, then the guide the agent reads when it needs it.")}
+						</DialogDescription>
 					</DialogHeader>
 					{shown && !shown.skill && (
 						<Field>
-							<FieldLabel htmlFor="skill-name">Folder name</FieldLabel>
+							<FieldLabel htmlFor="skill-name">{t("Folder name")}</FieldLabel>
 							<Input
 								id="skill-name"
 								value={shown.name}
@@ -190,17 +193,17 @@ export function SkillsSettings() {
 								variant="outline"
 								disabled={saving}
 								className="mr-auto"
-								onClick={() => run(() => api.removeSkill(shown.name), "Could not remove the skill")}
+								onClick={() => run(() => api.removeSkill(shown.name), t("Could not remove the skill"))}
 							>
-								{shown.skill.builtin ? "Reset to built-in" : "Delete"}
+								{shown.skill.builtin ? t("Reset to built-in") : t("Delete")}
 							</Button>
 						)}
 						<Button
 							disabled={saving || !shown?.name}
-							onClick={() => shown && run(() => api.saveSkill(shown.name, shown.content), "Could not save the skill")}
+							onClick={() => shown && run(() => api.saveSkill(shown.name, shown.content), t("Could not save the skill"))}
 						>
 							{saving && <Spinner />}
-							Save
+							{t("Save")}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

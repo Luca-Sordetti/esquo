@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type Swatch = { name?: string; hex: string; role?: string };
 type PlanStep = { title: string; status?: "done" | "active" | "todo" };
@@ -45,11 +46,11 @@ function Choices({ items }: { items: string[] }) {
 					value={custom}
 					onChange={(event) => setCustom(event.target.value)}
 					disabled={running}
-					placeholder="Something else…"
-					aria-label="Your own answer"
+					placeholder={t("Something else…")}
+					aria-label={t("Your own answer")}
 					className="min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
 				/>
-				<Button type="submit" variant="ghost" size="icon-xs" aria-label="Send answer" disabled={running || !custom.trim()}>
+				<Button type="submit" variant="ghost" size="icon-xs" aria-label={t("Send answer")} disabled={running || !custom.trim()}>
 					<ArrowRightIcon />
 				</Button>
 			</form>
@@ -64,7 +65,9 @@ function Palette({ swatches }: { swatches: Swatch[] }) {
 				<button
 					key={`${swatch.hex}-${swatch.name}`}
 					type="button"
-					onClick={() => navigator.clipboard.writeText(swatch.hex).then(() => toast.add({ title: `Copied ${swatch.hex}`, type: "success" }))}
+					onClick={() =>
+						navigator.clipboard.writeText(swatch.hex).then(() => toast.add({ title: t("Copied {value}", { value: swatch.hex }), type: "success" }))
+					}
 					className="flex items-center gap-2 rounded-lg border bg-card p-1.5 text-left transition-colors hover:bg-muted"
 				>
 					<span className="size-8 shrink-0 rounded-md ring-1 ring-foreground/10" style={{ background: swatch.hex }} />

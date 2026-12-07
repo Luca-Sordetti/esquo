@@ -462,7 +462,11 @@ export const bitmapLayer = {
 	setActive(active: boolean) {
 		if (state.active === active) return;
 		state.active = active;
-		scheduleDraw();
+		if (state.frame) {
+			cancelAnimationFrame(state.frame);
+			state.frame = 0;
+		}
+		draw();
 		if (active) scheduleWork(8);
 	},
 	setInteracting(interacting: boolean) {
@@ -484,7 +488,13 @@ export const bitmapLayer = {
 	},
 	paint(view: View) {
 		state.view = view;
-		if (state.active) scheduleDraw();
+		if (state.active) {
+			if (state.frame) {
+				cancelAnimationFrame(state.frame);
+				state.frame = 0;
+			}
+			draw();
+		}
 	},
 	hit(x: number, y: number) {
 		if (!state.active) return null;

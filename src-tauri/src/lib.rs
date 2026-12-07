@@ -63,6 +63,7 @@ pub struct Settings {
     pub image_provider: image::ImageProvider,
     pub name: String,
     pub providers: std::collections::HashMap<Provider, ProviderConfig>,
+    pub language: Option<String>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -1733,47 +1734,58 @@ pub fn run() {
             {
                 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
                 let handle = app.handle();
-                let undo = MenuItemBuilder::with_id("undo", "Undo")
+                let french =
+                    read_json::<Settings>(&app.path().app_data_dir()?.join("settings.json"))
+                        .and_then(|settings| settings.language)
+                        .or_else(sys_locale::get_locale)
+                        .is_some_and(|language| language.starts_with("fr"));
+                let label = |english: &'static str, translated: &'static str| match french {
+                    true => translated,
+                    false => english,
+                };
+                let undo = MenuItemBuilder::with_id("undo", label("Undo", "Annuler"))
                     .accelerator("CmdOrCtrl+Z")
                     .build(handle)?;
-                let redo = MenuItemBuilder::with_id("redo", "Redo")
+                let redo = MenuItemBuilder::with_id("redo", label("Redo", "Rétablir"))
                     .accelerator("CmdOrCtrl+Shift+Z")
                     .build(handle)?;
                 let about = SubmenuBuilder::new(handle, "Esquo")
-                    .about(None)
+                    .about_with_text(label("About Esquo", "À propos d’Esquo"), None)
                     .separator()
-                    .services()
+                    .services_with_text(label("Services", "Services"))
                     .separator()
-                    .hide()
-                    .hide_others()
-                    .show_all()
+                    .hide_with_text(label("Hide Esquo", "Masquer Esquo"))
+                    .hide_others_with_text(label("Hide Others", "Masquer les autres"))
+                    .show_all_with_text(label("Show All", "Tout afficher"))
                     .separator()
-                    .quit()
+                    .quit_with_text(label("Quit Esquo", "Quitter Esquo"))
                     .build()?;
-                let cut = MenuItemBuilder::with_id("cut", "Cut")
+                let cut = MenuItemBuilder::with_id("cut", label("Cut", "Couper"))
                     .accelerator("CmdOrCtrl+X")
                     .build(handle)?;
-                let copy = MenuItemBuilder::with_id("copy", "Copy")
+                let copy = MenuItemBuilder::with_id("copy", label("Copy", "Copier"))
                     .accelerator("CmdOrCtrl+C")
                     .build(handle)?;
-                let paste = MenuItemBuilder::with_id("paste", "Paste")
+                let paste = MenuItemBuilder::with_id("paste", label("Paste", "Coller"))
                     .accelerator("CmdOrCtrl+V")
                     .build(handle)?;
-                let edit = SubmenuBuilder::new(handle, "Edit")
+                let edit = SubmenuBuilder::new(handle, label("Edit", "Édition"))
                     .item(&undo)
                     .item(&redo)
                     .separator()
                     .item(&cut)
                     .item(&copy)
                     .item(&paste)
-                    .select_all()
+                    .select_all_with_text(label("Select All", "Tout sélectionner"))
                     .build()?;
-                let view = SubmenuBuilder::new(handle, "View").fullscreen().build()?;
-                let window = SubmenuBuilder::new(handle, "Window")
-                    .minimize()
-                    .maximize()
+                let view = SubmenuBuilder::new(handle, label("View", "Présentation"))
+                    .fullscreen_with_text(label("Enter Full Screen", "Passer en plein écran"))
+                    .build()?;
+                let window = SubmenuBuilder::new(handle, label("Window", "Fenêtre"))
+                    .minimize_with_text(label("Minimize", "Placer dans le Dock"))
+                    .maximize_with_text(label("Zoom", "Réduire/agrandir"))
                     .separator()
-                    .close_window()
+                    .close_window_with_text(label("Close Window", "Fermer la fenêtre"))
                     .build()?;
                 app.set_menu(
                     MenuBuilder::new(handle)

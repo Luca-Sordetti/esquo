@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { create } from "zustand";
 import type { Chat } from "@/agent/chat";
 import { api, type Frame, type ModelOption, type ProjectMeta, type Provider, type RootKind, type Settings } from "@/lib/api";
+import { t } from "@/lib/i18n";
 
 export type Override = { text?: string; class?: string; attrs?: Record<string, unknown>; hidden?: boolean };
 
@@ -150,7 +151,7 @@ export function newChat(previous?: Chat): Chat {
 	const effort = model?.efforts.includes(saved.effort) ? saved.effort : model?.defaultEffort;
 	return {
 		id: crypto.randomUUID(),
-		title: "New chat",
+		title: t("New chat"),
 		created: Date.now(),
 		updated: Date.now(),
 		provider,
@@ -251,7 +252,7 @@ export const useStore = create<State>((set, get) => ({
 	reveal: null,
 	chat: {
 		id: "",
-		title: "New chat",
+		title: t("New chat"),
 		created: 0,
 		updated: 0,
 		provider: "claude",

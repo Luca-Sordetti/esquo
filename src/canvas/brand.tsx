@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { useRetained } from "@/hooks/use-retained";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type Image = { extension: string; data: string };
 
@@ -27,10 +28,10 @@ export type BrandKit = {
 };
 
 const ROLES = [
-	{ key: "background", label: "Background" },
-	{ key: "foreground", label: "Text" },
-	{ key: "primary", label: "Primary" },
-	{ key: "accent", label: "Accent" },
+	{ key: "background", label: t("Background") },
+	{ key: "foreground", label: t("Text") },
+	{ key: "primary", label: t("Primary") },
+	{ key: "accent", label: t("Accent") },
 ] as const;
 
 const GENERIC =
@@ -162,7 +163,7 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 			const others = result.palette.filter((color) => color !== result.primary);
 			setKit({ ...result, accent: result.accent ?? others[0] ?? null });
 		} catch (error) {
-			toast.add({ title: "Could not read the brand", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not read the brand"), description: errorMessage(error), type: "error" });
 		} finally {
 			setLoading(false);
 		}
@@ -182,9 +183,9 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 		<Dialog open={isOpen} onOpenChange={(next) => !next && close()}>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Brand kit</DialogTitle>
+					<DialogTitle>{t("Brand kit")}</DialogTitle>
 					<DialogDescription>
-						Read the colors, fonts and logo of a website or a logo file, then set them as the project's design tokens.
+						{t("Read the colors, fonts and logo of a website or a logo file, then set them as the project’s design tokens.")}
 					</DialogDescription>
 				</DialogHeader>
 				{!shown && (
@@ -199,7 +200,7 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 						}}
 					>
 						<Field>
-							<FieldLabel htmlFor="brand-url">Website</FieldLabel>
+							<FieldLabel htmlFor="brand-url">{t("Website")}</FieldLabel>
 							<div className="flex gap-2">
 								<Input
 									id="brand-url"
@@ -211,17 +212,17 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 								/>
 								<Button type="submit" disabled={loading}>
 									{loading && <Spinner />}
-									Read
+									{t("Read")}
 								</Button>
 							</div>
 						</Field>
 						<div className="flex items-center gap-3 text-xs text-muted-foreground">
 							<span className="h-px flex-1 bg-border" />
-							or
+							{t("or")}
 							<span className="h-px flex-1 bg-border" />
 						</div>
 						<Button type="button" variant="outline" disabled={loading} render={<label />} nativeButton={false}>
-							Use a logo file…
+							{t("Use a logo file…")}
 							<input
 								type="file"
 								accept=".svg,.png,.jpg,.jpeg,.webp"
@@ -245,12 +246,12 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 								{shown.logo ? (
 									<img src={dataUrl(shown.logo)} alt="" className="max-h-full max-w-full object-contain" />
 								) : (
-									<span className="text-xs">No logo</span>
+									<span className="text-xs">{t("No logo")}</span>
 								)}
 							</div>
 							<div className="flex min-w-0 flex-col gap-1">
 								<Input
-									aria-label="Brand name"
+									aria-label={t("Brand name")}
 									value={shown.name}
 									onChange={(event) => setKit({ ...shown, name: event.target.value })}
 									className="h-8 font-medium"
@@ -273,10 +274,10 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 												value={value ?? "#000000"}
 												onChange={(event) => setKit({ ...shown, [role.key]: event.target.value })}
 												className="absolute inset-0 opacity-0"
-												aria-label={`${role.label} color`}
+												aria-label={t("{role} color", { role: role.label })}
 											/>
 										</label>
-										<span className="w-16 font-mono text-xs text-muted-foreground">{value ?? "None"}</span>
+										<span className="w-16 font-mono text-xs text-muted-foreground">{value ?? t("None")}</span>
 										<div className="flex flex-wrap gap-1">
 											{swatches.map((color) => (
 												<button
@@ -298,19 +299,19 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 						</div>
 						<div className="grid grid-cols-2 gap-3">
 							<Field>
-								<FieldLabel htmlFor="brand-body">Body font</FieldLabel>
+								<FieldLabel htmlFor="brand-body">{t("Body font")}</FieldLabel>
 								<Input
 									id="brand-body"
-									placeholder="System font"
+									placeholder={t("System font")}
 									value={shown.fonts.body ?? ""}
 									onChange={(event) => setKit({ ...shown, fonts: { ...shown.fonts, body: event.target.value || null } })}
 								/>
 							</Field>
 							<Field>
-								<FieldLabel htmlFor="brand-heading">Heading font</FieldLabel>
+								<FieldLabel htmlFor="brand-heading">{t("Heading font")}</FieldLabel>
 								<Input
 									id="brand-heading"
-									placeholder="Same as body"
+									placeholder={t("Same as body")}
 									value={shown.fonts.heading ?? ""}
 									onChange={(event) => setKit({ ...shown, fonts: { ...shown.fonts, heading: event.target.value || null } })}
 								/>
@@ -322,7 +323,7 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 					{shown ? (
 						<>
 							<Button variant="outline" onClick={() => setKit(null)}>
-								Back
+								{t("Back")}
 							</Button>
 							<Button
 								onClick={() => {
@@ -335,7 +336,7 @@ export function BrandDialog({ open: isOpen, action, onClose, onUse }: { open: bo
 						</>
 					) : (
 						<Button variant="outline" onClick={close}>
-							Cancel
+							{t("Cancel")}
 						</Button>
 					)}
 				</DialogFooter>
@@ -351,19 +352,19 @@ export function ProjectBrandDialog({ projectId }: { projectId: string }) {
 	return (
 		<BrandDialog
 			open={isOpen}
-			action="Apply to project"
+			action={t("Apply to project")}
 			onClose={() => useBrandDialog.setState({ open: false })}
 			onUse={async (kit) => {
 				try {
 					const note = await applyBrand(projectId, kit);
 					toast.add({
-						title: `Applied the ${kit.name} brand`,
-						description: "Its base tokens are in the Design tab and its logo in assets/brand.",
+						title: t("Applied the {name} brand", { name: kit.name }),
+						description: t("Its base tokens are in the Design tab and its logo in assets/brand."),
 						type: "success",
-						actionProps: { children: "Finish with agent", onClick: () => send([{ type: "text", text: `Use the brand kit.${note}` }]) },
+						actionProps: { children: t("Finish with agent"), onClick: () => send([{ type: "text", text: `Use the brand kit.${note}` }]) },
 					});
 				} catch (error) {
-					toast.add({ title: "Could not apply the brand", description: errorMessage(error), type: "error" });
+					toast.add({ title: t("Could not apply the brand"), description: errorMessage(error), type: "error" });
 				}
 			}}
 		/>

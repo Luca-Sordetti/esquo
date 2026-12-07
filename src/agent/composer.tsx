@@ -15,13 +15,14 @@ import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type ModelOption, type Provider, type Settings } from "@/lib/api";
 import { savedChoice, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 import { ProviderLogo } from "@/components/provider-logo";
 
 const providers: Record<Provider, string> = { claude: "Claude", codex: "Codex", opencode: "opencode", agy: "Gemini (agy)" };
 const focuses: { id: AgentOptions["focus"]; label: string }[] = [
-	{ id: "layout", label: "Layout" },
-	{ id: "style", label: "Style" },
-	{ id: "creative", label: "Creative" },
+	{ id: "layout", label: t("Layout") },
+	{ id: "style", label: t("Style") },
+	{ id: "creative", label: t("Creative") },
 ];
 
 type ChatOptions = Pick<Chat, "provider" | "model" | "effort" | "agents">;
@@ -72,7 +73,7 @@ export function AgentsPicker({ agents, onChange }: { agents: AgentOptions; onCha
 			</PopoverTrigger>
 			<PopoverContent side="top" align="start" className="w-96 gap-4 p-4">
 				<div className="flex flex-col gap-2.5">
-					<div className="text-sm font-medium">Parallel agents</div>
+					<div className="text-sm font-medium">{t("Parallel agents")}</div>
 					<div className="grid grid-cols-6 gap-1.5">
 						{[1, 2, 3, 4, 5].map((count) => (
 							<button
@@ -95,8 +96,8 @@ export function AgentsPicker({ agents, onChange }: { agents: AgentOptions; onCha
 					<div className={cn("grid grid-cols-2 gap-1.5 transition-opacity", agents.count === 1 && "pointer-events-none opacity-50")}>
 						{(
 							[
-								{ id: "divide", title: "Divide and conquer", detail: "Agents split the work" },
-								{ id: "versions", title: "Build separate versions", detail: "Make variations in parallel" },
+								{ id: "divide", title: t("Divide and conquer"), detail: t("Agents split the work") },
+								{ id: "versions", title: t("Build separate versions"), detail: t("Make variations in parallel") },
 							] as const
 						).map((mode) => (
 							<button
@@ -117,18 +118,18 @@ export function AgentsPicker({ agents, onChange }: { agents: AgentOptions; onCha
 				<div className="flex flex-col gap-2.5 border-t pt-4">
 					<div className="flex items-center justify-between gap-3">
 						<div>
-							<div className="text-sm font-medium">Explore variations one by one</div>
-							<div className="text-xs text-muted-foreground">Slower, but explores more deeply</div>
+							<div className="text-sm font-medium">{t("Explore variations one by one")}</div>
+							<div className="text-xs text-muted-foreground">{t("Slower, but explores more deeply")}</div>
 						</div>
 						<DropdownMenu>
 							<DropdownMenuTrigger render={<Button variant="outline" size="sm" className="w-20 justify-between" />}>
-								{agents.explore > 1 ? agents.explore : "Off"}
+								{agents.explore > 1 ? agents.explore : t("Off")}
 								<ChevronDownIcon />
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end" className="w-24">
 								{[0, 2, 3, 4].map((explore) => (
 									<DropdownMenuItem key={explore} onClick={() => set({ explore })}>
-										{explore > 1 ? explore : "Off"}
+										{explore > 1 ? explore : t("Off")}
 										{agents.explore === explore && <CheckIcon className="ml-auto" />}
 									</DropdownMenuItem>
 								))}
@@ -200,11 +201,11 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 			}}
 		>
 			<PopoverTrigger
-				aria-label="Model"
+				aria-label={t("Model")}
 				render={<Button variant="ghost" size="sm" className="h-8 min-w-0 shrink gap-1 rounded-full px-2 text-muted-foreground" />}
 			>
 				<ProviderLogo provider={chat.provider} className="size-3.5" />
-				<span className="truncate text-foreground">{current?.label ?? `${providers[chat.provider]} default`}</span>
+				<span className="truncate text-foreground">{current?.label ?? t("{provider} default", { provider: providers[chat.provider] })}</span>
 				{current && current.efforts.length > 0 && effort && <span className="shrink-0 capitalize">{effortLabels[effort] ?? effort}</span>}
 			</PopoverTrigger>
 			<PopoverContent side="top" align="end" className="w-136 max-w-[calc(100vw-2rem)] flex-row gap-0 overflow-hidden p-0">
@@ -248,13 +249,13 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 								event.preventDefault();
 								pick(results[0].provider, results[0].model);
 							}}
-							placeholder="Search models…"
-							aria-label="Search models"
+							placeholder={t("Search models…")}
+							aria-label={t("Search models")}
 							className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
 						/>
 					</label>
 					<div className="flex h-72 flex-col overflow-y-auto p-1">
-						{results.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">No models match.</p>}
+						{results.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("No models match.")}</p>}
 						{results.map(({ provider, model }) => (
 							<button
 								key={`${provider}:${model.id}`}
@@ -272,13 +273,13 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 				</div>
 				<div className="flex w-44 shrink-0 flex-col">
 					<div className="flex items-center gap-2 border-b px-3 py-2.5 text-sm">
-						<span className="text-muted-foreground">Reasoning</span>
+						<span className="text-muted-foreground">{t("Reasoning")}</span>
 						<span className="ml-auto truncate text-xs text-muted-foreground" title={current?.label}>
 							{current?.label}
 						</span>
 					</div>
 					<div className="flex flex-col p-1">
-						{!current?.efforts.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">Not adjustable for this model.</p>}
+						{!current?.efforts.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("Not adjustable for this model.")}</p>}
 						{current?.efforts.map((option) => (
 							<button
 								key={option}
@@ -301,7 +302,15 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 	);
 }
 
-const effortLabels: Record<string, string> = { xhigh: "Extra high" };
+const effortLabels: Record<string, string> = {
+	none: t("None"),
+	minimal: t("Minimal"),
+	low: t("Low"),
+	medium: t("Medium"),
+	high: t("High"),
+	xhigh: t("Extra high"),
+	max: t("Max"),
+};
 
 const noQueue: Queued[] = [];
 
@@ -322,7 +331,7 @@ function Queue({ editor }: { editor: Editor | null }) {
 	if (items.length === 0) return null;
 
 	return (
-		<ul aria-label="Queued messages" className="mx-3 flex flex-col rounded-t-xl border border-b-0 bg-muted/40 px-1 py-1">
+		<ul aria-label={t("Queued messages")} className="mx-3 flex flex-col rounded-t-xl border border-b-0 bg-muted/40 px-1 py-1">
 			{items.map((item) => {
 				const steerable = running && provider !== "opencode" && !item.parts.some((part) => part.type === "chip" && part.kind === "file");
 				return (
@@ -343,19 +352,19 @@ function Queue({ editor }: { editor: Editor | null }) {
 									try {
 										await steer(item);
 									} catch (error) {
-										toast.add({ title: "Could not steer the agent", description: errorMessage(error), type: "error" });
+										toast.add({ title: t("Could not steer the agent"), description: errorMessage(error), type: "error" });
 									} finally {
 										setSteering(null);
 									}
 								}}
 							>
-								Steer
+								{t("Steer")}
 							</Button>
 						)}
 						<Button
 							variant="ghost"
 							size="icon-xs"
-							aria-label="Edit queued message"
+							aria-label={t("Edit queued message")}
 							className="shrink-0 text-muted-foreground"
 							onClick={() => {
 								if (!editor) return;
@@ -381,7 +390,7 @@ function Queue({ editor }: { editor: Editor | null }) {
 						<Button
 							variant="ghost"
 							size="icon-xs"
-							aria-label="Remove queued message"
+							aria-label={t("Remove queued message")}
 							className="shrink-0 text-muted-foreground"
 							onClick={() => dequeue(chatId, item.id)}
 						>
@@ -421,7 +430,7 @@ function GitBranch({ disabled }: { disabled: boolean }) {
 			</DropdownMenuTrigger>
 			<DropdownMenuContent side="top" align="start" className="max-h-80 w-64">
 				<DropdownMenuGroup>
-					<DropdownMenuLabel>Switch branch</DropdownMenuLabel>
+					<DropdownMenuLabel>{t("Switch branch")}</DropdownMenuLabel>
 					{git.branches.map((branch) => (
 						<DropdownMenuItem
 							key={branch}
@@ -430,9 +439,9 @@ function GitBranch({ disabled }: { disabled: boolean }) {
 								setSwitching(true);
 								try {
 									await api.gitSwitch(git.path, branch);
-									toast.add({ title: `Switched to ${branch}`, type: "success" });
+									toast.add({ title: t("Switched to {branch}", { branch }), type: "success" });
 								} catch (error) {
-									toast.add({ title: "Could not switch branch", description: errorMessage(error), type: "error" });
+									toast.add({ title: t("Could not switch branch"), description: errorMessage(error), type: "error" });
 								} finally {
 									setSwitching(false);
 									refresh();
@@ -461,7 +470,7 @@ export function Composer() {
 	const shownPage = useRef(page);
 	const autoChip = useRef<string | null>(null);
 	const prompt = usePrompt({
-		placeholder: "Describe a design or paste a screenshot or video…",
+		placeholder: t("Describe a design or paste a screenshot or video…"),
 		draftKey: `draft:${chatId}`,
 		dropAnywhere: true,
 		className: "max-h-48 min-h-14 text-[15px]",
@@ -541,7 +550,7 @@ export function Composer() {
 					<ModelPicker chat={options} onChange={updateChat} />
 					<VoiceButton editor={editor} />
 					{running && (
-						<Button size="icon" variant="secondary" className="rounded-full" aria-label="Stop" onClick={stop}>
+						<Button size="icon" variant="secondary" className="rounded-full" aria-label={t("Stop")} onClick={stop}>
 							<SquareIcon />
 						</Button>
 					)}
@@ -549,7 +558,7 @@ export function Composer() {
 						<Button
 							size="icon"
 							className="rounded-full active:scale-[0.96]"
-							aria-label="Queue message"
+							aria-label={t("Queue message")}
 							disabled={prompt.attaching}
 							onClick={prompt.submit}
 						>
@@ -560,7 +569,7 @@ export function Composer() {
 						<Button
 							size="icon"
 							className="rounded-full active:scale-[0.96]"
-							aria-label="Send"
+							aria-label={t("Send")}
 							disabled={prompt.empty || prompt.attaching}
 							onClick={prompt.submit}
 						>

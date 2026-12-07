@@ -19,6 +19,7 @@ import { type Attached, api, errorMessage, type Reference, type Skill } from "@/
 import { useRetained } from "@/hooks/use-retained";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const zones = new Set<HTMLElement>();
 
@@ -178,7 +179,7 @@ export function usePrompt({
 
 	const matches =
 		mention?.trigger === "@"
-			? references.filter((item) => (item.note || "Reference").toLowerCase().includes(mention.query) || item.id.startsWith(mention.query)).slice(0, 6)
+			? references.filter((item) => (item.note || t("Reference")).toLowerCase().includes(mention.query) || item.id.startsWith(mention.query)).slice(0, 6)
 			: [];
 	const skillMatches = mention?.trigger === "/" ? skills.filter((item) => item.name.toLowerCase().includes(mention.query)).slice(0, 8) : [];
 	const count = mention?.trigger === "/" ? skillMatches.length : matches.length;
@@ -238,7 +239,7 @@ export function usePrompt({
 			]);
 			editor?.chain().focus().insertContent(content).run();
 		} catch (error) {
-			toast.add({ title: "Could not attach the file", description: errorMessage(error), type: "error" });
+			toast.add({ title: t("Could not attach the file"), description: errorMessage(error), type: "error" });
 		} finally {
 			setAttaching(false);
 		}
@@ -291,7 +292,7 @@ export function usePrompt({
 		<Button
 			variant="ghost"
 			size="icon"
-			aria-label="Attach files"
+			aria-label={t("Attach files")}
 			className="rounded-full"
 			disabled={attaching}
 			onClick={async () => {
@@ -314,7 +315,7 @@ export function usePrompt({
 				>
 					{mention.trigger === "/" && (
 						<>
-							<div className="px-2 pt-1 pb-0.5 text-xs text-muted-foreground">Skills</div>
+							<div className="px-2 pt-1 pb-0.5 text-xs text-muted-foreground">{t("Skills")}</div>
 							{skillMatches.map((skill, index) => (
 								<button
 									key={skill.name}
@@ -335,13 +336,13 @@ export function usePrompt({
 					)}
 					{mention.trigger === "@" && (
 						<div className="flex justify-between px-2 pt-1 pb-0.5 text-xs text-muted-foreground">
-							<span>References</span>
-							<span>Right-click to preview</span>
+							<span>{t("References")}</span>
+							<span>{t("Right-click to preview")}</span>
 						</div>
 					)}
 					{mention.trigger === "@" && matches.length === 0 && (
 						<p className="px-2 pb-1.5 text-sm text-muted-foreground">
-							{references.length === 0 ? "No references yet. Add some in Settings › Learn design." : "No matching reference."}
+							{references.length === 0 ? t("No references yet. Add some in Settings › Learn design.") : t("No matching reference.")}
 						</p>
 					)}
 					{matches.map((reference, index) => {
@@ -373,10 +374,10 @@ export function usePrompt({
 									</span>
 								)}
 								<span className="flex min-w-0 flex-col">
-									<span className="truncate text-sm">{reference.note || "Reference"}</span>
+									<span className="truncate text-sm">{reference.note || t("Reference")}</span>
 									<span className="text-xs text-muted-foreground">
-										{reference.files.length === 1 ? "1 screen" : `${reference.files.length} screens`}
-										{reference.scope === "project" && " · this project"}
+										{reference.files.length === 1 ? t("1 screen") : t("{count} screens", { count: reference.files.length })}
+										{reference.scope === "project" && ` · ${t("this project")}`}
 									</span>
 								</span>
 							</button>
@@ -388,7 +389,7 @@ export function usePrompt({
 				<DialogContent className="grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-3 h-[min(56rem,calc(100dvh-4rem))] w-[min(64rem,calc(100vw-4rem))] max-w-none sm:max-w-none">
 					{shownPreview && (
 						<>
-							<DialogTitle className="truncate pr-8 text-sm">{shownPreview.note || "Reference"}</DialogTitle>
+							<DialogTitle className="truncate pr-8 text-sm">{shownPreview.note || t("Reference")}</DialogTitle>
 							<div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
 								{shownPreview.files
 									.filter((file) => !file.endsWith(".html"))
@@ -410,7 +411,7 @@ export function usePrompt({
 										setPreviewing(null);
 									}}
 								>
-									Use reference
+									{t("Use reference")}
 								</Button>
 							</DialogFooter>
 						</>

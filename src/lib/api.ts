@@ -47,6 +47,7 @@ export type Settings = {
 	imageProvider: "codex" | "openAi";
 	name: string;
 	providers: Partial<Record<Provider, ProviderConfig>>;
+	language: string | null;
 };
 
 export type ProviderConfig = { enabled?: boolean | null; added?: boolean; path?: string | null };

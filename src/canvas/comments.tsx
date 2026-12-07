@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import { loadChat, pageOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type Reply = { id: string; author: "agent" | "user"; parts: Part[]; created: number };
 export type Comment = {
@@ -79,7 +80,7 @@ async function sendComments() {
 	toggleComments(false);
 	useComments.setState({ working: true });
 	try {
-		const target = await loadChat(project.id, "comments").catch(() => ({ ...newChat(chat), id: "comments", title: "Comments" }));
+		const target = await loadChat(project.id, "comments").catch(() => ({ ...newChat(chat), id: "comments", title: t("Comments") }));
 		if (!isRunning(target)) await send(parts, target);
 	} finally {
 		useComments.setState({ working: false });
@@ -145,6 +146,8 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 		const pending = comment.id === "draft";
 		const expanded = pending || openId === comment.id;
 		const number = open.indexOf(comment as Comment) + 1;
+		let label = number ? t("Comment {number}", { number }) : t("Resolved comment");
+		if (pending) label = t("New comment");
 		return (
 			<div
 				key={comment.id}
@@ -155,7 +158,7 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 			>
 				<button
 					type="button"
-					aria-label={pending ? "New comment" : `Comment ${number || "resolved"}`}
+					aria-label={label}
 					aria-expanded={expanded}
 					onClick={() => {
 						if (pending) return;
@@ -179,7 +182,7 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 							<div className="flex flex-col gap-2">
 								<div className="flex items-start gap-1">
 									<div className="min-w-0 flex-1 px-1 py-0.5">
-										{comment.author === "agent" && <p className="text-xs font-medium text-muted-foreground">Agent</p>}
+										{comment.author === "agent" && <p className="text-xs font-medium text-muted-foreground">{t("Agent")}</p>}
 										<p
 											className="break-words whitespace-pre-wrap select-text"
 											onDoubleClick={() => comment.author !== "agent" && useComments.setState({ editing: comment.id })}
@@ -192,7 +195,7 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										aria-label={(comment as Comment).resolved ? "Reopen thread" : "Resolve thread"}
+										aria-label={(comment as Comment).resolved ? t("Reopen thread") : t("Resolve thread")}
 										onClick={() => save(list.map((item) => (item.id === comment.id ? { ...item, resolved: !item.resolved } : item)))}
 									>
 										{(comment as Comment).resolved ? <Undo2Icon /> : <CheckIcon />}
@@ -201,7 +204,7 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 										<Button
 											variant="ghost"
 											size="icon-xs"
-											aria-label="Edit comment"
+											aria-label={t("Edit comment")}
 											onClick={() => useComments.setState({ editing: comment.id })}
 										>
 											<PencilIcon />
@@ -210,7 +213,7 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										aria-label="Delete thread"
+										aria-label={t("Delete thread")}
 										onClick={() => save(list.filter((item) => item.id !== comment.id))}
 									>
 										<Trash2Icon />
@@ -218,7 +221,7 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 								</div>
 								{comment.replies?.map((reply) => (
 									<div key={reply.id} className="border-t px-1 pt-2">
-										<p className="text-xs font-medium text-muted-foreground">{reply.author === "agent" ? "Agent" : "You"}</p>
+										<p className="text-xs font-medium text-muted-foreground">{reply.author === "agent" ? t("Agent") : t("You")}</p>
 										<p className="break-words whitespace-pre-wrap select-text">
 											{reply.parts.map((part, index) =>
 												part.type === "text" ? <span key={index}>{part.text}</span> : <ChipView key={index} chip={part} />,
@@ -244,7 +247,7 @@ function CommentEditor({ anchor, comment, replyTo }: { anchor: Anchor; comment?:
 		return true;
 	};
 	const prompt = usePrompt({
-		placeholder: replyTo ? "Reply…" : "Tell the agent what to change, or paste an image…",
+		placeholder: replyTo ? t("Reply…") : t("Tell the agent what to change, or paste an image…"),
 		draftKey: null,
 		className: "min-h-10 text-sm",
 		onEscape: cancel,
@@ -295,13 +298,13 @@ function CommentEditor({ anchor, comment, replyTo }: { anchor: Anchor; comment?:
 				<div className="flex-1" />
 				{!replyTo && (
 					<Button type="button" variant="ghost" size="sm" onClick={cancel}>
-						Cancel
+						{t("Cancel")}
 					</Button>
 				)}
 				<Button type="button" size="sm" disabled={prompt.empty || prompt.attaching} onClick={prompt.submit}>
-					{comment && "Save"}
-					{!comment && replyTo && "Reply"}
-					{!comment && !replyTo && "Comment"}
+					{comment && t("Save")}
+					{!comment && replyTo && t("Reply")}
+					{!comment && !replyTo && t("Comment")}
 				</Button>
 			</div>
 		</div>
@@ -317,14 +320,14 @@ export function CommentBar() {
 		<div className="absolute bottom-4 left-1/2 z-10 flex h-9 -translate-x-1/2 transform-gpu items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-sm whitespace-nowrap dark:bg-card">
 			<span className="flex items-center gap-2 pr-1 text-muted-foreground">
 				{working && <Spinner className="size-3.5" />}
-				{working && "Agent is on your comments"}
-				{!working && count === 0 && "Click an element to comment"}
-				{!working && count === 1 && "1 comment"}
-				{!working && count > 1 && `${count} comments`}
+				{working && t("Agent is on your comments")}
+				{!working && count === 0 && t("Click an element to comment")}
+				{!working && count === 1 && t("1 comment")}
+				{!working && count > 1 && t("{count} comments", { count })}
 			</span>
 			{!working && count > 0 && (
 				<Button size="sm" className="rounded-full" onClick={sendComments}>
-					Send to agent
+					{t("Send to agent")}
 				</Button>
 			)}
 			{active && (
@@ -332,7 +335,7 @@ export function CommentBar() {
 					variant="ghost"
 					size="icon-sm"
 					className="rounded-full text-muted-foreground"
-					aria-label="Exit comment mode"
+					aria-label={t("Exit comment mode")}
 					onClick={() => toggleComments(false)}
 				>
 					<XIcon />

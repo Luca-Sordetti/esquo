@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useRetained } from "@/hooks/use-retained";
 import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
+import { t } from "@/lib/i18n";
 
 const imageTypes = ["png", "jpg", "jpeg", "gif", "webp"];
 const videoTypes = ["mp4", "mov", "m4v", "webm"];
@@ -112,7 +113,7 @@ export function ImagePreview() {
 				>
 					<div className="flex items-center gap-2">
 						<span className="min-w-0 flex-1 truncate font-medium">{shown.name}</span>
-						<Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => usePreview.setState({ image: null })}>
+						<Button variant="ghost" size="icon-sm" aria-label={t("Close")} onClick={() => usePreview.setState({ image: null })}>
 							<XIcon />
 						</Button>
 					</div>
