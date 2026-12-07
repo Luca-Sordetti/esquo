@@ -408,7 +408,7 @@ function FontPicker({ trigger, onPick }: { trigger: ReactElement; onPick: (font:
 	);
 }
 
-function calculate(input: string) {
+export function calculate(input: string) {
 	const units = new Set(input.match(/[a-z%]+/gi) ?? []);
 	const [unit = ""] = units;
 	if (units.size > 1 || !/^[\d.\s+\-*/()a-z%]+$/i.test(input) || !/[\d)]\s*[a-z%]*\s*[+\-*/]/i.test(input)) return input;

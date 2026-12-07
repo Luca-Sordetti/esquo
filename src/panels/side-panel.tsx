@@ -3,13 +3,14 @@ import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from 
 import { deleteSelection, exportSelection } from "@/canvas/actions";
 import { computedRows, isFixed } from "@/canvas/frame";
 import { SmileIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { toNode } from "@/canvas/svg-html";
 import { editImage, IMAGE_ASPECTS, imageTarget } from "@/canvas/image-actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DesignSystemTab, PagesTab } from "@/panels/layers";
+import { FillControls } from "@/panels/fill";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -113,7 +114,18 @@ function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
 	);
 }
 
-function ComputedStyles({ id, part }: { id: string; part: string | null }) {
+const PALETTE =
+	/^(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+$|^(white|black|transparent|current|inherit)$|^\[(#|rgb|hsl|oklch|color)/;
+const COLOR_PREFIXES: Record<string, string> = { Color: "text", Background: "bg", Border: "border" };
+
+function ComputedStyles({ id, part, className, onChange }: { id: string; part: string | null; className: string; onChange: (value: string) => void }) {
+	const colorTokens = useStore((state) =>
+		state.snapshot.tokens
+			.filter(([name]) => name.startsWith("--color-"))
+			.map(([name]) => name.slice(8))
+			.join(" "),
+	);
+	const timer = useRef(0);
 	const root = useStore((state) => {
 		let root = id;
 		while (state.snapshot.nodes.get(root)?.parent) root = state.snapshot.nodes.get(root)?.parent ?? "";
@@ -149,7 +161,33 @@ function ComputedStyles({ id, part }: { id: string; part: string | null }) {
 					<div key={row.label} className="contents">
 						<dt className="text-muted-foreground">{row.label}</dt>
 						<dd className="flex min-w-0 items-center gap-1.5 font-mono select-text">
-							{row.swatch && <span className="size-3 shrink-0 rounded-sm ring-1 ring-border" style={{ background: row.swatch }} />}
+							{row.swatch && !COLOR_PREFIXES[row.label] && (
+								<span className="size-3 shrink-0 rounded-sm ring-1 ring-border" style={{ background: row.swatch }} />
+							)}
+							{row.swatch && COLOR_PREFIXES[row.label] && (
+								<label className="relative size-3 shrink-0 cursor-pointer rounded-sm ring-1 ring-border" style={{ background: row.swatch }}>
+									<input
+										type="color"
+										aria-label={`${row.label} color`}
+										defaultValue={row.value.slice(0, 7).toLowerCase()}
+										onChange={(event) => {
+											const prefix = COLOR_PREFIXES[row.label];
+											const value = event.target.value;
+											clearTimeout(timer.current);
+											timer.current = window.setTimeout(() => {
+												const names = colorTokens.split(" ");
+												const kept = className.split(/\s+/).filter((name) => {
+													if (!name.startsWith(`${prefix}-`)) return true;
+													const color = name.slice(prefix.length + 1).replace(/\/\d+$/, "");
+													return !PALETTE.test(color) && !names.includes(color);
+												});
+												onChange([...kept, `${prefix}-[${value}]`].join(" "));
+											}, 250);
+										}}
+										className="absolute inset-0 size-full cursor-pointer opacity-0"
+									/>
+								</label>
+							)}
 							<span className="truncate" title={row.title}>
 								{row.value}
 							</span>
@@ -378,7 +416,19 @@ function Inspector() {
 					</Field>
 				)}
 			</FieldGroup>
-			{node.tag !== "instance" && <ComputedStyles id={selected} part={part} />}
+			{node.tag !== "instance" && (
+				<FillControls
+					className={className}
+					onChange={(value) => change("class", value)}
+					element={() => {
+						let root = selected;
+						while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
+						const doc = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${root}"]`)?.contentDocument;
+						return doc?.querySelector<HTMLElement>(`[data-id="${selected}"][data-node="${part ?? selected}"]`) ?? null;
+					}}
+				/>
+			)}
+			{node.tag !== "instance" && <ComputedStyles id={selected} part={part} className={className} onChange={(value) => change("class", value)} />}
 			{imageTarget() && (
 				<section className="flex flex-col gap-2">
 					<h3 className="text-[13px] font-medium text-muted-foreground">Image</h3>
