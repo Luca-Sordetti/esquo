@@ -7,7 +7,7 @@ export type Provider = "claude" | "codex" | "opencode" | "agy";
 
 export type ShareState = { url: string; live: boolean };
 
-export type CollabState = { invite: string; status: "connecting" | "online" | "offline" | "removed"; owner: boolean };
+export type CollabState = { invite: string; link: string; status: "connecting" | "online" | "offline" | "removed"; owner: boolean };
 
 export type ProjectMeta = { id: string; name: string; created: number; updated: number; icon: string | null; path: string };
 

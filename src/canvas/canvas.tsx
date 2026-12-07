@@ -21,7 +21,7 @@ import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canv
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
 import { FlowArrows } from "@/canvas/flows";
-import { PeerCursors, useCollab } from "@/canvas/collab";
+import { PeerCursors, peerColor, type Presence, useCollab } from "@/canvas/collab";
 import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { Redlines } from "@/canvas/redlines";
@@ -146,6 +146,10 @@ export function Canvas() {
 	const reveal = useStore((state) => state.reveal);
 	const following = useStore((state) => state.following);
 	const followed = useStore((state) => (state.following ? state.cursors[state.following] : undefined));
+	const presence = useRef<{ state: Presence | null; cursor: { x: number; y: number } | null }>({ state: null, cursor: null });
+	const leader = useCollab((state) => (state.following ? state.peers[projectId]?.[state.following] : undefined));
+	const leaderId = useCollab((state) => state.following);
+	const leaderTarget = leader ? JSON.stringify([leader.page, leader.view ?? [leader.x, leader.y]]) : null;
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
 	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
 	const currentPage = snapshot.pages.find((item) => item.id === page) ?? snapshot.pages[0];
@@ -233,7 +237,15 @@ export function Canvas() {
 				x: inside ? Math.round((client.x - rect.left - x) / zoom) : null,
 				y: inside ? Math.round((client.y - rect.top - y) / zoom) : null,
 				selection: useStore.getState().selection,
+				view: rect && {
+					x: Math.round(-x / zoom),
+					y: Math.round(-y / zoom),
+					width: Math.round(rect.width / zoom),
+					height: Math.round(rect.height / zoom),
+				},
 			};
+			if (state.x !== null && state.y !== null) presence.current.cursor = { x: state.x, y: state.y };
+			presence.current.state = state;
 			const key = JSON.stringify(state);
 			if (key === last) return;
 			last = key;
@@ -241,6 +253,15 @@ export function Canvas() {
 		}, 80);
 		return () => clearInterval(timer);
 	}, [projectId, page]);
+
+	useEffect(
+		() => () => {
+			const { state, cursor } = presence.current;
+			if (!state || useCollab.getState().status[projectId] !== "online") return;
+			api.collabPresence(projectId, { ...state, ...cursor, away: true });
+		},
+		[projectId],
+	);
 
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
@@ -362,6 +383,7 @@ export function Canvas() {
 	function handlePan({ phase, x, y }: PanInput) {
 		if (phase === "start") {
 			useStore.setState({ following: null });
+			useCollab.setState({ following: null });
 			drag.current = { x, y };
 			setPanning(true);
 			return;
@@ -406,6 +428,7 @@ export function Canvas() {
 
 	function handleWheel({ deltaX, deltaY, zoom, pinch, clientX, clientY }: WheelInput) {
 		if (useStore.getState().following) useStore.setState({ following: null });
+		if (useCollab.getState().following) useCollab.setState({ following: null });
 		if (zoom) return zoomAt(Math.exp(-Math.max(-40, Math.min(40, deltaY)) * (pinch ? 0.01 : 0.0025)), clientX, clientY);
 		setView((current) => ({ ...current, x: current.x - deltaX, y: current.y - deltaY }));
 	}
@@ -504,6 +527,38 @@ export function Canvas() {
 		const moved = target === shown ? {} : { page: target, selected: null, selection: [], part: null };
 		useStore.setState({ ...moved, reveal: { id: followed.root, at: Date.now() } });
 	}, [followed?.root]);
+
+	useEffect(() => () => useCollab.setState({ following: null }), [projectId]);
+
+	useEffect(() => {
+		const rect = ref.current?.getBoundingClientRect();
+		if (!leader || !rect) return;
+		const { snapshot: latest, page: shown } = useStore.getState();
+		if (leader.page && leader.page !== shown && latest.pages.some((item) => item.id === leader.page))
+			useStore.setState({ page: leader.page, selected: null, selection: [], part: null });
+		const from = view.current;
+		let to: View;
+		if (leader.view) {
+			const zoom = Math.max(0.05, Math.min(4, rect.width / leader.view.width, rect.height / leader.view.height));
+			to = {
+				zoom,
+				x: rect.width / 2 - (leader.view.x + leader.view.width / 2) * zoom,
+				y: rect.height / 2 - (leader.view.y + leader.view.height / 2) * zoom,
+			};
+		} else if (leader.x != null && leader.y != null) {
+			to = { zoom: from.zoom, x: rect.width / 2 - leader.x * from.zoom, y: rect.height / 2 - leader.y * from.zoom };
+		} else return;
+		const start = performance.now();
+		let animation = 0;
+		const step = (now: number) => {
+			const t = Math.min(1, (now - start) / 300);
+			const eased = 1 - (1 - t) ** 3;
+			setView({ zoom: from.zoom + (to.zoom - from.zoom) * eased, x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased });
+			if (t < 1) animation = requestAnimationFrame(step);
+		};
+		animation = requestAnimationFrame(step);
+		return () => cancelAnimationFrame(animation);
+	}, [leaderTarget]);
 
 	function fit() {
 		const rect = ref.current?.getBoundingClientRect();
@@ -863,6 +918,24 @@ export function Canvas() {
 							type="button"
 							className="rounded-full bg-black/10 px-2 py-0.5 hover:bg-black/20"
 							onClick={() => useStore.setState({ following: null })}
+						>
+							Stop
+						</button>
+					</div>
+				</div>
+			)}
+
+			{leaderId && (
+				<div className="pointer-events-none absolute inset-0 z-30" style={{ boxShadow: `inset 0 0 0 2px ${peerColor(leaderId)}` }}>
+					<div
+						className="pointer-events-auto absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-xs font-medium text-white shadow-sm"
+						style={{ background: peerColor(leaderId) }}
+					>
+						Following {leader?.name ?? "Guest"}
+						<button
+							type="button"
+							className="rounded-full bg-white/20 px-2 py-0.5 hover:bg-white/30"
+							onClick={() => useCollab.setState({ following: null })}
 						>
 							Stop
 						</button>

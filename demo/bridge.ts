@@ -6,6 +6,19 @@ addEventListener("message", (event: MessageEvent<{ type?: string; theme?: string
 	if (event.data.theme === "light" || event.data.theme === "dark") setTheme(event.data.theme);
 });
 
+const ready = () => {
+	if (document.documentElement.hasAttribute("data-ready")) return;
+	document.documentElement.setAttribute("data-ready", "");
+	parent.postMessage({ type: "esquo-demo-ready" }, location.origin);
+};
+const canvas = new MutationObserver(() => {
+	if (!document.querySelector("[data-frame]")) return;
+	canvas.disconnect();
+	setTimeout(ready, 300);
+});
+canvas.observe(document, { childList: true, subtree: true });
+setTimeout(ready, 8000);
+
 const blocked = new Set([
 	"Home",
 	"Open another project",

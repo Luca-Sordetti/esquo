@@ -32,6 +32,7 @@ struct Room {
 #[derive(Serialize)]
 pub struct CollabState {
     invite: String,
+    link: String,
     status: String,
     owner: bool,
 }
@@ -77,13 +78,15 @@ pub fn state(project: &Project, project_id: &str) -> Option<CollabState> {
         .map_or("offline", |session| {
             *session.status.lock().expect("status poisoned")
         });
+    let invite = format!(
+        "{}.{}.{}",
+        room.id,
+        room.secret,
+        URL_SAFE_NO_PAD.encode(name)
+    );
     Some(CollabState {
-        invite: format!(
-            "{}.{}.{}",
-            room.id,
-            room.secret,
-            URL_SAFE_NO_PAD.encode(name)
-        ),
+        link: format!("{}/join#{invite}", service()),
+        invite,
         status: status.to_string(),
         owner: room.owner,
     })
@@ -144,7 +147,13 @@ pub async fn start(app: &AppHandle, project: Arc<Project>, project_id: &str) -> 
 }
 
 pub fn join(app: &AppHandle, invite: &str, location: &Path) -> Result<ProjectMeta> {
-    let mut parts = invite.trim().splitn(3, '.');
+    let code = invite
+        .trim()
+        .split(['/', '#'])
+        .filter(|part| !part.is_empty())
+        .last()
+        .unwrap_or_default();
+    let mut parts = code.splitn(3, '.');
     let (Some(id), Some(secret)) = (parts.next(), parts.next()) else {
         bail!("This invite code is incomplete");
     };
@@ -158,6 +167,13 @@ pub fn join(app: &AppHandle, invite: &str, location: &Path) -> Result<ProjectMet
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| "Shared design".to_string());
     let data = app.state::<Paths>().data.clone();
+    if let Some(meta) = Projects::list(&data).into_iter().find(|meta| {
+        crate::read_json::<Room>(&meta.path.join("collab.json")).is_some_and(|room| room.id == id)
+    }) {
+        let project = app.state::<Projects>().get(&data, &meta.id)?;
+        ensure(app, project, &meta.id);
+        return Ok(meta);
+    }
     let meta = Projects::create(&data, &name, location)?;
     crate::write_json(
         &meta.path.join("collab.json"),
@@ -219,9 +235,10 @@ async fn run(
         .replacen("http://", "ws://", 1);
     let mut presence = Value::Null;
     let mut delay = 1;
+    let client = uuid::Uuid::new_v4();
     let ended = loop {
         set_status(&app, &project_id, &status, "connecting");
-        let request = format!("{base}/api/rooms/{}/socket", room.id)
+        let request = format!("{base}/api/rooms/{}/socket?client={client}", room.id)
             .into_client_request()
             .map(|mut request| {
                 if let Ok(value) = format!("Bearer {}", room.secret).parse() {
@@ -355,10 +372,12 @@ async fn run(
                     }
                 };
                 assets.abort();
-                let _ = app.emit(
-                    "collab-peers",
-                    json!({ "project": project_id, "peers": {} }),
-                );
+                if !matches!(ended, Ended::Dropped) {
+                    let _ = app.emit(
+                        "collab-peers",
+                        json!({ "project": project_id, "peers": {} }),
+                    );
+                }
                 ended
             }
         };

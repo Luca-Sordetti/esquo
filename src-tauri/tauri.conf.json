@@ -77,6 +77,11 @@
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["esquo"]
+      }
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE1NkNDMDM3OTcwMjJGQTYKUldTbUx3S1hOOEJzcGZrbHB6bGpLb2xQNW1mSktaZVRsb0UwbDkxYnZvWG5BU3h2R1ljT29CeW0K",
       "endpoints": [

@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useCollab } from "@/canvas/collab";
 import { api, errorMessage } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { setTheme, useTheme } from "@/lib/theme";
@@ -38,7 +39,10 @@ function RailButton({ label, active, onClick, children }: { label: string; activ
 	);
 }
 
-function JoinDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function JoinDialog() {
+	const invite = useCollab((state) => state.invite);
+	const open = invite !== null;
+	const onClose = () => useCollab.setState({ invite: null });
 	const openProject = useStore((state) => state.openProject);
 	const refreshProjects = useStore((state) => state.refreshProjects);
 	const [location, setLocation] = useState("");
@@ -70,11 +74,18 @@ function JoinDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
 				<form onSubmit={submit} className="flex flex-col gap-4">
 					<DialogHeader>
 						<DialogTitle>Join a shared project</DialogTitle>
-						<DialogDescription>Paste the invite code a collaborator copied from their Share menu.</DialogDescription>
+						<DialogDescription>Paste the invite link or code a collaborator copied from their Share menu.</DialogDescription>
 					</DialogHeader>
 					<Field>
-						<FieldLabel htmlFor="invite-code">Invite code</FieldLabel>
-						<Input id="invite-code" name="invite" required autoFocus placeholder="Paste the code you received" />
+						<FieldLabel htmlFor="invite-code">Invite link or code</FieldLabel>
+						<Input
+							id="invite-code"
+							name="invite"
+							required
+							autoFocus
+							defaultValue={invite ?? ""}
+							placeholder="Paste the link or code you received"
+						/>
 					</Field>
 					<Field>
 						<FieldLabel>Location</FieldLabel>
@@ -115,7 +126,7 @@ export function Rail({ onAgent }: { onAgent?: () => void }) {
 	const theme = useTheme();
 	const dark = theme === "dark" || (theme === "system" && document.documentElement.classList.contains("dark"));
 	const [pending, setPending] = useState(0);
-	const [joining, setJoining] = useState(false);
+	const joining = useCollab((state) => state.invite !== null);
 	const projectId = project?.id ?? null;
 
 	useEffect(() => {
@@ -148,7 +159,7 @@ export function Rail({ onAgent }: { onAgent?: () => void }) {
 				<ConnectIcon />
 			</RailButton>
 			<div className="mt-auto flex flex-col items-center gap-2">
-				<RailButton label="Join a shared project" active={joining} onClick={() => setJoining(true)}>
+				<RailButton label="Join a shared project" active={joining} onClick={() => useCollab.setState({ invite: "" })}>
 					<JoinIcon filled={joining} />
 				</RailButton>
 				<RailButton label={dark ? "Light theme" : "Dark theme"} onClick={() => setTheme(dark ? "light" : "dark")}>
@@ -158,7 +169,7 @@ export function Rail({ onAgent }: { onAgent?: () => void }) {
 					<SettingsIcon />
 				</RailButton>
 			</div>
-			<JoinDialog open={joining} onClose={() => setJoining(false)} />
+			<JoinDialog />
 		</aside>
 	);
 }

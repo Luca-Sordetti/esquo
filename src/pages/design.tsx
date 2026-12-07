@@ -87,12 +87,8 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 			const state = await api.startCollab(project.id);
 			setCollab(state);
 			if (state) {
-				await writeText(state.invite);
-				toast.add({
-					title: "Invite code copied",
-					description: `Send it to your collaborators, who join from the Join button in the sidebar: ${state.invite}`,
-					type: "success",
-				});
+				await writeText(state.link);
+				toast.add({ title: "Invite link copied", description: "Collaborators open it to join this project in Esquo.", type: "success" });
 			}
 		} catch (error) {
 			toast.add({ title: "Could not start collaborating", description: errorMessage(error), type: "error" });
@@ -152,10 +148,10 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 					<>
 						<DropdownMenuItem
 							onClick={() =>
-								writeText(collab.invite).then(() =>
+								writeText(collab.link).then(() =>
 									toast.add({
-										title: "Invite code copied",
-										description: `Collaborators join from the Join button in the sidebar: ${collab.invite}`,
+										title: "Invite link copied",
+										description: "Collaborators open it to join this project in Esquo.",
 										type: "success",
 									}),
 								)
@@ -163,9 +159,23 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 						>
 							<UsersIcon />
 							<div className="flex flex-col">
-								<span>Copy invite code</span>
+								<span>Copy invite link</span>
 								<span className="text-xs text-muted-foreground">{collabLabels[status ?? collab.status]}</span>
 							</div>
+						</DropdownMenuItem>
+						<DropdownMenuItem
+							onClick={() =>
+								writeText(collab.invite).then(() =>
+									toast.add({
+										title: "Invite code copied",
+										description: "Collaborators paste it in the Join button in the sidebar.",
+										type: "success",
+									}),
+								)
+							}
+						>
+							<CopyIcon />
+							Copy invite code
 						</DropdownMenuItem>
 						<DropdownMenuItem variant="destructive" onClick={leave}>
 							<LogOutIcon />

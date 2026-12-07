@@ -19,6 +19,7 @@ import { agentColors, type Run, send, type Turn } from "@/agent/chat";
 import { ChipView } from "@/agent/chip";
 import { Markdown } from "@/agent/markdown";
 import { restoreCheckpoint } from "@/canvas/actions";
+import { useCollab } from "@/canvas/collab";
 import { Logo } from "@/components/logo";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
@@ -149,7 +150,10 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 														type="button"
 														aria-label={`Follow ${run.label}`}
 														aria-pressed={active}
-														onClick={() => useStore.setState({ following: active ? null : run.id })}
+														onClick={() => {
+															useCollab.setState({ following: null });
+															useStore.setState({ following: active ? null : run.id });
+														}}
 														className={cn(
 															"flex size-5 shrink-0 items-center justify-center rounded-full transition-colors",
 															active ? cn(color.bg, "text-black") : cn(color.text, "hover:bg-muted"),

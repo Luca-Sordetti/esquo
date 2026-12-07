@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { useEffect } from "react";
@@ -12,7 +13,7 @@ import { SettingsDialog } from "@/settings/settings-dialog";
 import { CommandPalette } from "@/components/command-palette";
 import { ImagePreview } from "@/agent/chip";
 import { capture, renderHtml } from "@/canvas/frame";
-import { listenCollab } from "@/canvas/collab";
+import { listenCollab, openJoinLinks } from "@/canvas/collab";
 
 let boot: Promise<unknown> | null = null;
 
@@ -30,6 +31,7 @@ export default function App() {
 			.then(async () => {
 				const pending = await api.pendingOpen();
 				if (pending) useStore.getState().openProject(pending);
+				openJoinLinks(await getCurrent());
 			})
 			.catch((error) => toast.add({ title: "Could not load your projects", description: errorMessage(error), type: "error" }));
 
@@ -116,6 +118,7 @@ export default function App() {
 			}
 		});
 		const stopCollab = listenCollab();
+		const linked = onOpenUrl(openJoinLinks);
 		const opened = listen<ProjectMeta>("open-project", (event) => useStore.getState().openProject(event.payload));
 		const assetReady = listen<{ project: string; path: string; error: string | null }>("asset-ready", ({ payload }) => {
 			if (payload.error) {
@@ -128,6 +131,7 @@ export default function App() {
 			window.removeEventListener("keydown", listener);
 			stopCollab();
 			opened.then((stop) => stop());
+			linked.then((stop) => stop());
 			captured.then((stop) => stop());
 			rendered.then((stop) => stop());
 			videoFrames.then((stop) => stop());

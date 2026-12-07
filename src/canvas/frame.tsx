@@ -480,7 +480,7 @@ export const Frame = memo(function Frame({
 	const commenting = useComments((state) => state.active);
 
 	useEffect(() => {
-		ref.current?.contentDocument?.documentElement.toggleAttribute("data-commenting", commenting);
+		ref.current?.contentDocument?.documentElement?.toggleAttribute("data-commenting", commenting);
 	}, [ready, commenting]);
 
 	useEffect(() => {

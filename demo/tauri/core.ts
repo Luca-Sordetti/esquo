@@ -84,8 +84,8 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
 			.filter((root) => !first || (nodes.get(root)?.get("page") ?? first[0]) === first[0])
 			.flatMap((root) => (nodes.get(root)?.get("frame") as { x: number; y: number } | undefined) ?? []);
 		const start = frames.sort((a, b) => a.y - b.y || a.x - b.x)[0];
-		const zoom = 0.33;
-		if (start) views.set(id as string, { zoom, x: 80 - start.x * zoom, y: 80 - start.y * zoom });
+		const zoom = 0.64;
+		if (start) views.set(id as string, { zoom, x: 80 - start.x * zoom, y: 100 - start.y * zoom });
 		return state;
 	},
 	list_chats: () => [{ id: chat.id, title: chat.title, updated: chat.updated }],

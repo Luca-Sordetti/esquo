@@ -5,12 +5,26 @@ import { MousePointer2Icon } from "@/components/icons";
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { pageOf, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
-export type Presence = { name?: string; page?: string | null; x?: number | null; y?: number | null; selection?: string[] };
+export type Presence = {
+	name?: string;
+	page?: string | null;
+	x?: number | null;
+	y?: number | null;
+	selection?: string[];
+	away?: boolean;
+	view?: { x: number; y: number; width: number; height: number };
+};
 
 export type CollabStatus = "connecting" | "online" | "offline" | "removed";
 
-export const useCollab = create<{ status: Record<string, CollabStatus>; peers: Record<string, Record<string, Presence>> }>(() => ({ status: {}, peers: {} }));
+export const useCollab = create<{
+	status: Record<string, CollabStatus>;
+	peers: Record<string, Record<string, Presence>>;
+	following: string | null;
+	invite: string | null;
+}>(() => ({ status: {}, peers: {}, following: null, invite: null }));
 
 const peerColors = [
 	"var(--color-orange-500)",
@@ -27,6 +41,11 @@ export function peerColor(peer: string) {
 	return peerColors[Math.abs(hash) % peerColors.length];
 }
 
+export function openJoinLinks(urls: string[] | null) {
+	const link = urls?.find((url) => url.startsWith("esquo://join/"));
+	if (link) useCollab.setState({ invite: link.slice("esquo://join/".length).replace(/\/$/, "") });
+}
+
 export function listenCollab() {
 	const status = listen<{ project: string; status: CollabStatus }>("collab-status", ({ payload }) => {
 		useCollab.setState((state) => ({ status: { ...state.status, [payload.project]: payload.status } }));
@@ -40,7 +59,8 @@ export function listenCollab() {
 			const current = { ...state.peers[payload.project] };
 			if (payload.state) current[payload.peer] = payload.state;
 			else delete current[payload.peer];
-			return { peers: { ...state.peers, [payload.project]: current } };
+			const following = payload.state || state.following !== payload.peer ? state.following : null;
+			return { peers: { ...state.peers, [payload.project]: current }, following };
 		}),
 	);
 	return () => {
@@ -107,7 +127,10 @@ export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page
 				return (
 					<div
 						key={peer}
-						className="pointer-events-none absolute z-10 flex origin-top-left items-start transition-[left,top] duration-100 ease-linear"
+						className={cn(
+							"pointer-events-none absolute z-10 flex origin-top-left items-start transition-[left,top,opacity] duration-100 ease-linear",
+							presence.away && "opacity-50",
+						)}
 						style={{ left: presence.x, top: presence.y, transform: "scale(calc(1 / var(--zoom)))", color }}
 					>
 						<MousePointer2Icon className="size-5 fill-current stroke-black/40" />
@@ -115,7 +138,7 @@ export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page
 							className="mt-4 -ml-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap text-white shadow-sm"
 							style={{ background: color }}
 						>
-							{presence.name ?? "Guest"}
+							{presence.away ? `${presence.name ?? "Guest"} · away` : (presence.name ?? "Guest")}
 						</span>
 					</div>
 				);
@@ -126,25 +149,44 @@ export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page
 
 export function PeerAvatars({ projectId }: { projectId: string }) {
 	const peers = useCollab((state) => state.peers[projectId]);
+	const following = useCollab((state) => state.following);
 	const entries = Object.entries(peers ?? {});
 	if (entries.length === 0) return null;
 	return (
 		<div className="flex items-center -space-x-1.5 px-1">
-			{entries.slice(0, 5).map(([peer, presence]) => (
-				<Tooltip key={peer}>
-					<TooltipTrigger
-						render={
-							<span
-								className="flex size-6 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-background"
-								style={{ background: peerColor(peer) }}
-							/>
-						}
-					>
-						{(presence.name ?? "G").slice(0, 1).toUpperCase()}
-					</TooltipTrigger>
-					<TooltipContent>{presence.name ?? "Guest"}</TooltipContent>
-				</Tooltip>
-			))}
+			{entries.slice(0, 5).map(([peer, presence]) => {
+				const name = presence.name ?? "Guest";
+				const active = following === peer;
+				const label = active ? `Stop following ${name}` : `Follow ${name}`;
+				return (
+					<Tooltip key={peer}>
+						<TooltipTrigger
+							render={
+								<button
+									type="button"
+									aria-label={label}
+									aria-pressed={active}
+									onClick={() => {
+										useStore.setState({ following: null });
+										useCollab.setState({ following: active ? null : peer });
+									}}
+									className={cn(
+										"relative flex size-6 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-background transition-[transform,opacity] duration-150 ease-out hover:z-10 hover:scale-110 aria-pressed:z-10",
+										presence.away && "opacity-50",
+									)}
+									style={{
+										background: peerColor(peer),
+										boxShadow: active ? `0 0 0 2px var(--background), 0 0 0 4px ${peerColor(peer)}` : undefined,
+									}}
+								/>
+							}
+						>
+							{name.slice(0, 1).toUpperCase()}
+						</TooltipTrigger>
+						<TooltipContent>{presence.away ? `${label} · in another tab` : label}</TooltipContent>
+					</Tooltip>
+				);
+			})}
 		</div>
 	);
 }
