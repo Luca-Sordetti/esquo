@@ -21,6 +21,8 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 
 - Chat with the agent next to the canvas. It reads and edits the design through its own tools, and its edits stream onto the canvas as it writes them.
 - Pick the model and thinking effort per chat. The last choice is remembered.
+- Rename chats, see the agent's elapsed time while it works and the total after each turn, and the project folder's Git branch under the chat input, with a switcher.
+- Send messages while the agent works: they wait in an editable queue and send when the turn ends, or Steer them into the running turn (Claude and Codex).
 - Run several agents at once: a lead agent does the research once and hands each worker its own brief, either to split the screens between them or to explore clearly different versions.
 - Follow an agent: each running agent has a cursor on the frame it is reading or editing, and the canvas can follow it.
 - Attach images, PDFs, text files, PowerPoint decks (`.pptx`, converted in the app, slides rendered as images) and videos (sent as stills). Your logos and photos can go straight into designs.
@@ -38,13 +40,15 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 - Screens, sections, slides (1920x1080) and components as frame kinds, with light and dark mode per frame.
 - Components with instances, per-instance overrides and typed props (variants, text, booleans).
 - Design tokens (colors, fonts, spacing) as Tailwind theme variables, with dark values, Google Fonts and an editable Design panel.
-- Layers panel, Inspect panel with computed styles, and an icon picker backed by Iconify.
+- Layers panel with search by layer name or text, Inspect panel with computed styles, and an icon picker backed by Iconify.
+- Edit linear gradients (stops, colors, angle) and inner shadows in the Inspect panel; design token values accept arithmetic such as `120*2` or `16px+8`.
 - Redlines: hold ⌥ and hover to measure distances and sizes between elements.
 - Layout grids on any frame (⌃G): 12 columns on desktop, 4 on mobile.
 - Ask the agent for a dark theme in one click: dark token values, raw colors replaced by tokens, every screen checked in dark mode.
 - Animated shader fills on any layer (mesh and grain gradients, noise, waves, god rays and more) with presets and live controls in the Inspect panel.
 - Image actions on a selected image: remove the background, generate variations, extend it to a new aspect ratio or vectorize it into editable SVG paths (offline).
-- Command palette (⌘K): every action, skill, frame, page and project in one search.
+- Command palette (⌘K): every action, skill, frame, page and project in one search. ⌘⇧T reopens the last closed project tab.
+- Interface in English or French, following the system language, with an override in Settings › General.
 - Vision simulation: view the canvas with protanopia, deuteranopia, tritanopia, achromatopsia, blurred vision or low contrast.
 - Comment threads pinned to elements: send them to the agent, which replies, resolves them or asks you questions on a layer.
 - Projects start as a full-width chat to plan or research; the canvas slides in with the first frame.
