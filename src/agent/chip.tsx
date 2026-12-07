@@ -8,12 +8,30 @@ import type { Chip } from "@/agent/chat";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import { useRetained } from "@/hooks/use-retained";
+import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 import { t } from "@/lib/i18n";
 
 const imageTypes = ["png", "jpg", "jpeg", "gif", "webp"];
 const videoTypes = ["mp4", "mov", "m4v", "webm"];
+
+function LayerChip({ id, name }: { id: string; name: string }) {
+	const exists = useStore((state) => state.snapshot.nodes.has(id));
+	return (
+		<span
+			role={exists ? "button" : undefined}
+			onClick={exists ? () => useStore.getState().revealNode(id) : undefined}
+			className={cn(
+				"mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-full bg-bubble px-2 align-middle text-xs font-medium text-foreground select-none [&>svg]:text-primary",
+				exists && "cursor-pointer transition-colors duration-150 ease-out hover:bg-primary/15",
+			)}
+		>
+			<FrameIcon className="size-3 shrink-0" />
+			<Truncated text={name} />
+		</span>
+	);
+}
 
 export function ChipView({ chip }: { chip: Chip }) {
 	if (!["file", "node", "reference", "skill"].includes(chip?.kind) || typeof chip.name !== "string") return null;
@@ -25,14 +43,7 @@ export function ChipView({ chip }: { chip: Chip }) {
 			</span>
 		);
 	}
-	if (chip.kind === "node") {
-		return (
-			<span className="mx-0.5 inline-flex h-5 max-w-[min(14rem,100%)] items-center gap-1 rounded-full bg-bubble px-2 align-middle text-xs font-medium text-foreground select-none [&>svg]:text-primary">
-				<FrameIcon className="size-3 shrink-0" />
-				<Truncated text={chip.name} />
-			</span>
-		);
-	}
+	if (chip.kind === "node") return <LayerChip id={chip.id} name={chip.name} />;
 	let preview: string | null = null;
 	let video = false;
 	let className = "mx-0.5 inline-flex h-5 max-w-[min(18rem,100%)] items-center gap-1.5 rounded-md bg-muted px-1 align-middle text-xs select-none";

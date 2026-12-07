@@ -259,7 +259,8 @@ Final message: the user watches the canvas live, so do not recap changes. End wi
 Replies render as Markdown in a narrow panel. These fenced blocks with JSON bodies render as interactive UI; use them instead of long prose: \
 ```choices [\"Option A\", \"Option B\"] right after every question or proposal you end with: two to four short likely answers the user can click (they can still type their own); \
 ```palette [{\"name\":\"Ink\",\"hex\":\"#111111\",\"role\":\"text\"}] to show colors you chose; \
-```plan [{\"title\":\"Hero\",\"status\":\"done\"}] for multi-step work (status done, active or todo).";
+```plan [{\"title\":\"Hero\",\"status\":\"done\"}] for multi-step work (status done, active or todo). \
+When you name a frame or layer in a reply, write it as a Markdown link to its node id, [Hero](layer:node-id), so the user can click it to select it on the canvas.";
 
 pub(crate) fn login_path() -> &'static std::ffi::OsStr {
     static PATH: OnceLock<std::ffi::OsString> = OnceLock::new();

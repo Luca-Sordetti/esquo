@@ -2,9 +2,10 @@ import { ArrowRightIcon } from "lucide-react";
 import { CircleIcon, LoaderIcon } from "@/components/icons";
 import { CheckIcon } from "@/components/icons";
 import { memo, useState } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { isRunning, send } from "@/agent/chat";
+import { ChipView } from "@/agent/chip";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useStore } from "@/lib/store";
@@ -96,9 +97,21 @@ function Plan({ steps }: { steps: PlanStep[] }) {
 	);
 }
 
+function LayerLink({ id, children }: { id: string; children: React.ReactNode }) {
+	const exists = useStore((state) => state.snapshot.nodes.has(id));
+	if (!exists) return <>{children}</>;
+	return <ChipView chip={{ kind: "node", id, name: typeof children === "string" ? children : id }} />;
+}
+
 const plugins = [remarkGfm];
 
+const urlTransform = (url: string) => (url.startsWith("layer:") ? url : defaultUrlTransform(url));
+
 const components: Components = {
+	a: ({ href, children }) => {
+		if (href?.startsWith("layer:")) return <LayerLink id={href.slice(6)}>{children}</LayerLink>;
+		return <a href={href}>{children}</a>;
+	},
 	pre: ({ children }) => <>{children}</>,
 	code: ({ className, children }) => {
 		const language = /language-(\w+)/.exec(className ?? "")?.[1];
@@ -132,7 +145,7 @@ const components: Components = {
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
 	return (
 		<div className="text-[15px] leading-relaxed select-text [&_a]:text-primary [&_a]:underline [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:font-medium [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_strong]:font-medium [&_table]:my-2 [&_table]:w-full [&_table]:text-xs [&_td]:border-t [&_td]:py-1.5 [&_td]:pr-2 [&_th]:pb-1.5 [&_th]:pr-2 [&_th]:text-left [&_th]:font-medium [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-			<ReactMarkdown remarkPlugins={plugins} components={components}>
+			<ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={urlTransform}>
 				{text}
 			</ReactMarkdown>
 		</div>
