@@ -10,7 +10,7 @@ import {
 	SearchIcon,
 	SparklesIcon,
 } from "@/components/icons";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -147,7 +147,16 @@ export function PagesTab() {
 	const revealNode = useStore((state) => state.revealNode);
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
-	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
+	const { roots, pageCounts } = useMemo(() => {
+		const counts = new Map<string, number>();
+		const list: string[] = [];
+		for (const id of snapshot.roots) {
+			const owner = pageOf(snapshot, id);
+			counts.set(owner, (counts.get(owner) ?? 0) + 1);
+			if (owner === page) list.push(id);
+		}
+		return { roots: list, pageCounts: counts };
+	}, [snapshot, page]);
 	const [query, setQuery] = useState("");
 	const list = useRef<HTMLDivElement>(null);
 	const [range, setRange] = useState({ start: 0, end: 60 });
@@ -234,7 +243,7 @@ export function PagesTab() {
 			</div>
 			<div className={cn("flex flex-col gap-0.5", search && "hidden")}>
 				{snapshot.pages.map((item) => {
-					const count = snapshot.roots.filter((id) => pageOf(snapshot, id) === item.id).length;
+					const count = pageCounts.get(item.id) ?? 0;
 					if (renaming === item.id) {
 						return (
 							<input

@@ -39,13 +39,14 @@ export const SPRITE_MAX = LEVELS[2];
 const CHUNK = 1024;
 const CHUNK_LIMIT = 64;
 const CHUNK_BUDGET = 4;
-const ATLAS = 256;
+const ATLAS_SIZES = [256, 64];
 const ATLAS_COLUMNS = 16;
 const CELL = 2048;
 const WRAPPER = /^(size-full|w-full|h-full|bg-\S+|overflow-hidden|overflow-clip|relative|block|flex|contents)$/;
 
 const photos = new WeakMap<Snapshot, Map<string, Photo | null>>();
 const bitmaps = LEVELS.map(() => new Map<string, Sprite>());
+const atlases: { image: ImageBitmap; keys: string[] }[] = [];
 const loading = new Set<string>();
 const failed = new Set<string>();
 const waiting = new Map<string, Request>();
@@ -179,30 +180,47 @@ function pump() {
 		if (!next) continue;
 		waiting.delete(token);
 		const batch = [next];
-		for (let index = queue.length - 1; next.level === 0 && index >= 0 && batch.length < ATLAS; index--) {
+		const atlasLimit = next.level < ATLAS_SIZES.length ? ATLAS_SIZES[next.level] : 0;
+		for (let index = queue.length - 1; atlasLimit > 0 && index >= 0 && batch.length < atlasLimit; index--) {
 			const other = waiting.get(queue[index]);
-			if (other?.level !== 0) continue;
+			if (other?.level !== next.level) continue;
 			waiting.delete(other.token);
 			batch.push(other);
 		}
 		for (const request of batch) loading.add(request.token);
 		active++;
 		const loaded =
-			next.level === 0
-				? invoke<ArrayBuffer>("thumb_atlas", { paths: batch.map((request) => request.file), size: LEVELS[0] }).then(async (buffer) => {
+			atlasLimit > 0
+				? invoke<ArrayBuffer>("thumb_atlas", { paths: batch.map((request) => request.file), size: LEVELS[next.level] }).then(async (buffer) => {
+						const cell = LEVELS[next.level];
+						const columns = Math.min(batch.length, ATLAS_COLUMNS);
 						const sizes = new DataView(buffer);
-						const rows = Math.ceil(batch.length / ATLAS_COLUMNS);
+						const rows = Math.ceil(batch.length / columns);
 						const pixels = new Uint8ClampedArray(buffer, batch.length * 4);
-						const image = await createImageBitmap(new ImageData(pixels, ATLAS_COLUMNS * LEVELS[0], rows * LEVELS[0]));
+						const image = await createImageBitmap(new ImageData(pixels, columns * cell, rows * cell));
+						const level = bitmaps[next.level];
+						const keys: string[] = [];
 						batch.forEach((request, index) => {
 							const width = sizes.getUint16(index * 4, true);
 							const height = sizes.getUint16(index * 4 + 2, true);
 							if (width === 0 || height === 0) return failed.add(request.token);
-							const x = (index % ATLAS_COLUMNS) * LEVELS[0] + 0.5;
-							const y = Math.floor(index / ATLAS_COLUMNS) * LEVELS[0] + 0.5;
-							bitmaps[0].set(request.key, { image, x, y, width: width - 1, height: height - 1 });
+							const x = (index % columns) * cell + 0.5;
+							const y = Math.floor(index / columns) * cell + 0.5;
+							level.set(request.key, { image, x, y, width: width - 1, height: height - 1 });
+							keys.push(request.key);
 							arrived.add(request.token);
 						});
+						if (next.level === 1) {
+							atlases.push({ image, keys });
+							while (level.size > LIMITS[1] && atlases.length > 1) {
+								const oldest = atlases.shift();
+								if (!oldest) break;
+								for (const key of oldest.keys) {
+									if (level.get(key)?.image === oldest.image) level.delete(key);
+								}
+								oldest.image.close();
+							}
+						}
 					})
 				: new Promise<void>((resolve, reject) => {
 						const image = new Image();

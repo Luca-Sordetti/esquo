@@ -27,7 +27,11 @@ export const MOBILE_WIDTH = 390;
 export const MOBILE_HEIGHT = 844;
 export const MOBILE_GAP = 80;
 
-export const pointer: { client: { x: number; y: number } | null; at: (() => { x: number; y: number }) | null } = { client: null, at: null };
+export const pointer: {
+	client: { x: number; y: number } | null;
+	at: (() => { x: number; y: number }) | null;
+	toClient: ((worldX: number, worldY: number) => { x: number; y: number }) | null;
+} = { client: null, at: null, toClient: null };
 
 export function isResponsive(node: { kind?: string; frame?: { width: number } } | undefined) {
 	return node?.kind === "screen" && (node.frame?.width ?? 0) >= 1024;
@@ -546,6 +550,7 @@ export const Frame = memo(function Frame({
 	const menu = useRef(onMenu);
 	menu.current = onMenu;
 	const typing = useRef(false);
+	const origin = useRef({ left: 0, top: 0 });
 	const root = snapshot.nodes.get(id);
 	const cursor = useStore((state) => Object.values(state.cursors).find((item) => item.root === id));
 	const agent = cursor && agentColors[cursor.slot % agentColors.length];
@@ -714,6 +719,10 @@ export const Frame = memo(function Frame({
 			);
 		});
 		doc.addEventListener("pointermove", (event) => {
+			if (pointer.toClient) {
+				pointer.client = pointer.toClient(origin.current.left + event.clientX, origin.current.top + event.clientY);
+				return;
+			}
 			const rect = frame.getBoundingClientRect();
 			const scale = rect.width / frame.offsetWidth;
 			pointer.client = { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
@@ -722,15 +731,20 @@ export const Frame = memo(function Frame({
 			"wheel",
 			(event) => {
 				event.preventDefault();
-				const rect = frame.getBoundingClientRect();
-				const scale = rect.width / frame.offsetWidth;
+				const client = pointer.toClient
+					? pointer.toClient(origin.current.left + event.clientX, origin.current.top + event.clientY)
+					: (() => {
+							const rect = frame.getBoundingClientRect();
+							const scale = rect.width / frame.offsetWidth;
+							return { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
+						})();
 				wheel.current({
 					deltaX: event.deltaX,
 					deltaY: event.deltaY,
 					zoom: event.ctrlKey || event.metaKey,
 					pinch: event.ctrlKey,
-					clientX: rect.left + event.clientX * scale,
-					clientY: rect.top + event.clientY * scale,
+					clientX: client.x,
+					clientY: client.y,
 				});
 			},
 			{ passive: false },
@@ -786,6 +800,8 @@ export const Frame = memo(function Frame({
 	const ringWidth = (picked || agent ? 2 : 1) / zoom;
 	const left = frame.x + (mobile ? frame.width + MOBILE_GAP : 0) + (shift?.x ?? 0);
 	const top = frame.y + (shift?.y ?? 0);
+	origin.current.left = left;
+	origin.current.top = top;
 	const pixels = zoom * devicePixelRatio;
 	const snapX = Math.round(left * pixels);
 	const snapY = Math.round(top * pixels);

@@ -18,7 +18,7 @@ import { TranslateDialog } from "@/canvas/translate";
 import { VideoDialog } from "@/canvas/video";
 import { exportStoreShots, refreshStoreShots, StoreDialog, storeShots } from "@/canvas/store-shots";
 import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { copySelection, copySvg, deleteSelection, designStates, exportCode, exportPdf, exportSelection, previewScreen, tidyUp } from "@/canvas/actions";
 import { FlowArrows } from "@/canvas/flows";
 import { PeerCursors, peerColor, type Presence, useCollab } from "@/canvas/collab";
@@ -135,15 +135,21 @@ export function Canvas() {
 	const restored = useRef(views.has(projectId));
 	const view = useRef<View>(views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
 	const world = useRef<HTMLDivElement>(null);
+	const gridRef = useRef<HTMLDivElement>(null);
 	const percent = useRef<HTMLSpanElement>(null);
 	const [settled, setSettled] = useState(view.current);
 	const settling = useRef(0);
+	const interacting = useRef(false);
+	const needSharpen = useRef(false);
+	const painted = useRef({ zoom: NaN, percent: -1, grid: NaN, cssZoom: NaN });
+	const canvasRect = useRef({ left: 0, top: 0, width: 0, height: 0 });
 	const zoomed = useRef(0);
 	const slow = useRef(0);
 	const heavy = useRef(0);
 	const [size, setSize] = useState({ width: 0, height: 0 });
 	const [live, setLive] = useState<Set<string>>(new Set());
 	const [shown, setShown] = useState<Set<string>>(new Set());
+	const mountedBoxes = useRef<{ x: number; y: number; width: number; height: number; count: number }[]>([]);
 	const snapshot = useStore((state) => state.snapshot);
 	const selection = useStore((state) => state.selection);
 	const select = useStore((state) => state.select);
@@ -157,11 +163,13 @@ export function Canvas() {
 	const leaderId = useCollab((state) => state.following);
 	const leaderTarget = leader ? JSON.stringify([leader.page, leader.view ?? [leader.x, leader.y]]) : null;
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
-	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
+	const roots = useMemo(() => snapshot.roots.filter((id) => pageOf(snapshot, id) === page), [snapshot, page]);
+	const rootSet = useMemo(() => new Set(roots), [roots]);
 	const currentPage = snapshot.pages.find((item) => item.id === page) ?? snapshot.pages[0];
 	const setPage = useStore((state) => state.setPage);
 	const drag = useRef<{ x: number; y: number } | null>(null);
 	const easing = useRef({ pending: 0, x: 0, y: 0, frame: 0 });
+	const panQueue = useRef({ dx: 0, dy: 0, frame: 0 });
 	const [panning, setPanning] = useState(false);
 	const [space, setSpace] = useState(false);
 	const [marquee, setMarquee] = useState<{ x: number; y: number; toX: number; toY: number; additive: boolean } | null>(null);
@@ -223,10 +231,16 @@ export function Canvas() {
 			const { x: left, y: top, zoom } = view.current;
 			return { x: (x - rect.left - left) / zoom, y: (y - rect.top - top) / zoom };
 		};
+		pointer.toClient = (worldX: number, worldY: number) => {
+			const rect = canvasRect.current;
+			const { x, y, zoom } = view.current;
+			return { x: rect.left + x + worldX * zoom, y: rect.top + y + worldY * zoom };
+		};
 		window.addEventListener("pointermove", track);
 		return () => {
 			window.removeEventListener("pointermove", track);
 			pointer.at = null;
+			pointer.toClient = null;
 		};
 	}, []);
 
@@ -271,36 +285,88 @@ export function Canvas() {
 
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
-		if (world.current) {
-			world.current.style.transform = `translate(${Math.round(next.x * ratio) / ratio}px, ${Math.round(next.y * ratio) / ratio}px) scale(${next.zoom})`;
-			world.current.style.setProperty("--zoom", String(next.zoom));
+		const last = painted.current;
+		const worldEl = world.current;
+		if (worldEl) {
+			worldEl.style.transform = `translate(${Math.round(next.x * ratio) / ratio}px, ${Math.round(next.y * ratio) / ratio}px) scale(${next.zoom})`;
+			if (next.zoom !== last.cssZoom && !("zooming" in worldEl.dataset)) {
+				worldEl.style.setProperty("--zoom", String(next.zoom));
+				last.cssZoom = next.zoom;
+			}
 		}
 		spriteLayer.paint(next);
-		if (percent.current) percent.current.textContent = `${Math.round(next.zoom * 100)}%`;
-		if (ref.current) {
-			const grid = 24 * next.zoom * 4 ** Math.max(0, Math.ceil(Math.log(0.5 / next.zoom) / Math.log(4)));
-			ref.current.style.backgroundSize = `${grid}px ${grid}px`;
-			ref.current.style.backgroundPosition = `${next.x}px ${next.y}px`;
+		const pct = Math.round(next.zoom * 100);
+		if (percent.current && pct !== last.percent) {
+			percent.current.textContent = `${pct}%`;
+			last.percent = pct;
 		}
+		const gridEl = gridRef.current;
+		if (gridEl) {
+			const spacing = 24 * next.zoom * 4 ** Math.max(0, Math.ceil(Math.log(0.5 / next.zoom) / Math.log(4)));
+			const zooming = worldEl !== null && "zooming" in worldEl.dataset;
+			if (!zooming && spacing !== last.grid) {
+				gridEl.style.backgroundSize = `${spacing}px ${spacing}px`;
+				last.grid = spacing;
+			}
+			const tile = Number.isFinite(last.grid) && last.grid > 0 ? last.grid : spacing;
+			const tx = (((next.x + 128) % tile) + tile) % tile;
+			const ty = (((next.y + 128) % tile) + tile) % tile;
+			gridEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+		}
+		last.zoom = next.zoom;
+	};
+
+	const queueSharpen = useRef(() => {});
+
+	const visibleFrames = (state: View) => {
+		const { width, height } = canvasRect.current;
+		if (width === 0 || height === 0) return 0;
+		let total = 0;
+		for (const box of mountedBoxes.current) {
+			const left = box.x * state.zoom + state.x;
+			const top = box.y * state.zoom + state.y;
+			if (left < width && left + box.width * state.zoom > 0 && top < height && top + box.height * state.zoom > 0) total += box.count;
+		}
+		return total;
 	};
 
 	function setView(change: View | ((current: View) => View)) {
 		const next = typeof change === "function" ? change(view.current) : change;
 		if (next === view.current) return;
-		if (world.current && next.zoom !== view.current.zoom) {
-			const now = performance.now();
-			const gap = now - zoomed.current;
-			zoomed.current = now;
-			slow.current = gap > 25 && gap < 200 ? slow.current + 1 : 0;
-			if (slow.current >= 2) heavy.current = Math.max(heavy.current, view.current.zoom * 1.2);
-			if (next.zoom <= heavy.current) world.current.dataset.zooming = "";
+		const worldEl = world.current;
+		if (worldEl) {
+			if (!("moving" in worldEl.dataset)) worldEl.dataset.moving = "";
+			if (next.zoom !== view.current.zoom) {
+				const visible = visibleFrames(next);
+				const now = performance.now();
+				const gap = now - zoomed.current;
+				zoomed.current = now;
+				slow.current = gap > 19 && gap < 200 ? slow.current + 1 : 0;
+				if (slow.current >= 2 || (gap > 24 && gap < 200)) heavy.current = Math.max(heavy.current, view.current.zoom * 1.2);
+				if (next.zoom <= heavy.current || visible >= 4) worldEl.dataset.zooming = "";
+			}
 		}
+		interacting.current = true;
 		view.current = next;
 		paint(next);
 		clearTimeout(settling.current);
 		settling.current = window.setTimeout(() => {
-			if (world.current) delete world.current.dataset.zooming;
-			setSettled(next);
+			interacting.current = false;
+			if (world.current) {
+				delete world.current.dataset.moving;
+				const wasZooming = "zooming" in world.current.dataset;
+				if (wasZooming) delete world.current.dataset.zooming;
+				if (painted.current.cssZoom !== view.current.zoom) {
+					world.current.style.setProperty("--zoom", String(view.current.zoom));
+					painted.current.cssZoom = view.current.zoom;
+				}
+				if (wasZooming) paint(view.current);
+			}
+			setSettled(view.current);
+			if (needSharpen.current) {
+				needSharpen.current = false;
+				queueSharpen.current();
+			}
 		}, 150);
 	}
 
@@ -309,11 +375,19 @@ export function Canvas() {
 	useEffect(() => {
 		let queued = false;
 		const sharpen = () => {
+			if (interacting.current) {
+				needSharpen.current = true;
+				return;
+			}
 			if (queued) return;
 			queued = true;
 			requestAnimationFrame(() =>
 				requestAnimationFrame(() => {
 					queued = false;
+					if (interacting.current) {
+						needSharpen.current = true;
+						return;
+					}
 					const element = world.current;
 					if (!element) return;
 					const transform = element.style.transform;
@@ -321,8 +395,20 @@ export function Canvas() {
 				}),
 			);
 		};
+		queueSharpen.current = sharpen;
+		const ignored = (node: Node) =>
+			node === world.current ||
+			node === gridRef.current ||
+			node === percent.current ||
+			node.parentNode === percent.current ||
+			(node instanceof Element && (node.hasAttribute("data-frame-rate") || node.hasAttribute("data-marquee")));
 		const observer = new MutationObserver((records) => {
-			if (records.some((record) => record.target !== world.current || record.attributeName !== "style")) sharpen();
+			for (const record of records) {
+				if (record.target === world.current && record.attributeName === "style") continue;
+				if (ignored(record.target)) continue;
+				sharpen();
+				return;
+			}
 		});
 		observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
 		const events = ["transitionend", "transitioncancel", "animationend", "animationcancel"];
@@ -336,11 +422,20 @@ export function Canvas() {
 	useEffect(() => {
 		const element = ref.current;
 		if (!element) return;
+		const syncRect = () => {
+			const rect = element.getBoundingClientRect();
+			canvasRect.current = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+		};
+		syncRect();
 		setSize({ width: element.clientWidth, height: element.clientHeight });
 		let timer = 0;
 		const observer = new ResizeObserver(() => {
+			syncRect();
 			clearTimeout(timer);
-			timer = window.setTimeout(() => setSize({ width: element.clientWidth, height: element.clientHeight }), 150);
+			timer = window.setTimeout(() => {
+				syncRect();
+				setSize({ width: element.clientWidth, height: element.clientHeight });
+			}, 150);
 		});
 		observer.observe(element);
 		return () => {
@@ -350,15 +445,22 @@ export function Canvas() {
 	}, []);
 
 	const assetVersions = useStore((state) => state.assetVersions);
-	const sprites = roots.filter((id) => {
-		const width = snapshot.nodes.get(id)?.frame?.width;
-		return width !== undefined && width * settled.zoom * devicePixelRatio <= SPRITE_MAX && photoOf(snapshot, id) !== null;
-	});
-	const drawn = new Set(sprites);
+	const photoRoots = useMemo(() => roots.filter((id) => photoOf(snapshot, id) !== null), [roots, snapshot]);
+	const drawn = useMemo(() => {
+		const set = new Set<string>();
+		const ratio = devicePixelRatio;
+		for (const id of photoRoots) {
+			const width = snapshot.nodes.get(id)?.frame?.width;
+			if (width !== undefined && width * settled.zoom * ratio <= SPRITE_MAX) set.add(id);
+		}
+		return set;
+	}, [photoRoots, snapshot, settled.zoom]);
 
 	useEffect(() => {
-		spriteLayer.scene({ ids: sprites, snapshot, path: project?.path ?? "", versions: assetVersions, selection });
-	});
+		spriteLayer.scene({ ids: photoRoots, snapshot, path: project?.path ?? "", versions: assetVersions });
+	}, [photoRoots, snapshot, project?.path, assetVersions]);
+	useEffect(() => spriteLayer.select(selection), [selection]);
+	useEffect(() => spriteLayer.mask(live), [live]);
 	useEffect(() => spriteLayer.resize(size.width, size.height), [size]);
 
 	const near = (id: string, state: View, margin: number) => {
@@ -377,8 +479,9 @@ export function Canvas() {
 	};
 
 	useEffect(() => {
-		if (size.width === 0) return;
+		if (size.width === 0 || interacting.current) return;
 		const frame = requestAnimationFrame(() => {
+			if (interacting.current) return;
 			const centerX = (size.width / 2 - settled.x) / settled.zoom;
 			const centerY = (size.height / 2 - settled.y) / settled.zoom;
 			const distances = new Map<string, number>();
@@ -388,7 +491,7 @@ export function Canvas() {
 					distances.set(id, Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY));
 			}
 			const visible = [...distances.keys()].sort((a, b) => (distances.get(a) ?? 0) - (distances.get(b) ?? 0));
-			const onPage = new Set(roots);
+			const onPage = rootSet;
 			const far = (id: string) => {
 				const box = snapshot.nodes.get(id)?.frame;
 				return box ? Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY) : Infinity;
@@ -396,7 +499,7 @@ export function Canvas() {
 			const kept = [...live].filter((id) => onPage.has(id) && !drawn.has(id));
 			const fresh = settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT ? visible.filter((id) => !live.has(id)) : [];
 			const wanted = new Set([...kept, ...fresh].sort((a, b) => far(a) - far(b)).slice(0, LIVE_LIMIT));
-			const added = fresh.filter((id) => wanted.has(id)).slice(0, 4);
+			const added = fresh.filter((id) => wanted.has(id)).slice(0, 2);
 			const next = kept.filter((id) => wanted.has(id));
 			if (added.length > 0 || next.length !== live.size) setLive(new Set([...next, ...added]));
 			const direct = new Set(fresh.filter((id) => wanted.has(id) && !shown.has(id)));
@@ -415,7 +518,44 @@ export function Canvas() {
 			);
 		});
 		return () => cancelAnimationFrame(frame);
-	});
+	}, [roots, rootSet, snapshot, settled, size, drawn, live, shown]);
+
+	const mounted = useMemo(() => {
+		const ids: string[] = [];
+		const boxes: { x: number; y: number; width: number; height: number; count: number }[] = [];
+		const push = (id: string) => {
+			ids.push(id);
+			const node = snapshot.nodes.get(id);
+			if (node?.frame) {
+				boxes.push({
+					x: node.frame.x,
+					y: node.frame.y,
+					width: canvasWidth(node),
+					height: Math.max(node.frame.height, 400),
+					count: isResponsive(node) ? 2 : 1,
+				});
+			}
+		};
+		for (const id of live) push(id);
+		for (const id of shown) if (!live.has(id)) push(id);
+		mountedBoxes.current = boxes;
+		return ids;
+	}, [live, shown, snapshot]);
+
+	function panBy(dx: number, dy: number) {
+		const state = panQueue.current;
+		state.dx += dx;
+		state.dy += dy;
+		if (state.frame) return;
+		state.frame = requestAnimationFrame(() => {
+			const moveX = state.dx;
+			const moveY = state.dy;
+			state.dx = 0;
+			state.dy = 0;
+			state.frame = 0;
+			if (moveX !== 0 || moveY !== 0) setView((current) => ({ ...current, x: current.x + moveX, y: current.y + moveY }));
+		});
+	}
 
 	function handlePan({ phase, x, y }: PanInput) {
 		if (phase === "start") {
@@ -434,11 +574,11 @@ export function Canvas() {
 		const dx = x - drag.current.x;
 		const dy = y - drag.current.y;
 		drag.current = { x, y };
-		setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+		panBy(dx, dy);
 	}
 
 	function zoomAt(factor: number, clientX?: number, clientY?: number) {
-		const rect = ref.current?.getBoundingClientRect();
+		const rect = canvasRect.current.width > 0 ? canvasRect.current : ref.current?.getBoundingClientRect();
 		if (!rect) return;
 		const state = easing.current;
 		state.pending += Math.log(factor);
@@ -461,13 +601,19 @@ export function Canvas() {
 		state.frame = requestAnimationFrame(step);
 	}
 
-	useEffect(() => () => cancelAnimationFrame(easing.current.frame), []);
+	useEffect(
+		() => () => {
+			cancelAnimationFrame(easing.current.frame);
+			cancelAnimationFrame(panQueue.current.frame);
+		},
+		[],
+	);
 
 	function handleWheel({ deltaX, deltaY, zoom, pinch, clientX, clientY }: WheelInput) {
 		if (useStore.getState().following) useStore.setState({ following: null });
 		if (useCollab.getState().following) useCollab.setState({ following: null });
 		if (zoom) return zoomAt(Math.exp(-Math.max(-40, Math.min(40, deltaY)) * (pinch ? 0.01 : 0.0025)), clientX, clientY);
-		setView((current) => ({ ...current, x: current.x - deltaX, y: current.y - deltaY }));
+		panBy(-deltaX, -deltaY);
 	}
 
 	const wheel = useRef(handleWheel);
@@ -530,6 +676,7 @@ export function Canvas() {
 	fitPage.current = () => fit();
 
 	useEffect(() => {
+		heavy.current = 0;
 		if (!restored.current) return fitPage.current();
 		restored.current = false;
 	}, [page]);
@@ -626,12 +773,23 @@ export function Canvas() {
 			else if (!box.additive) select(null);
 			return;
 		}
+		const worldLeft = (Math.min(box.x, box.toX) - x) / zoom;
+		const worldRight = (Math.max(box.x, box.toX) - x) / zoom;
+		const worldTop = (Math.min(box.y, box.toY) - y) / zoom;
+		const worldBottom = (Math.max(box.y, box.toY) - y) / zoom;
 		const hits = roots.filter((id) => {
+			if (!drawn.has(id) && (live.has(id) || shown.has(id))) {
+				const rect = document.querySelector(`[data-frame="${id}"]`)?.getBoundingClientRect();
+				if (rect) return rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top;
+			}
 			const frame = snapshot.nodes.get(id)?.frame;
-			const rect = drawn.has(id)
-				? frame && new DOMRect(container.left + x + frame.x * zoom, container.top + y + frame.y * zoom, frame.width * zoom, frame.height * zoom)
-				: document.querySelector(`[data-frame="${id}"]`)?.getBoundingClientRect();
-			return rect && rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top;
+			return (
+				frame !== undefined &&
+				frame.x < worldRight &&
+				frame.x + frame.width > worldLeft &&
+				frame.y < worldBottom &&
+				frame.y + Math.max(frame.height, 80) > worldTop
+			);
 		});
 		selectMany(box.additive ? [...new Set([...useStore.getState().selection, ...hits])] : hits);
 	}
@@ -642,10 +800,10 @@ export function Canvas() {
 	};
 
 	const count = selection.length;
-	const pickedRoots = selection.filter((id) => roots.includes(id));
+	const pickedRoots = selection.filter((id) => rootSet.has(id));
 	const tidyTargets = pickedRoots.length > 1 ? pickedRoots : roots;
 	const gridTargets = pickedRoots.length > 0 ? pickedRoots : roots;
-	const slides = roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide");
+	const slides = useMemo(() => roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide"), [roots, snapshot]);
 	const versionRoot = count === 1 && pickedRoots.length === 1 ? pickedRoots[0] : null;
 	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
 	const store = menu.open ? storeShots(snapshot) : { sources: [], frames: [] };
@@ -656,9 +814,6 @@ export function Canvas() {
 		<div
 			ref={ref}
 			className={cn("relative min-h-0 flex-1 cursor-default overflow-hidden bg-stage [contain:layout_paint]", space && "cursor-grab")}
-			style={{
-				backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 1px)",
-			}}
 			onContextMenu={(event) => {
 				event.preventDefault();
 				const rect = event.currentTarget.getBoundingClientRect();
@@ -708,11 +863,23 @@ export function Canvas() {
 					<feColorMatrix values="1.255528 -0.076749 -0.178779 0 0 -0.078411 0.930809 0.147602 0 0 0.004733 0.691367 0.3039 0 0 0 0 0 1 0" />
 				</filter>
 			</svg>
+			<div
+				ref={gridRef}
+				data-grid
+				className="pointer-events-none absolute -inset-32 will-change-transform"
+				style={{
+					backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 1px)",
+				}}
+			/>
 			<div className="pointer-events-none absolute inset-0 isolate z-0" style={{ filter: visions[vision].filter }}>
 				<canvas ref={spriteLayer.attach} className="absolute inset-0 size-full" />
-				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
+				<div
+					ref={world}
+					data-world
+					className="pointer-events-none absolute top-0 left-0 origin-top-left data-moving:[&_iframe]:pointer-events-none data-zooming:will-change-transform"
+				>
 					<div className="pointer-events-auto">
-						{roots.map((id) =>
+						{mounted.map((id) =>
 							live.has(id) ? (
 								<Fragment key={id}>
 									<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} {...frameEvents} />
@@ -721,12 +888,10 @@ export function Canvas() {
 									)}
 								</Fragment>
 							) : (
-								shown.has(id) && (
-									<Fragment key={id}>
-										<Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} />
-										{isResponsive(snapshot.nodes.get(id)) && <Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} mobile />}
-									</Fragment>
-								)
+								<Fragment key={id}>
+									<Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} />
+									{isResponsive(snapshot.nodes.get(id)) && <Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} mobile />}
+								</Fragment>
 							),
 						)}
 						{flows && <FlowArrows page={page} />}
@@ -740,6 +905,7 @@ export function Canvas() {
 
 			{marquee && (
 				<div
+					data-marquee
 					className="pointer-events-none absolute border border-primary bg-primary/10"
 					style={{
 						left: Math.min(marquee.x, marquee.toX),

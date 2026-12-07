@@ -56,7 +56,7 @@ pub async fn respond(app: AppHandle, request: Request<Vec<u8>>) -> Response<Vec<
     };
     Response::builder()
         .header(header::CONTENT_TYPE, mime)
-        .header(header::CACHE_CONTROL, "no-cache")
+        .header(header::CACHE_CONTROL, "public, max-age=3600")
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .body(bytes)
         .unwrap_or_else(|_| status(StatusCode::INTERNAL_SERVER_ERROR))
@@ -105,8 +105,8 @@ fn lookup(path: &Path, width: u32, cache: Option<PathBuf>) -> Option<Lookup> {
     }
 }
 
-fn render(bytes: Vec<u8>, mime: &'static str, width: u32, file: &Path) -> (Vec<u8>, &'static str) {
-    let decoded = ImageReader::new(Cursor::new(&bytes))
+fn decode_image(bytes: &[u8]) -> Option<DynamicImage> {
+    ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()
         .and_then(|reader| reader.into_decoder().ok())
@@ -117,11 +117,10 @@ fn render(bytes: Vec<u8>, mime: &'static str, width: u32, file: &Path) -> (Vec<u
                 image.apply_orientation(orientation);
             }
             Some(image)
-        });
-    let Some(image) = decoded else {
-        return (bytes, mime);
-    };
-    let thumb = image.thumbnail(width, u32::MAX);
+        })
+}
+
+fn encode_and_cache(thumb: &DynamicImage, file: &Path) -> Option<(Vec<u8>, &'static str)> {
     let mut out = Cursor::new(Vec::new());
     let (encoded, extension, thumb_mime) = if thumb.color().has_alpha() {
         (
@@ -138,7 +137,7 @@ fn render(bytes: Vec<u8>, mime: &'static str, width: u32, file: &Path) -> (Vec<u
         )
     };
     if !encoded {
-        return (bytes, mime);
+        return None;
     }
     let out = out.into_inner();
     let target = file.with_extension(extension);
@@ -151,7 +150,15 @@ fn render(bytes: Vec<u8>, mime: &'static str, width: u32, file: &Path) -> (Vec<u
     {
         let _ = std::fs::remove_file(&temp);
     }
-    (out, thumb_mime)
+    Some((out, thumb_mime))
+}
+
+fn render(bytes: Vec<u8>, mime: &'static str, width: u32, file: &Path) -> (Vec<u8>, &'static str) {
+    let Some(image) = decode_image(&bytes) else {
+        return (bytes, mime);
+    };
+    let thumb = image.thumbnail(width, u32::MAX);
+    encode_and_cache(&thumb, file).unwrap_or((bytes, mime))
 }
 
 const ATLAS_COLUMNS: usize = 16;
@@ -163,7 +170,7 @@ pub async fn thumb_atlas(
     paths: Vec<PathBuf>,
     size: u32,
 ) -> Result<tauri::ipc::Response, String> {
-    let size = size.clamp(8, 64);
+    let size = size.clamp(8, 128);
     if paths.is_empty() || paths.len() > 256 {
         return Err("An atlas holds 1 to 256 images".into());
     }
@@ -179,9 +186,14 @@ pub async fn thumb_atlas(
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let cell = size as usize;
-        let rows = paths.len().div_ceil(ATLAS_COLUMNS);
+        let columns = if paths.len() < ATLAS_COLUMNS {
+            paths.len()
+        } else {
+            ATLAS_COLUMNS
+        };
+        let rows = paths.len().div_ceil(columns);
         let head = paths.len() * 4;
-        let stride = ATLAS_COLUMNS * cell * 4;
+        let stride = columns * cell * 4;
         let mut out = vec![0u8; head + rows * cell * stride];
         let threads = std::thread::available_parallelism().map_or(4, |count| count.get());
         let share = paths.len().div_ceil(threads);
@@ -199,14 +211,23 @@ pub async fn thumb_atlas(
                                 if !allowed {
                                     return None;
                                 }
-                                let bytes = match lookup(path, size, cache.clone())? {
-                                    Lookup::Done(bytes, _) => bytes,
-                                    Lookup::Miss(bytes, mime, file) => {
-                                        render(bytes, mime, size, &file).0
+                                let thumb = match lookup(path, size, cache.clone())? {
+                                    Lookup::Done(bytes, _) => {
+                                        let image = decode_image(&bytes)?;
+                                        if image.width() <= size && image.height() <= size {
+                                            image
+                                        } else {
+                                            image.thumbnail(size, size)
+                                        }
+                                    }
+                                    Lookup::Miss(bytes, _, file) => {
+                                        let image = decode_image(&bytes)?;
+                                        let thumb = image.thumbnail(size, size);
+                                        let _ = encode_and_cache(&thumb, &file);
+                                        thumb
                                     }
                                 };
-                                let image = ::image::load_from_memory(&bytes).ok()?;
-                                Some(image.thumbnail(size, size).to_rgba8())
+                                Some(thumb.to_rgba8())
                             })
                             .collect::<Vec<_>>()
                     })
@@ -222,8 +243,8 @@ pub async fn thumb_atlas(
             let (width, height) = (image.width() as usize, image.height() as usize);
             out[index * 4..index * 4 + 2].copy_from_slice(&(width as u16).to_le_bytes());
             out[index * 4 + 2..index * 4 + 4].copy_from_slice(&(height as u16).to_le_bytes());
-            let left = (index % ATLAS_COLUMNS) * cell * 4;
-            let top = (index / ATLAS_COLUMNS) * cell;
+            let left = (index % columns) * cell * 4;
+            let top = (index / columns) * cell;
             for (row, line) in image.as_raw().chunks_exact(width * 4).enumerate() {
                 let start = head + (top + row) * stride + left;
                 out[start..start + line.len()].copy_from_slice(line);
