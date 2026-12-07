@@ -6,7 +6,6 @@ Features we decided to build, and ideas we rejected for now. Move an item to Don
 
 Every item keeps the app simple: no new panel or setting when an existing surface can host it, sensible defaults, and controls shown only where and when they apply.
 
-- **Chat without a canvas**: start a project as a chat only (plan, research, brief), and the canvas appears with the first frame.
 - **Arithmetic in number fields**: inspector fields accept expressions such as `120*2` or `16+8`.
 - **Gradients and inner shadows**: edit gradient stops and angle on the canvas; an inner shadow row in the inspector (`inset-shadow-*`).
 - **Vectorize a bitmap**: turn a selected image into editable SVG paths locally (VTracer), with no account.
@@ -15,6 +14,7 @@ Every item keeps the app simple: no new panel or setting when an existing surfac
 
 ## Done
 
+- **Chat without a canvas**: a project with no frames opens as a full-width chat (plan, research, brief), and the canvas slides in with the first frame.
 - **Agents handle comments**: comments are threads; the agent replies to and resolves them through the `comments` tool and can open a thread on a layer to ask a question; a thread the agent answered stays on the canvas until you open it.
 - **Prompt queue and Steer**: a message sent during a turn waits in a small queue above the chat input (edit, remove) and sends itself when the turn ends; Steer sends it into the running turn with Claude and Codex (`codex app-server` `turn/steer`), and right after the current turn with Gemini (agy).
 - **Chat basics**: rename a chat from its title menu, the agent's elapsed time while it works and the total after every turn, the Git branch of the project folder (or the chat's codebase) under the chat input with a switcher, and ⌘⇧T to reopen the last closed project tab.

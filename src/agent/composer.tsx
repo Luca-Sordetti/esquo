@@ -1,6 +1,6 @@
 import { LockIcon, PencilIcon, RocketIcon, SquareIcon, XIcon } from "@/components/icons";
 import type { Editor, JSONContent } from "@tiptap/core";
-import { ArrowUpIcon, BrainIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, UsersIcon } from "@/components/icons";
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, SearchIcon, UsersIcon } from "@/components/icons";
 import { GitBranchIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -9,23 +9,13 @@ import { ChipView } from "@/agent/chip";
 import { usePrompt } from "@/agent/prompt";
 import { VoiceButton } from "@/agent/voice";
 import { Button } from "@/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuGroup,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuSub,
-	DropdownMenuSubContent,
-	DropdownMenuSubTrigger,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type ModelOption, type Provider, type Settings } from "@/lib/api";
 import { savedChoice, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { ProviderLogo } from "@/components/provider-logo";
 
 const providers: Record<Provider, string> = { claude: "Claude", codex: "Codex", opencode: "opencode", agy: "Gemini (agy)" };
 const focuses: { id: AgentOptions["focus"]; label: string }[] = [
@@ -181,84 +171,137 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 		onChange({ provider, model: pick.id, effort: pick.efforts.includes(saved.effort) ? saved.effort : pick.defaultEffort });
 	}, [models, chat.provider, chat.model, settings, onChange]);
 
+	const effort = chat.effort || current?.defaultEffort;
+	const [open, setOpen] = useState(false);
+	const [tab, setTab] = useState<Provider>(chat.provider);
+	const [query, setQuery] = useState("");
+	const available = (Object.keys(providers) as Provider[]).filter((provider) => models?.[provider].length);
+	const search = query.trim().toLowerCase();
+	const results = (search ? available : [tab]).flatMap((provider) =>
+		(models?.[provider] ?? [])
+			.filter((model) => !search || `${model.label} ${model.group ?? ""} ${providers[provider]}`.toLowerCase().includes(search))
+			.map((model) => ({ provider, model })),
+	);
+	const pick = (provider: Provider, model: ModelOption) => {
+		const next = model.efforts.includes(chat.effort) ? chat.effort : model.defaultEffort;
+		onChange({ provider, model: model.id, effort: next });
+		rememberChoice(provider, model.id, next);
+		setOpen(false);
+	};
+
 	return (
-		<>
-			<DropdownMenu>
-				<DropdownMenuTrigger
-					render={<Button variant="ghost" size="sm" className="h-8 min-w-0 shrink gap-1 rounded-full px-2.5 text-muted-foreground" />}
-				>
-					<span className="truncate">{current?.label ?? `${providers[chat.provider]} default`}</span>
-					<ChevronDownIcon />
-				</DropdownMenuTrigger>
-				<DropdownMenuContent side="top" align="start" className="max-h-80 w-56">
-					{(Object.keys(providers) as Provider[])
-						.filter((provider) => models?.[provider].length)
-						.map((provider, index) => {
-							const list = models?.[provider] ?? [];
-							const groups = [...new Set(list.flatMap((model) => (model.group ? [model.group] : [])))];
-							const item = (model: ModelOption) => (
-								<DropdownMenuItem
-									key={model.id}
-									onClick={() => {
-										const effort = model.efforts.includes(chat.effort) ? chat.effort : model.defaultEffort;
-										onChange({ provider, model: model.id, effort });
-										rememberChoice(provider, model.id, effort);
-									}}
-								>
-									<span className="truncate">{model.label}</span>
-									{chat.provider === provider && chat.model === model.id && <CheckIcon className="ml-auto" />}
-								</DropdownMenuItem>
-							);
-							return (
-								<DropdownMenuGroup key={provider}>
-									{index > 0 && <DropdownMenuSeparator />}
-									<DropdownMenuLabel>{providers[provider]}</DropdownMenuLabel>
-									{list.filter((model) => !model.group).map(item)}
-									{groups.map((group) => (
-										<DropdownMenuSub key={group}>
-											<DropdownMenuSubTrigger>
-												{group}
-												{chat.provider === provider && current?.group === group && <CheckIcon className="ml-auto" />}
-											</DropdownMenuSubTrigger>
-											<DropdownMenuSubContent className="max-h-80 w-64">
-												{list.filter((model) => model.group === group).map(item)}
-											</DropdownMenuSubContent>
-										</DropdownMenuSub>
-									))}
-								</DropdownMenuGroup>
-							);
-						})}
-				</DropdownMenuContent>
-			</DropdownMenu>
-			{current && current.efforts.length > 0 && (
-				<DropdownMenu>
-					<DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="h-8 gap-1 rounded-full px-2.5 text-muted-foreground" />}>
-						<BrainIcon />
-						<span className="capitalize">{chat.effort || current.defaultEffort}</span>
-					</DropdownMenuTrigger>
-					<DropdownMenuContent side="top" align="start" className="w-40">
-						<DropdownMenuGroup>
-							<DropdownMenuLabel>Thinking effort</DropdownMenuLabel>
-							{current.efforts.map((effort) => (
-								<DropdownMenuItem
-									key={effort}
-									className="capitalize"
-									onClick={() => {
-										onChange({ effort });
-										rememberChoice(chat.provider, chat.model, effort);
-									}}
-								>
-									{effort}
-									{(chat.effort || current.defaultEffort) === effort && <CheckIcon className="ml-auto" />}
-								</DropdownMenuItem>
-							))}
-						</DropdownMenuGroup>
-					</DropdownMenuContent>
-				</DropdownMenu>
-			)}
-		</>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				if (!next) return;
+				setTab(chat.provider);
+				setQuery("");
+			}}
+		>
+			<PopoverTrigger
+				aria-label="Model"
+				render={<Button variant="ghost" size="sm" className="h-8 min-w-0 shrink gap-1 rounded-full px-2 text-muted-foreground" />}
+			>
+				<ProviderLogo provider={chat.provider} className="size-3.5" />
+				<span className="truncate text-foreground">{current?.label ?? `${providers[chat.provider]} default`}</span>
+				{current && current.efforts.length > 0 && effort && <span className="shrink-0 capitalize">{effortLabels[effort] ?? effort}</span>}
+			</PopoverTrigger>
+			<PopoverContent side="top" align="end" className="w-136 max-w-[calc(100vw-2rem)] flex-row gap-0 overflow-hidden p-0">
+				<div className="relative flex flex-col gap-1 border-r p-1.5">
+					<span
+						aria-hidden
+						className={cn(
+							"absolute top-3.5 right-2 h-5 w-0.5 rounded-full bg-primary transition-[translate,opacity] duration-200 ease-out motion-reduce:transition-none",
+							search && "opacity-0",
+						)}
+						style={{ translate: `0 ${available.indexOf(tab) * 2.5}rem` }}
+					/>
+					{available.map((provider) => (
+						<button
+							key={provider}
+							type="button"
+							aria-label={providers[provider]}
+							aria-pressed={!search && tab === provider}
+							onClick={() => {
+								setTab(provider);
+								setQuery("");
+							}}
+							className={cn(
+								"flex size-9 items-center justify-center rounded-md transition-colors hover:bg-muted",
+								!search && tab === provider && "bg-muted",
+							)}
+						>
+							<ProviderLogo provider={provider} />
+						</button>
+					))}
+				</div>
+				<div className="flex min-w-0 flex-1 flex-col border-r">
+					<label className="flex items-center gap-2 border-b px-3 py-2.5">
+						<SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+						<input
+							autoFocus
+							value={query}
+							onChange={(event) => setQuery(event.target.value)}
+							onKeyDown={(event) => {
+								if (event.key !== "Enter" || !results[0]) return;
+								event.preventDefault();
+								pick(results[0].provider, results[0].model);
+							}}
+							placeholder="Search models…"
+							aria-label="Search models"
+							className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+						/>
+					</label>
+					<div className="flex h-72 flex-col overflow-y-auto p-1">
+						{results.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">No models match.</p>}
+						{results.map(({ provider, model }) => (
+							<button
+								key={`${provider}:${model.id}`}
+								type="button"
+								onClick={() => pick(provider, model)}
+								className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+							>
+								{search && <ProviderLogo provider={provider} className="size-3.5" />}
+								<span className="truncate">{model.label}</span>
+								{model.group && <span className="truncate text-xs text-muted-foreground">{model.group}</span>}
+								{chat.provider === provider && chat.model === model.id && <CheckIcon className="ml-auto size-4 shrink-0" />}
+							</button>
+						))}
+					</div>
+				</div>
+				<div className="flex w-44 shrink-0 flex-col">
+					<div className="flex items-center gap-2 border-b px-3 py-2.5 text-sm">
+						<span className="text-muted-foreground">Reasoning</span>
+						<span className="ml-auto truncate text-xs text-muted-foreground" title={current?.label}>
+							{current?.label}
+						</span>
+					</div>
+					<div className="flex flex-col p-1">
+						{!current?.efforts.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">Not adjustable for this model.</p>}
+						{current?.efforts.map((option) => (
+							<button
+								key={option}
+								type="button"
+								onClick={() => {
+									onChange({ effort: option });
+									rememberChoice(chat.provider, chat.model, option);
+									setOpen(false);
+								}}
+								className="flex items-center rounded-md px-2 py-1.5 text-left text-sm capitalize transition-colors hover:bg-muted"
+							>
+								{effortLabels[option] ?? option}
+								{effort === option && <CheckIcon className="ml-auto size-4" />}
+							</button>
+						))}
+					</div>
+				</div>
+			</PopoverContent>
+		</Popover>
 	);
 }
+
+const effortLabels: Record<string, string> = { xhigh: "Extra high" };
 
 const noQueue: Queued[] = [];
 

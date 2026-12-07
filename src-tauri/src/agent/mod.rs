@@ -538,10 +538,10 @@ pub fn models(settings: &crate::Settings) -> Value {
     let efforts = ["low", "medium", "high", "xhigh", "max"];
     let claude: Vec<Value> = match settings.enabled(Provider::Claude) {
         Some(_) => [
-        ("claude-opus-5-5", "Claude Opus 5.5"),
-        ("claude-fable-5-2", "Claude Fable 5.2"),
-        ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
-        ("claude-haiku-5-5", "Claude Haiku 5.5"),
+        ("claude-opus-5-5", "Opus 5.5"),
+        ("claude-fable-5-2", "Fable 5.2"),
+        ("claude-sonnet-5-5", "Sonnet 5.5"),
+        ("claude-haiku-5-5", "Haiku 5.5"),
     ]
         .into_iter()
         .map(|(id, label)| serde_json::json!({ "id": id, "label": label, "efforts": efforts, "defaultEffort": "high" }))

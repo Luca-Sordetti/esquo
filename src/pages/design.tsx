@@ -321,6 +321,8 @@ function stored(key: string) {
 export function DesignPage({ project }: { project: ProjectMeta }) {
 	const [chat, setChat] = useState(() => stored("pane:chat"));
 	const [panel, setPanel] = useState(() => stored("pane:panel"));
+	const blank = useStore((state) => state.snapshot.roots.length === 0);
+	const wide = chat && blank;
 	useUrlImports();
 
 	useEffect(() => {
@@ -389,17 +391,21 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 					inert={!chat}
 					className={cn(
 						"flex shrink-0 justify-end overflow-hidden transition-[width,border-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-						chat ? "w-90 border-r" : "w-0 border-r border-transparent",
+						wide && "w-full border-r border-transparent",
+						chat && !wide && "w-90 border-r",
+						!chat && "w-0 border-r border-transparent",
 					)}
 				>
-					<div className="flex w-90 shrink-0 flex-col">
-						<AgentPanel />
+					<div className="flex w-full min-w-90 shrink-0 flex-col">
+						<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+							<AgentPanel />
+						</div>
 					</div>
 				</section>
-				<main className="flex min-w-0 flex-1 flex-col">
+				<main className="flex min-w-0 flex-1 flex-col overflow-hidden">
 					<Canvas />
 				</main>
-				<SidePanel open={panel} />
+				<SidePanel open={panel && !wide} />
 				<ImportBrowser projectId={project.id} />
 			</div>
 			<SignalDialog />

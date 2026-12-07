@@ -287,12 +287,15 @@ export function Messages() {
 	}, [turns.length, tail, chatId]);
 
 	if (turns.length === 0) {
+		const blank = useStore.getState().snapshot.roots.length === 0;
 		return (
 			<div className="flex flex-1 flex-col justify-end gap-3 px-6 pb-4 animate-in fade-in-0 duration-300">
 				<Logo className="size-6 text-muted-foreground" />
 				<div>
 					<div className="text-[15px] font-medium">What should we design?</div>
-					<p className="text-sm text-muted-foreground">The canvas updates live while the agent works.</p>
+					<p className="text-sm text-muted-foreground">
+						{blank ? "Plan, research or brief first: the canvas opens with the first frame." : "The canvas updates live while the agent works."}
+					</p>
 				</div>
 				<div className="flex flex-col gap-1.5">
 					{suggestions.map((suggestion) => (

@@ -46,6 +46,7 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 - Command palette (⌘K): every action, skill, frame, page and project in one search.
 - Vision simulation: view the canvas with protanopia, deuteranopia, tritanopia, achromatopsia, blurred vision or low contrast.
 - Comment threads pinned to elements: send them to the agent, which replies, resolves them or asks you questions on a layer.
+- Projects start as a full-width chat to plan or research; the canvas slides in with the first frame.
 - Prototype links between screens, drawn as arrows on the canvas.
 - Accessibility check (contrast, alt text, labels, headings, tap targets, overflowing text) and consistency check (off-scale values, raw colors, duplicated shells), each with a Fix with agent button.
 - Paste images or SVG (including Figma's Copy as SVG) and get editable layers.
