@@ -354,6 +354,36 @@ async fn cli(path: &Path, args: &[&str]) -> Option<(bool, String)> {
     Some((output.status.success(), text.trim().to_string()))
 }
 
+pub async fn connect(provider: Provider, path: &Path, executable: &Path) -> Result<()> {
+    let executable = executable.to_string_lossy();
+    let (remove, add) = match provider {
+        Provider::Claude => (
+            vec!["mcp", "remove", "--scope", "user", "esquo"],
+            vec![
+                "mcp",
+                "add",
+                "--scope",
+                "user",
+                "esquo",
+                "--",
+                &executable,
+                "--mcp",
+            ],
+        ),
+        Provider::Codex => (
+            vec!["mcp", "remove", "esquo"],
+            vec!["mcp", "add", "esquo", "--", &executable, "--mcp"],
+        ),
+        _ => bail!("Only Claude Code and Codex can be connected"),
+    };
+    cli(path, &remove).await;
+    match cli(path, &add).await {
+        Some((true, _)) => Ok(()),
+        Some((false, output)) => bail!(output),
+        None => bail!("The command did not finish"),
+    }
+}
+
 async fn check(provider: Provider, path: Option<PathBuf>) -> ProviderStatus {
     let Some(binary) = path.clone() else {
         return ProviderStatus {

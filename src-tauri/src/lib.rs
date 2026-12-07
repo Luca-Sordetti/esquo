@@ -580,6 +580,22 @@ fn executable() -> CommandResult<PathBuf> {
     std::env::current_exe().map_err(fail)
 }
 
+#[tauri::command]
+async fn connect_agent(
+    settings: State<'_, SettingsState>,
+    provider: Provider,
+) -> CommandResult<()> {
+    let binary = settings
+        .lock()
+        .expect("settings poisoned")
+        .binary(provider)
+        .ok_or("CLI not found. Install it or set its path in Providers.")?;
+    let executable = std::env::current_exe().map_err(fail)?;
+    agent::connect(provider, &binary, &executable)
+        .await
+        .map_err(fail)
+}
+
 #[tauri::command(async)]
 fn rename_project(
     paths: State<Paths>,
@@ -931,6 +947,30 @@ async fn native_edit(app: AppHandle, action: String) -> CommandResult<()> {
 #[tauri::command(async)]
 fn log_error(message: String) {
     log_crash(&message);
+}
+
+#[tauri::command(async)]
+fn reveal_crash_log() -> CommandResult<()> {
+    let dir = data_base().join(IDENTIFIER);
+    let path = dir.join("crash.log");
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(&path)
+        .status()
+        .map_err(fail)?;
+    #[cfg(windows)]
+    std::process::Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .status()
+        .map_err(fail)?;
+    #[cfg(target_os = "linux")]
+    std::process::Command::new("xdg-open")
+        .arg(&dir)
+        .status()
+        .map_err(fail)?;
+    let _ = (dir, path);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1740,6 +1780,7 @@ pub fn run() {
             delete_design_system,
             capture_done,
             executable,
+            connect_agent,
             report_height,
             paste_frames,
             write_export,
@@ -1800,6 +1841,7 @@ pub fn run() {
             native_edit,
             set_app_icon,
             log_error,
+            reveal_crash_log,
             voice::voice_available,
             voice::voice_start,
             voice::voice_stop,

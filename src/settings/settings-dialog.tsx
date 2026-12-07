@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { toast } from "@/components/ui/toast";
-import { api, errorMessage, type Settings } from "@/lib/api";
+import { api, errorMessage, type Provider, type Settings } from "@/lib/api";
 import { type SettingsTab, useStore } from "@/lib/store";
 import { setTheme, type Theme, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -86,15 +86,29 @@ function GeneralSettings() {
 
 function ConnectSettings() {
 	const [executable, setExecutable] = useState("");
+	const [connecting, setConnecting] = useState<Provider | null>(null);
 
 	useEffect(() => {
 		api.executable().then(setExecutable);
 	}, []);
 
-	const commands = [
-		{ label: "Claude Code", command: `claude mcp add --scope user esquo -- "${executable}" --mcp` },
-		{ label: "Codex", command: `codex mcp add esquo -- "${executable}" --mcp` },
+	const separator = navigator.userAgent.includes("Windows") ? '"--"' : "--";
+	const agents: { id: Provider; label: string; command: string }[] = [
+		{ id: "claude", label: "Claude Code", command: `claude mcp add --scope user esquo ${separator} "${executable}" --mcp` },
+		{ id: "codex", label: "Codex", command: `codex mcp add esquo ${separator} "${executable}" --mcp` },
 	];
+
+	async function connect(agent: (typeof agents)[number]) {
+		setConnecting(agent.id);
+		try {
+			await api.connectAgent(agent.id);
+			toast.add({ title: `Esquo added to ${agent.label}`, description: "Restart running sessions to load it.", type: "success" });
+		} catch (error) {
+			toast.add({ title: `Could not add Esquo to ${agent.label}`, description: errorMessage(error), type: "error" });
+		} finally {
+			setConnecting(null);
+		}
+	}
 
 	return (
 		<SettingsSection
@@ -102,16 +116,24 @@ function ConnectSettings() {
 			description="Let Claude Code or Codex in your own projects read and edit these designs: exact HTML and Tailwind, screenshots, measured styles and images, to reproduce them pixel-perfect. Keep Esquo open while they work."
 		>
 			<FieldGroup>
-				{commands.map((item) => (
-					<Field key={item.label}>
-						<FieldLabel>{item.label}</FieldLabel>
+				{agents.map((agent) => (
+					<Field key={agent.id}>
+						<div className="flex items-center justify-between gap-2">
+							<FieldLabel>{agent.label}</FieldLabel>
+							<Button variant="outline" size="sm" disabled={connecting !== null} onClick={() => connect(agent)}>
+								{connecting === agent.id && <Spinner />}
+								Add to {agent.label}
+							</Button>
+						</div>
 						<div className="flex items-start gap-2">
-							<code className="min-w-0 flex-1 rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all select-text">{item.command}</code>
+							<code className="min-w-0 flex-1 rounded-lg bg-muted px-3 py-2 font-mono text-xs text-muted-foreground break-all select-text">
+								{agent.command}
+							</code>
 							<Button
-								variant="outline"
+								variant="ghost"
 								size="icon-sm"
-								aria-label={`Copy the ${item.label} command`}
-								onClick={() => writeText(item.command).then(() => toast.add({ title: "Command copied", type: "success" }))}
+								aria-label={`Copy the ${agent.label} command`}
+								onClick={() => writeText(agent.command).then(() => toast.add({ title: "Command copied", type: "success" }))}
 							>
 								<CopyIcon />
 							</Button>
@@ -119,8 +141,8 @@ function ConnectSettings() {
 					</Field>
 				))}
 				<FieldDescription>
-					Run the command once in a terminal. Then ask your agent, for example: "Reproduce the Home frame of my Esquo project in this codebase,
-					pixel-perfect."
+					Add Esquo in one click, or run the command yourself in a terminal. Then ask your agent, for example: "Reproduce the Home frame of my Esquo
+					project in this codebase, pixel-perfect."
 				</FieldDescription>
 			</FieldGroup>
 		</SettingsSection>
