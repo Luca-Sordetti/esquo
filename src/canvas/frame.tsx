@@ -19,6 +19,7 @@ import { attachShaders, freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, pageOf, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { cropDrag, startCrop } from "@/canvas/crop";
 import { t } from "@/lib/i18n";
 
 export type WheelInput = { deltaX: number; deltaY: number; zoom: boolean; pinch: boolean; clientX: number; clientY: number };
@@ -771,6 +772,7 @@ export const Frame = memo(function Frame({
 			menu.current(toParent(event));
 		});
 		doc.addEventListener("pointerdown", (event) => {
+			if (event.target instanceof view.HTMLImageElement && cropDrag(event, event.target)) return;
 			if (event.button !== 1) return;
 			event.preventDefault();
 			pan.current({ phase: "start", ...toParent(event) });
@@ -788,6 +790,7 @@ export const Frame = memo(function Frame({
 			const target = (event.target as Element).closest<HTMLElement>("[data-node]");
 			const node = target?.getAttribute("data-node");
 			const owner = target?.getAttribute("data-id");
+			if (target?.tagName === "IMG") return startCrop();
 			if (!target || !node || !owner || target.childElementCount > 0 || !target.textContent) return;
 			const original = target.textContent;
 			let cancelled = false;

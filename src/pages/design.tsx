@@ -41,6 +41,7 @@ import { ImportBrowser, useBrowser, useUrlImports } from "@/canvas/import-url";
 import { api, errorMessage, type CollabState, type ProjectMeta, type ShareState } from "@/lib/api";
 import { PeerAvatars, useCollab } from "@/canvas/collab";
 import { useStore } from "@/lib/store";
+import { croppable, endCrop, startCrop, useCrop } from "@/canvas/crop";
 import { SidePanel } from "@/panels/side-panel";
 import { t } from "@/lib/i18n";
 
@@ -361,6 +362,11 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				event.preventDefault();
 				deleteSelection();
 				return;
+			}
+			if ((event.key === "Escape" || event.key === "Enter") && useCrop.getState().target) return endCrop();
+			if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && croppable()) {
+				event.preventDefault();
+				return startCrop();
 			}
 			if (event.key === "Escape" && useComments.getState().active) return toggleComments(false);
 			if (event.key === "Escape") return useStore.getState().select(null);

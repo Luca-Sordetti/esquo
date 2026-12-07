@@ -57,6 +57,7 @@ import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget, vectorize
 import { ImageIcon } from "@/components/icons";
 import { bitmapLayer } from "@/canvas/bitmaps";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
+import { CropBar, croppable, startCrop } from "@/canvas/crop";
 import { photoOf, SPRITE_MAX, spriteLayer } from "@/canvas/sprites";
 import { designCss, useDesignCss } from "@/canvas/styles";
 import { Tile } from "@/canvas/tile";
@@ -1249,6 +1250,12 @@ export function Canvas() {
 											{t("Image")}
 										</DropdownMenuSubTrigger>
 										<DropdownMenuSubContent className="w-48">
+											{croppable() && (
+												<DropdownMenuItem onClick={startCrop}>
+													{t("Crop")}
+													<DropdownMenuShortcut>↵</DropdownMenuShortcut>
+												</DropdownMenuItem>
+											)}
 											<DropdownMenuItem onClick={() => editImage("remove-background")}>{t("Remove background")}</DropdownMenuItem>
 											<DropdownMenuItem onClick={() => editImage("variations")}>{t("Variations…")}</DropdownMenuItem>
 											<DropdownMenuItem onClick={vectorizeImage}>{t("Vectorize")}</DropdownMenuItem>
@@ -1324,6 +1331,7 @@ export function Canvas() {
 				</DropdownMenuContent>
 			</DropdownMenu>
 
+			<CropBar />
 			{following && (
 				<div
 					className="pointer-events-none absolute inset-0 z-30"

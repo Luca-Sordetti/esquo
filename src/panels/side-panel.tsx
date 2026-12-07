@@ -2,6 +2,7 @@ import { BookmarkPlusIcon, DownloadIcon } from "@/components/icons";
 import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
 import { computedRows, isFixed } from "@/canvas/frame";
+import { croppable, startCrop } from "@/canvas/crop";
 import { SmileIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -447,6 +448,11 @@ function Inspector() {
 				<section className="flex flex-col gap-2">
 					<h3 className="text-[13px] font-medium text-muted-foreground">{t("Image")}</h3>
 					<div className="flex flex-wrap gap-1.5">
+						{croppable() && (
+							<Button variant="outline" size="sm" onClick={startCrop}>
+								{t("Crop")}
+							</Button>
+						)}
 						<Button variant="outline" size="sm" onClick={() => editImage("remove-background")}>
 							{t("Remove background")}
 						</Button>

@@ -38,6 +38,7 @@ import { useBrandDialog } from "@/canvas/brand";
 import { canvasCommands, type Vision, visions } from "@/canvas/canvas";
 import { toggleComments } from "@/canvas/comments";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
+import { croppable, startCrop } from "@/canvas/crop";
 import { editImage, IMAGE_ASPECTS, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { isFixed } from "@/canvas/frame";
 import { useBrowser } from "@/canvas/import-url";
@@ -73,6 +74,7 @@ import {
 	Trash2Icon,
 	Undo2Icon,
 	MousePointerClickIcon,
+	ImageIcon,
 } from "@/components/icons";
 import { ProjectIcon } from "@/components/project-icon";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -250,6 +252,7 @@ export function CommandPalette() {
 						.catch((error) => toast.add({ title: t("Could not load the versions"), description: errorMessage(error), type: "error" })),
 			});
 			const image = imageTarget();
+			add(croppable(), { group: selected, label: t("Crop image"), icon: <ImageIcon />, shortcut: "↵", run: startCrop });
 			add(image, { group: selected, label: t("Remove image background"), icon: <SparklesIcon />, run: () => editImage("remove-background") });
 			add(image, { group: selected, label: t("Image variations…"), icon: <SparklesIcon />, run: () => editImage("variations") });
 			add(image, { group: selected, label: t("Vectorize image"), icon: <SparklesIcon />, run: vectorizeImage });
