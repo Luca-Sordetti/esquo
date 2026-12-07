@@ -5,6 +5,7 @@ pub mod codebase;
 pub mod collab;
 pub mod doc;
 pub mod fig;
+mod git;
 pub mod image;
 pub mod mcp;
 pub mod memory;
@@ -13,6 +14,7 @@ pub mod preview;
 pub mod share;
 pub mod skills;
 pub mod systems;
+mod thumb;
 mod voice;
 pub mod web;
 pub mod window;
@@ -1657,6 +1659,12 @@ pub fn run() {
         .manage(Captures::default())
         .manage(web::Browser::default())
         .manage(window::Saved::default())
+        .register_asynchronous_uri_scheme_protocol("thumb", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(thumb::respond(app, request).await)
+            });
+        })
         .on_window_event(|window, event| {
             if matches!(
                 event,
@@ -1780,6 +1788,8 @@ pub fn run() {
             delete_design_system,
             capture_done,
             executable,
+            git::git_branches,
+            git::git_switch,
             connect_agent,
             report_height,
             paste_frames,
@@ -1823,6 +1833,7 @@ pub fn run() {
             phone_preview,
             qr_code,
             image_data,
+            thumb::thumb_atlas,
             search_skills,
             install_skill,
             apply_ops,

@@ -10,7 +10,7 @@ import {
 	SearchIcon,
 	SparklesIcon,
 } from "@/components/icons";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,8 @@ import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 import { isRunning, send } from "@/agent/chat";
 import { darkTheme, tidyUp } from "@/canvas/actions";
+
+const ROW = 34;
 
 const rootIcons = { screen: FrameIcon, slide: PresentationIcon, section: RectangleHorizontalIcon, component: ComponentIcon };
 
@@ -147,10 +149,38 @@ export function PagesTab() {
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
 	const roots = snapshot.roots.filter((id) => pageOf(snapshot, id) === page);
 	const [query, setQuery] = useState("");
+	const list = useRef<HTMLDivElement>(null);
+	const [range, setRange] = useState({ start: 0, end: 60 });
 	const search = query.trim().toLowerCase();
 	const matches = search
 		? [...snapshot.nodes.values()].filter((node) => node.name?.toLowerCase().includes(search) || node.text?.toLowerCase().includes(search)).slice(0, 100)
 		: [];
+
+	useEffect(() => {
+		const element = list.current;
+		const scroller = element?.closest<HTMLElement>(".overflow-y-auto");
+		if (!element || !scroller) return;
+		let frame = 0;
+		const update = () => {
+			frame = 0;
+			const offset = scroller.getBoundingClientRect().top - element.getBoundingClientRect().top;
+			const start = Math.max(0, Math.floor(offset / ROW) - 20);
+			const end = Math.ceil((offset + scroller.clientHeight) / ROW) + 20;
+			setRange((current) => (current.start === start && current.end === end ? current : { start, end }));
+		};
+		const schedule = () => {
+			if (!frame) frame = requestAnimationFrame(update);
+		};
+		update();
+		scroller.addEventListener("scroll", schedule, { passive: true });
+		const observer = new ResizeObserver(schedule);
+		observer.observe(scroller);
+		return () => {
+			scroller.removeEventListener("scroll", schedule);
+			observer.disconnect();
+			cancelAnimationFrame(frame);
+		};
+	}, []);
 
 	async function addPage() {
 		const [created] = await apply([{ op: "add_page", name: `Page ${snapshot.pages.length + 1}` }]);
@@ -285,9 +315,15 @@ export function PagesTab() {
 					</Button>
 				</div>
 				{roots.length === 0 && <p className="px-2 text-sm text-muted-foreground">No frames on this page yet.</p>}
-				{roots.map((id) => (
-					<Layer key={id} id={id} depth={0} />
-				))}
+				<div
+					ref={list}
+					className="flex flex-col gap-0.5"
+					style={{ paddingTop: range.start * ROW, paddingBottom: Math.max(0, roots.length - range.end) * ROW }}
+				>
+					{roots.slice(range.start, range.end).map((id) => (
+						<Layer key={id} id={id} depth={0} />
+					))}
+				</div>
 			</div>
 		</>
 	);

@@ -1,6 +1,7 @@
 import { LockIcon, RocketIcon, SquareIcon } from "@/components/icons";
 import { ArrowUpIcon, BrainIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon, UsersIcon } from "@/components/icons";
-import { useEffect, useRef } from "react";
+import { GitBranchIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { type AgentOptions, type Chat, type Chip, isRunning, send, stop } from "@/agent/chat";
 import { usePrompt } from "@/agent/prompt";
@@ -19,7 +20,8 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { api, type ModelOption, type Provider, type Settings } from "@/lib/api";
+import { toast } from "@/components/ui/toast";
+import { api, errorMessage, type ModelOption, type Provider, type Settings } from "@/lib/api";
 import { savedChoice, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -256,6 +258,61 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 	);
 }
 
+function GitBranch({ disabled }: { disabled: boolean }) {
+	const path = useStore((state) => state.chat.codebase ?? state.project?.path);
+	const [git, setGit] = useState<{ path: string; current: string; branches: string[] } | null>(null);
+	const [switching, setSwitching] = useState(false);
+	const refresh = () => {
+		if (!path) return;
+		api.gitBranches(path)
+			.then((result) => setGit(result && { path, ...result }))
+			.catch(() => setGit(null));
+	};
+
+	useEffect(refresh, [path]);
+
+	if (!git || git.path !== path) return null;
+
+	return (
+		<DropdownMenu onOpenChange={(open) => open && refresh()}>
+			<DropdownMenuTrigger
+				disabled={disabled || switching}
+				render={<Button variant="ghost" size="sm" className="mt-1 h-6 max-w-full gap-1 rounded-md px-1.5 text-xs text-muted-foreground" />}
+			>
+				<GitBranchIcon className="size-3.5" />
+				<span className="truncate">{git.current}</span>
+				<ChevronDownIcon className="size-3" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent side="top" align="start" className="max-h-80 w-64">
+				<DropdownMenuGroup>
+					<DropdownMenuLabel>Switch branch</DropdownMenuLabel>
+					{git.branches.map((branch) => (
+						<DropdownMenuItem
+							key={branch}
+							onClick={async () => {
+								if (branch === git.current) return;
+								setSwitching(true);
+								try {
+									await api.gitSwitch(git.path, branch);
+									toast.add({ title: `Switched to ${branch}`, type: "success" });
+								} catch (error) {
+									toast.add({ title: "Could not switch branch", description: errorMessage(error), type: "error" });
+								} finally {
+									setSwitching(false);
+									refresh();
+								}
+							}}
+						>
+							<span className="truncate">{branch}</span>
+							{branch === git.current && <CheckIcon className="ml-auto" />}
+						</DropdownMenuItem>
+					))}
+				</DropdownMenuGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
 export function Composer() {
 	const running = useStore((state) => isRunning(state.chat));
 	const selection = useStore((state) => state.selection);
@@ -359,6 +416,7 @@ export function Composer() {
 					)}
 				</div>
 			</div>
+			<GitBranch disabled={running} />
 		</div>
 	);
 }

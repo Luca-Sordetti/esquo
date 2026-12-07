@@ -102,7 +102,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 							<Markdown text={run.live} />
 						</div>
 					))}
-				{(running || work.length > 0) && (
+				{turn.runs.length > 0 && (
 					<div className="flex flex-col">
 						<div className="flex min-w-0 items-center gap-1.5">
 							<button
@@ -135,7 +135,9 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 								) : (
 									<span>{multiple ? `${turn.runs.length} agents worked for ${duration}` : `Worked for ${duration}`}</span>
 								)}
-								<ChevronRightIcon className={cn("size-3 transition-transform duration-200", open && "rotate-90")} />
+								{(work.length > 0 || thinking.length > 0) && (
+									<ChevronRightIcon className={cn("size-3 transition-transform duration-200", open && "rotate-90")} />
+								)}
 							</button>
 							{turn.runs
 								.filter((run) => run.running)

@@ -50,7 +50,13 @@ export default function App() {
 				.catch(() => {});
 
 		const listener = (event: KeyboardEvent) => {
-			if (!(event.metaKey || event.ctrlKey) || event.key !== ",") return;
+			if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+			if (event.shiftKey && event.key.toLowerCase() === "t") {
+				event.preventDefault();
+				useStore.getState().reopenTab();
+				return;
+			}
+			if (event.key !== ",") return;
 			event.preventDefault();
 			useStore.getState().openSettings();
 		};

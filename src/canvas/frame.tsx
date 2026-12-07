@@ -1,14 +1,15 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import tailwind from "@tailwindcss/browser?raw";
 import { toSvg } from "html-to-image";
 import { BookmarkPlusIcon } from "@/components/icons";
 import { MoonIcon, SunIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
 import { useComments } from "@/canvas/comments";
 import { LayoutGrid } from "@/canvas/grid";
+import { designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
+import { TileContent, thumbWidth } from "@/canvas/tile";
 import { Truncated } from "@/components/truncated";
 import { audit } from "@/canvas/audit";
 import { consistency } from "@/canvas/consistency";
@@ -40,7 +41,7 @@ export function canvasWidth(node: { kind?: string; frame?: { width: number } } |
 	return (node?.frame?.width ?? 0) + (isResponsive(node) ? MOBILE_GAP + MOBILE_WIDTH : 0);
 }
 
-const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-commenting],[data-commenting] *{cursor:crosshair!important}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style type="text/tailwindcss" id="theme"></style><script>${tailwind.replaceAll("</script", "<\\/script")}</script></head><body><div id="root"></div></body></html>`;
+const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-commenting],[data-commenting] *{cursor:crosshair!important}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style id="design"></style></head><body><div id="root"></div></body></html>`;
 
 type Context = {
 	snapshot: Snapshot;
@@ -51,11 +52,12 @@ type Context = {
 	versions: Record<string, number>;
 	svg: boolean;
 	depth: number;
+	thumb?: number;
 	instance?: string;
 	overrides?: Record<string, Override>;
 };
 
-function build(doc: Document, id: string, context: Context): Element | null {
+export function build(doc: Document, id: string, context: Context): Element | null {
 	const node = context.snapshot.nodes.get(id);
 	if (!node || context.depth > 64) return null;
 	if (node.tag === "instance") {
@@ -81,7 +83,9 @@ function build(doc: Document, id: string, context: Context): Element | null {
 		const text = value === true ? "" : String(value);
 		const version = context.versions[text];
 		let resolved = text;
-		if (text.startsWith("assets/")) resolved = convertFileSrc(`${context.assets}/${text}`) + (version ? `?v=${version}` : "");
+		if (text.startsWith("assets/") && context.thumb && node.tag === "img" && key === "src")
+			resolved = `${convertFileSrc(`${context.assets}/${text}`, "thumb")}?w=${context.thumb}${version ? `&v=${version}` : ""}`;
+		else if (text.startsWith("assets/")) resolved = convertFileSrc(`${context.assets}/${text}`) + (version ? `?v=${version}` : "");
 		element.setAttribute(key, resolved);
 	}
 	for (const [key, value] of Object.entries(node.style)) {
@@ -99,6 +103,74 @@ function build(doc: Document, id: string, context: Context): Element | null {
 		if (built) element.append(built);
 	}
 	return element;
+}
+
+const signatures = new WeakMap<Snapshot, Map<string, { versions: Record<string, number>; text: string; ids: Set<string> }>>();
+
+export function contentSignature(snapshot: Snapshot, id: string, versions: Record<string, number>) {
+	let cache = signatures.get(snapshot);
+	if (!cache) {
+		cache = new Map();
+		signatures.set(snapshot, cache);
+	}
+	const cached = cache.get(id);
+	if (cached?.versions === versions) return cached;
+	const ids = new Set<string>();
+	const parts: string[] = [];
+	const walk = (nodeId: string) => {
+		const node = snapshot.nodes.get(nodeId);
+		if (!node || ids.has(nodeId)) return;
+		ids.add(nodeId);
+		const { frame: _frame, page: _page, parent: _parent, ...content } = node;
+		parts.push(JSON.stringify(content));
+		if (node.component) walk(node.component);
+		for (const child of node.children) walk(child);
+	};
+	walk(id);
+	const content = parts.join("\n");
+	const stamps = Object.entries(versions).filter(([path]) => content.includes(path));
+	const entry = { versions, text: `${content}#${stamps.join()}`, ids };
+	cache.set(id, entry);
+	return entry;
+}
+
+export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zoom: number) {
+	if (event.button !== 0) return;
+	const handle = event.currentTarget;
+	const start = { x: event.clientX, y: event.clientY };
+	const { selection: current, snapshot: latest, select } = useStore.getState();
+	const frames = new Map(
+		(current.includes(id) ? current : [id]).flatMap((other) => {
+			const box = latest.nodes.get(other)?.frame;
+			return box && latest.roots.includes(other) ? [[other, box] as const] : [];
+		}),
+	);
+	const base = Object.fromEntries([...frames].map(([other, box]) => [other, { x: box.x, y: box.y }]));
+	let moved = false;
+	handle.setPointerCapture(event.pointerId);
+	const move = (next: PointerEvent) => {
+		moved ||= Math.hypot(next.clientX - start.x, next.clientY - start.y) > 3;
+		if (moved) useStore.setState({ moving: { base, dx: (next.clientX - start.x) / zoom, dy: (next.clientY - start.y) / zoom } });
+	};
+	const up = async (next: PointerEvent) => {
+		handle.removeEventListener("pointermove", move);
+		handle.removeEventListener("pointerup", up);
+		if (!moved) return select(id, null, next.shiftKey || next.metaKey);
+		const dx = Math.round((next.clientX - start.x) / zoom);
+		const dy = Math.round((next.clientY - start.y) / zoom);
+		const { project } = useStore.getState();
+		if (!project || (dx === 0 && dy === 0)) return useStore.setState({ moving: null });
+		const report = await api
+			.applyOps(
+				project.id,
+				[...frames].map(([other, box]) => ({ op: "update", id: other, frame: { ...box, x: box.x + dx, y: box.y + dy } })),
+			)
+			.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+		for (const failed of report.failed) toast.add({ title: "Could not move the frame", description: failed.error, type: "error" });
+		if (report.failed.length > 0) useStore.setState({ moving: null });
+	};
+	handle.addEventListener("pointermove", move);
+	handle.addEventListener("pointerup", up);
 }
 
 type Row = { label: string; value: string; swatch?: string; title?: string };
@@ -209,8 +281,8 @@ export async function capture(
 		doc.documentElement.toggleAttribute("data-screen", isFixed(root));
 		doc.documentElement.classList.toggle("dark", root.mode === "dark");
 		doc.documentElement.style.setProperty("--screen-w", `${frameWidth}px`);
-		const theme = doc.getElementById("theme");
-		if (theme) theme.textContent = snapshot.theme;
+		const design = doc.getElementById("design");
+		if (design) design.textContent = await loadDesignCss(snapshot);
 		const element = build(doc, rootId, {
 			snapshot,
 			selected: null,
@@ -455,6 +527,7 @@ export const Frame = memo(function Frame({
 }) {
 	const ref = useRef<HTMLIFrameElement>(null);
 	const [ready, setReady] = useState(false);
+	const [painted, setPainted] = useState(false);
 	const [contentHeight, setContentHeight] = useState(0);
 	const [background, setBackground] = useState("");
 	const snapshot = useStore((state) => state.snapshot);
@@ -501,37 +574,27 @@ export const Frame = memo(function Frame({
 		html.style.setProperty("--screen-w", `${mobile ? MOBILE_WIDTH : root.frame.width}px`);
 	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height, root?.mode]);
 
-	useEffect(() => {
-		const theme = ref.current?.contentDocument?.getElementById("theme");
-		if (ready && theme && theme.textContent !== snapshot.theme) theme.textContent = snapshot.theme;
-	}, [ready, snapshot.theme]);
+	useDesignCss((state) => state.version);
+	const css = designCss(snapshot);
 
-	const signature = useMemo(() => {
-		const seen = new Set<string>();
-		const parts: string[] = [];
-		const walk = (nodeId: string) => {
-			const node = snapshot.nodes.get(nodeId);
-			if (!node || seen.has(nodeId)) return;
-			seen.add(nodeId);
-			const { frame: _frame, page: _page, parent: _parent, ...content } = node;
-			parts.push(JSON.stringify(content));
-			if (node.component) walk(node.component);
-			for (const child of node.children) walk(child);
-		};
-		walk(id);
-		const marks = selection.filter((item) => seen.has(item));
-		const content = parts.join("\n");
-		const stamps = Object.entries(assetVersions).filter(([path]) => content.includes(path));
-		return `${content}#${marks.join()}#${selected && seen.has(selected) ? `${selected}:${part}` : ""}#${stamps.join()}`;
-	}, [snapshot, id, selection, selected, part, assetVersions]);
+	useEffect(() => {
+		const design = ref.current?.contentDocument?.getElementById("design");
+		if (ready && design && css !== null && design.textContent !== css) design.textContent = css;
+	}, [ready, css]);
+
+	const content = contentSignature(snapshot, id, assetVersions);
+	const marks = selection.filter((item) => content.ids.has(item));
+	const signature = `${content.text}#${marks.join()}#${selected && content.ids.has(selected) ? `${selected}:${part}` : ""}`;
 
 	useEffect(() => {
 		const doc = ref.current?.contentDocument;
 		const mount = doc?.getElementById("root");
-		if (!ready || !doc || !mount || typing.current) return;
+		if (!ready || !doc || !mount || typing.current || css === null) return;
 		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", versions: assetVersions, svg: false, depth: 0 });
 		mount.replaceChildren(...(element ? [element] : []));
-	}, [ready, signature, id, dataDir, project?.path]);
+		const frame = requestAnimationFrame(() => setPainted(true));
+		return () => cancelAnimationFrame(frame);
+	}, [ready, signature, id, dataDir, project?.path, css === null]);
 
 	function handleLoad() {
 		const frame = ref.current;
@@ -715,45 +778,6 @@ export const Frame = memo(function Frame({
 		}
 	}
 
-	function startMove(event: React.PointerEvent<HTMLButtonElement>) {
-		if (event.button !== 0) return;
-		const handle = event.currentTarget;
-		const start = { x: event.clientX, y: event.clientY };
-		const { selection: current, snapshot: latest } = useStore.getState();
-		const frames = new Map(
-			(current.includes(id) ? current : [id]).flatMap((other) => {
-				const box = latest.nodes.get(other)?.frame;
-				return box && latest.roots.includes(other) ? [[other, box] as const] : [];
-			}),
-		);
-		const base = Object.fromEntries([...frames].map(([other, box]) => [other, { x: box.x, y: box.y }]));
-		let moved = false;
-		handle.setPointerCapture(event.pointerId);
-		const move = (next: PointerEvent) => {
-			moved ||= Math.hypot(next.clientX - start.x, next.clientY - start.y) > 3;
-			if (moved) useStore.setState({ moving: { base, dx: (next.clientX - start.x) / zoom, dy: (next.clientY - start.y) / zoom } });
-		};
-		const up = async (next: PointerEvent) => {
-			handle.removeEventListener("pointermove", move);
-			handle.removeEventListener("pointerup", up);
-			if (!moved) return select(id, null, next.shiftKey || next.metaKey);
-			const dx = Math.round((next.clientX - start.x) / zoom);
-			const dy = Math.round((next.clientY - start.y) / zoom);
-			const { project } = useStore.getState();
-			if (!project || (dx === 0 && dy === 0)) return useStore.setState({ moving: null });
-			const report = await api
-				.applyOps(
-					project.id,
-					[...frames].map(([other, box]) => ({ op: "update", id: other, frame: { ...box, x: box.x + dx, y: box.y + dy } })),
-				)
-				.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-			for (const failed of report.failed) toast.add({ title: "Could not move the frame", description: failed.error, type: "error" });
-			if (report.failed.length > 0) useStore.setState({ moving: null });
-		};
-		handle.addEventListener("pointermove", move);
-		handle.addEventListener("pointerup", up);
-	}
-
 	return (
 		<div
 			data-frame={mobile ? undefined : id}
@@ -767,7 +791,7 @@ export const Frame = memo(function Frame({
 			>
 				<button
 					type="button"
-					onPointerDown={startMove}
+					onPointerDown={(event) => startMove(event, id, zoom)}
 					className={cn("cursor-grab truncate text-xs text-muted-foreground hover:text-foreground active:cursor-grabbing", picked && "text-primary")}
 				>
 					<Truncated text={mobile ? `${root.name || id} · Mobile` : root.name || root.kind || id} className="block" />
@@ -828,6 +852,7 @@ export const Frame = memo(function Frame({
 					className="absolute top-0 left-0 block"
 					style={{ width, height, background: background || undefined }}
 				/>
+				{!painted && <TileContent id={id} mobile={mobile} width={width} thumb={thumbWidth(width, zoom)} />}
 				<LayoutGrid id={id} kind={root.kind} width={width} />
 			</div>
 		</div>

@@ -77,6 +77,7 @@ type State = {
 	projects: ProjectMeta[];
 	project: ProjectMeta | null;
 	tabs: ProjectMeta[];
+	closedTabs: string[];
 	snapshot: Snapshot;
 	selected: string | null;
 	selection: string[];
@@ -104,6 +105,7 @@ type State = {
 	openProject: (project: ProjectMeta) => Promise<void>;
 	closeProject: () => void;
 	closeTab: (id: string) => void;
+	reopenTab: () => Promise<void>;
 };
 
 const defaultPages: Page[] = [{ id: "page", name: "Page 1" }];
@@ -239,6 +241,7 @@ export const useStore = create<State>((set, get) => ({
 	projects: [],
 	project: null,
 	tabs: [],
+	closedTabs: [],
 	snapshot: empty,
 	selected: null,
 	selection: [],
@@ -299,11 +302,20 @@ export const useStore = create<State>((set, get) => ({
 		docs.get(id)?.destroy();
 		docs.delete(id);
 		parked.delete(id);
-		set((state) => ({ tabs: state.tabs.filter((tab) => tab.id !== id) }));
+		set((state) => ({ tabs: state.tabs.filter((tab) => tab.id !== id), closedTabs: [...state.closedTabs.filter((tab) => tab !== id), id] }));
 		if (get().project?.id !== id) return;
 		current = null;
 		set({ project: null, snapshot: empty, selected: null, selection: [], part: null, page: null, reveal: null, cursors: {}, following: null });
 		get().refreshProjects();
+	},
+	reopenTab: async () => {
+		const { closedTabs, tabs } = get();
+		const id = closedTabs.findLast((tab) => !tabs.some((item) => item.id === tab));
+		set({ closedTabs: closedTabs.filter((tab) => tab !== id) });
+		if (!id) return;
+		await get().refreshProjects();
+		const project = get().projects.find((item) => item.id === id);
+		if (project) await get().openProject(project);
 	},
 	openProject: async (project) => {
 		const previous = get();

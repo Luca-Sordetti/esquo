@@ -1,11 +1,20 @@
 import { FolderCodeIcon, MessageSquarePlusIcon } from "@/components/icons";
-import { CheckIcon, ChevronDownIcon, Trash2Icon } from "@/components/icons";
+import { CheckIcon, ChevronDownIcon, PencilIcon, Trash2Icon } from "@/components/icons";
 import { useState } from "react";
 import { isRunning, newChat } from "@/agent/chat";
 import { Composer } from "@/agent/composer";
 import { Messages } from "@/agent/messages";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, type ChatSummary } from "@/lib/api";
 import { loadChat, useStore } from "@/lib/store";
@@ -18,51 +27,92 @@ export function AgentPanel() {
 	const project = useStore((state) => state.project);
 	const running = isRunning(chat);
 	const [chats, setChats] = useState<ChatSummary[]>([]);
+	const [renaming, setRenaming] = useState(false);
+
+	const rename = (value: string) => {
+		setRenaming(false);
+		const title = value.replace(/\s+/g, " ").trim();
+		const current = useStore.getState().chat;
+		if (!title || title === current.title || !project) return;
+		const next = { ...current, title };
+		useStore.setState({ chat: next });
+		api.saveChat(project.id, next).catch(() => undefined);
+	};
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="flex items-center gap-1 px-4 pt-3">
-				<DropdownMenu onOpenChange={(open) => open && project && api.listChats(project.id).then(setChats)}>
-					<DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={running} className="min-w-0 flex-1 justify-start gap-1 px-2" />}>
-						<Truncated text={chat.title} />
-						<ChevronDownIcon className="text-muted-foreground" />
-					</DropdownMenuTrigger>
-					<DropdownMenuContent align="start" className="max-h-96 w-72">
-						<DropdownMenuGroup>
-							<DropdownMenuLabel>Chats in this project</DropdownMenuLabel>
-							{chats.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">No saved chats yet.</div>}
-							{chats.map((item) => {
-								const hours = (item.updated - Date.now()) / 3600000;
-								const when = Math.abs(hours) < 24 ? relative.format(Math.round(hours), "hour") : relative.format(Math.round(hours / 24), "day");
-								return (
-									<DropdownMenuItem
-										key={item.id}
-										className="group/chat"
-										onClick={async () => project && useStore.setState({ chat: await loadChat(project.id, item.id) })}
-									>
-										<span className="min-w-0 flex-1 truncate">{item.title}</span>
-										<span className="shrink-0 text-xs text-muted-foreground group-hover/chat:hidden">{when}</span>
-										{item.id === chat.id && <CheckIcon className="group-hover/chat:hidden" />}
-										<button
-											type="button"
-											aria-label="Delete chat"
-											className="hidden shrink-0 text-muted-foreground transition-colors group-hover/chat:block hover:text-destructive"
-											onClick={async (event) => {
-												event.stopPropagation();
-												if (!project) return;
-												await api.deleteChat(project.id, item.id);
-												setChats((current) => current.filter((other) => other.id !== item.id));
-												if (item.id === useStore.getState().chat.id) useStore.setState((state) => ({ chat: newChat(state.chat) }));
-											}}
-										>
-											<Trash2Icon className="size-3.5" />
-										</button>
+				{renaming ? (
+					<Input
+						autoFocus
+						aria-label="Chat name"
+						defaultValue={chat.title}
+						maxLength={80}
+						onFocus={(event) => event.currentTarget.select()}
+						onBlur={(event) => rename(event.currentTarget.value)}
+						onKeyDown={(event) => {
+							if (event.key === "Enter") event.currentTarget.blur();
+							if (event.key !== "Escape") return;
+							event.currentTarget.value = chat.title;
+							event.currentTarget.blur();
+						}}
+						className="h-8 flex-1 px-2 focus-visible:border-input focus-visible:ring-0"
+					/>
+				) : (
+					<DropdownMenu onOpenChange={(open) => open && project && api.listChats(project.id).then(setChats)}>
+						<DropdownMenuTrigger
+							render={<Button variant="ghost" size="sm" disabled={running} className="min-w-0 flex-1 justify-start gap-1 px-2" />}
+						>
+							<Truncated text={chat.title} />
+							<ChevronDownIcon className="text-muted-foreground" />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="start" finalFocus={false} className="max-h-96 w-72">
+							{chat.turns.length > 0 && (
+								<>
+									<DropdownMenuItem onClick={() => setRenaming(true)}>
+										<PencilIcon />
+										Rename chat
 									</DropdownMenuItem>
-								);
-							})}
-						</DropdownMenuGroup>
-					</DropdownMenuContent>
-				</DropdownMenu>
+									<DropdownMenuSeparator />
+								</>
+							)}
+							<DropdownMenuGroup>
+								<DropdownMenuLabel>Chats in this project</DropdownMenuLabel>
+								{chats.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">No saved chats yet.</div>}
+								{chats.map((item) => {
+									const hours = (item.updated - Date.now()) / 3600000;
+									const when =
+										Math.abs(hours) < 24 ? relative.format(Math.round(hours), "hour") : relative.format(Math.round(hours / 24), "day");
+									return (
+										<DropdownMenuItem
+											key={item.id}
+											className="group/chat"
+											onClick={async () => project && useStore.setState({ chat: await loadChat(project.id, item.id) })}
+										>
+											<span className="min-w-0 flex-1 truncate">{item.title}</span>
+											<span className="shrink-0 text-xs text-muted-foreground group-hover/chat:hidden">{when}</span>
+											{item.id === chat.id && <CheckIcon className="group-hover/chat:hidden" />}
+											<button
+												type="button"
+												aria-label="Delete chat"
+												className="hidden shrink-0 text-muted-foreground transition-colors group-hover/chat:block hover:text-destructive"
+												onClick={async (event) => {
+													event.stopPropagation();
+													if (!project) return;
+													await api.deleteChat(project.id, item.id);
+													setChats((current) => current.filter((other) => other.id !== item.id));
+													if (item.id === useStore.getState().chat.id) useStore.setState((state) => ({ chat: newChat(state.chat) }));
+												}}
+											>
+												<Trash2Icon className="size-3.5" />
+											</button>
+										</DropdownMenuItem>
+									);
+								})}
+							</DropdownMenuGroup>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
 				<Tooltip>
 					<TooltipTrigger
 						render={

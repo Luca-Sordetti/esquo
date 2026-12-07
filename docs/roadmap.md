@@ -4,8 +4,21 @@ Features we decided to build, and ideas we rejected for now. Move an item to Don
 
 ## Planned
 
+Every item keeps the app simple: no new panel or setting when an existing surface can host it, sensible defaults, and controls shown only where and when they apply.
+
+- **Prompt queue and Steer**: a message sent during a turn waits in a small queue (editable, removable) and sends itself when the turn ends; Steer sends it into the running turn on CLIs that accept mid-turn input.
+- **Agents handle comments**: the agent lists, replies to and resolves canvas comment threads, and can open a thread on a layer to ask a question.
+- **Chat without a canvas**: start a project as a chat only (plan, research, brief), and the canvas appears with the first frame.
+- **Arithmetic in number fields**: inspector fields accept expressions such as `120*2` or `16+8`.
+- **Gradients and inner shadows**: edit gradient stops and angle on the canvas; an inner shadow row in the inspector (`inset-shadow-*`).
+- **Vectorize a bitmap**: turn a selected image into editable SVG paths locally (VTracer), with no account.
+- **Localized UI**: translate the app interface, French first, picked from the system language.
+- **Shaders**: animated WebGL fills and effects on any layer, with an export story for PNG, video and code; needs a design pass first.
+
 ## Done
 
+- **Chat basics**: rename a chat from its title menu, the agent's elapsed time while it works and the total after every turn, the Git branch of the project folder (or the chat's codebase) under the chat input with a switcher, and ⌘⇧T to reopen the last closed project tab.
+- **Large canvas performance**: photo frames are drawn on one canvas until zoomed in, other zoomed-out and off-center frames render as static tiles with downscaled images, Tailwind compiles once instead of in every frame, and the Layers list is windowed, so 10,000 frames stay smooth.
 - **Command palette**: ⌘K searches actions (export, translate, states...), skills, frames, pages and open projects in one list.
 - **Layout grid overlay**: toggle a 12- or 4-column grid on a frame to check alignment.
 - **Dark theme**: one click asks the agent (dark-mode skill) for dark token values, rewrites raw colors in frames to tokens and checks every screen in dark.
@@ -25,6 +38,7 @@ Features we decided to build, and ideas we rejected for now. Move an item to Don
 
 ## Rejected for now
 
+- **Agent tests in a browser**: Playwright on the installed Chrome or Edge, downloading a browser and Node on demand when missing; postponed for now.
 - **Review agent changes per frame**: Keep/Revert per touched frame after a turn.
 - **Comments on shared links**: viewers pin comments on the share page that sync back to canvas comments.
 - **Simulated usability test**: an agent walks a prototype flow as a persona and reports friction.
@@ -36,14 +50,13 @@ Features we decided to build, and ideas we rejected for now. Move an item to Don
 - **Native code export**: React Native (NativeWind) and SwiftUI export.
 - **Compare with the real app**: overlay a live URL capture on a frame to spot drift.
 - **Free width handle**: drag a screen's edge to test any width.
-- **Usage per turn**: tokens, time and model on each turn.
+- **Usage per turn**: tokens and model on each turn (elapsed time is planned under Chat basics).
 - **Spec to flow**: generate linked screens from a PRD or ticket.
 - **View transitions in previews**: animated transitions between linked screens.
 - **Presenter view for slides**: speaker notes, timer and next slide.
 - **Token export for other platforms**: W3C tokens.json, Tailwind config, Swift and Compose.
 - **Attention heatmap**: predicted saliency map on a screen.
 - **Design branches**: checkpoints and duplicates shown as a tree of directions.
-- **Queue messages while running**: a message sent during a turn waits and sends itself when the turn ends (or steers the running agent).
 - **Background exploration queue**: several prepared prompts run one after another unattended, each on its own page.
 - **Inline quick edit**: a prompt popover on the selected element; canvas comments already cover it.
 - **Focus order and screen-reader overlay**: Tab order numbers and accessible names drawn on a screen.
