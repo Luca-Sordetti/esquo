@@ -891,7 +891,7 @@ export const Frame = memo(function Frame({
 				</div>
 			</div>
 			<div
-				className={cn("relative overflow-clip [contain:strict]", !component && !background && "bg-white")}
+				className={cn("relative overflow-clip", !component && !background && "bg-white")}
 				style={{
 					left: edge.left,
 					top: edge.top,
@@ -908,8 +908,8 @@ export const Frame = memo(function Frame({
 					srcDoc={srcDoc}
 					onLoad={handleLoad}
 					scrolling="no"
-					className="absolute top-0 left-0 block"
-					style={{ width, height, background: background || undefined }}
+					className="absolute block"
+					style={{ left: -edge.left, top: -edge.top, width, height, background: background || undefined }}
 				/>
 				{!painted && <TileContent id={id} mobile={mobile} width={width} thumb={thumbWidth(width, zoom)} />}
 				<LayoutGrid id={id} kind={root.kind} width={width} />

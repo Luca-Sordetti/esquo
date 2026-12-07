@@ -154,10 +154,7 @@ export const Tile = memo(function Tile({ id, mobile = false, zoom, titled }: { i
 					</button>
 				</div>
 			)}
-			<div
-				className={cn("absolute inset-0 overflow-clip [contain:strict]", !component && "bg-white")}
-				style={{ boxShadow: `0 0 0 ${(picked ? 2 : 1) / zoom}px ${ring}` }}
-			>
+			<div className={cn("absolute inset-0 overflow-clip", !component && "bg-white")} style={{ boxShadow: `0 0 0 ${(picked ? 2 : 1) / zoom}px ${ring}` }}>
 				<TileContent id={id} mobile={mobile} width={width} thumb={component ? 0 : thumbWidth(width, zoom)} onHeight={setContentHeight} />
 			</div>
 		</div>
