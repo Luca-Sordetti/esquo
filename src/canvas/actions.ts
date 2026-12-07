@@ -209,6 +209,43 @@ export async function copySvg() {
 	}
 }
 
+export type Transform = "flip-x" | "flip-y" | "rotate";
+
+export function transformable() {
+	const { snapshot, selection } = useStore.getState();
+	const roots = new Set(snapshot.roots);
+	return selection.length > 0 && selection.every((id) => snapshot.nodes.has(id) && !roots.has(id));
+}
+
+export async function transformSelection(transform: Transform) {
+	const { project, snapshot, selection, part } = useStore.getState();
+	if (!project || !transformable()) return;
+	const toggle = (classes: string[], name: string) => (classes.includes(name) ? classes.filter((item) => item !== name) : [...classes, name]);
+	const ops: Op[] = selection.flatMap((id): Op[] => {
+		const instance = snapshot.nodes.get(id);
+		const node = part ? snapshot.nodes.get(part) : instance;
+		if (!instance || !node) return [];
+		const patch = part ? instance.overrides?.[part] : undefined;
+		let classes = (patch?.class ?? node.class).split(/\s+/).filter(Boolean);
+		if (transform === "flip-x") classes = toggle(classes, "-scale-x-100");
+		else if (transform === "flip-y") classes = toggle(classes, "-scale-y-100");
+		else {
+			const current = classes.find((item) => /^-?rotate-\d+$/.test(item));
+			const degrees = current ? Number(current.replace(/^-?rotate-/, "")) * (current.startsWith("-") ? -1 : 1) : 0;
+			const next = (((degrees + 90) % 360) + 360) % 360;
+			classes = classes.filter((item) => item !== current);
+			if (next !== 0) classes.push(`rotate-${next}`);
+		}
+		const value = classes.join(" ");
+		if (!part) return [{ op: "update", id, class: value }];
+		const overrides = instance.overrides ?? {};
+		return [{ op: "update", id, overrides: { ...overrides, [part]: { ...overrides[part], class: value } } }];
+	});
+	await api
+		.applyOps(project.id, ops)
+		.catch((error) => toast.add({ title: t("Could not transform the selection"), description: errorMessage(error), type: "error" }));
+}
+
 export function matchingLayers() {
 	const { snapshot, selected, selection, part } = useStore.getState();
 	const node = selected && selection.length === 1 && !part ? snapshot.nodes.get(selected) : undefined;

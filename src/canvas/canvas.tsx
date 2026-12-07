@@ -13,7 +13,20 @@ import {
 	Trash2Icon,
 	MousePointerClickIcon,
 } from "@/components/icons";
-import { AccessibilityIcon, Columns3Icon, CopyPlusIcon, HistoryIcon, LanguagesIcon, RefreshCwIcon, QrCodeIcon, RulerIcon, SmartphoneIcon } from "lucide-react";
+import {
+	AccessibilityIcon,
+	Columns3Icon,
+	CopyPlusIcon,
+	FlipHorizontal2Icon,
+	FlipVertical2Icon,
+	HistoryIcon,
+	LanguagesIcon,
+	RefreshCwIcon,
+	QrCodeIcon,
+	RotateCwIcon,
+	RulerIcon,
+	SmartphoneIcon,
+} from "lucide-react";
 import { viewOnPhone } from "@/canvas/phone";
 import { TranslateDialog } from "@/canvas/translate";
 import { VideoDialog } from "@/canvas/video";
@@ -32,6 +45,8 @@ import {
 	previewScreen,
 	selectMatching,
 	tidyUp,
+	transformable,
+	transformSelection,
 } from "@/canvas/actions";
 import { FlowArrows } from "@/canvas/flows";
 import { PeerCursors, peerColor, type Presence, useCollab } from "@/canvas/collab";
@@ -1087,6 +1102,31 @@ export function Canvas() {
 										{t("Select matching layers")}
 										<DropdownMenuShortcut>⌥⌘A</DropdownMenuShortcut>
 									</DropdownMenuItem>
+								)}
+								{menu.open && transformable() && (
+									<DropdownMenuSub>
+										<DropdownMenuSubTrigger>
+											<RotateCwIcon />
+											{t("Transform")}
+										</DropdownMenuSubTrigger>
+										<DropdownMenuSubContent className="w-max min-w-48 whitespace-nowrap">
+											<DropdownMenuItem onClick={() => transformSelection("flip-x")}>
+												<FlipHorizontal2Icon />
+												{t("Flip horizontal")}
+												<DropdownMenuShortcut>⇧H</DropdownMenuShortcut>
+											</DropdownMenuItem>
+											<DropdownMenuItem onClick={() => transformSelection("flip-y")}>
+												<FlipVertical2Icon />
+												{t("Flip vertical")}
+												<DropdownMenuShortcut>⇧V</DropdownMenuShortcut>
+											</DropdownMenuItem>
+											<DropdownMenuItem onClick={() => transformSelection("rotate")}>
+												<RotateCwIcon />
+												{t("Rotate 90°")}
+												<DropdownMenuShortcut>⇧R</DropdownMenuShortcut>
+											</DropdownMenuItem>
+										</DropdownMenuSubContent>
+									</DropdownMenuSub>
 								)}
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger>

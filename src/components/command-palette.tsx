@@ -1,5 +1,16 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { AccessibilityIcon, CopyPlusIcon, HistoryIcon, LanguagesIcon, QrCodeIcon, RefreshCwIcon, RulerIcon } from "lucide-react";
+import {
+	AccessibilityIcon,
+	CopyPlusIcon,
+	FlipHorizontal2Icon,
+	FlipVertical2Icon,
+	HistoryIcon,
+	LanguagesIcon,
+	QrCodeIcon,
+	RefreshCwIcon,
+	RotateCwIcon,
+	RulerIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Chip, importCodebase, isRunning } from "@/agent/chat";
 import { mainPrompt } from "@/agent/prompt";
@@ -20,6 +31,8 @@ import {
 	tidyUp,
 	matchingLayers,
 	selectMatching,
+	transformable,
+	transformSelection,
 } from "@/canvas/actions";
 import { useBrandDialog } from "@/canvas/brand";
 import { canvasCommands, type Vision, visions } from "@/canvas/canvas";
@@ -264,6 +277,28 @@ export function CommandPalette() {
 							},
 						])
 						.catch((error) => toast.add({ title: t("Could not add the shader"), description: errorMessage(error), type: "error" })),
+			});
+			const transforms = transformable();
+			add(transforms, {
+				group: selected,
+				label: t("Flip horizontal"),
+				icon: <FlipHorizontal2Icon />,
+				shortcut: "⇧H",
+				run: () => transformSelection("flip-x"),
+			});
+			add(transforms, {
+				group: selected,
+				label: t("Flip vertical"),
+				icon: <FlipVertical2Icon />,
+				shortcut: "⇧V",
+				run: () => transformSelection("flip-y"),
+			});
+			add(transforms, {
+				group: selected,
+				label: t("Rotate 90°"),
+				icon: <RotateCwIcon />,
+				shortcut: "⇧R",
+				run: () => transformSelection("rotate"),
 			});
 			add(matchingLayers().length > 1, {
 				group: selected,

@@ -25,7 +25,17 @@ import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
-import { copyFrames, deleteSelection, importFigma, pasteClipboard, pickFigmaFile, previewScreen, shareScreens } from "@/canvas/actions";
+import {
+	copyFrames,
+	deleteSelection,
+	importFigma,
+	pasteClipboard,
+	pickFigmaFile,
+	previewScreen,
+	shareScreens,
+	transformable,
+	transformSelection,
+} from "@/canvas/actions";
 import { toggleComments, useComments } from "@/canvas/comments";
 import { ImportBrowser, useBrowser, useUrlImports } from "@/canvas/import-url";
 import { api, errorMessage, type CollabState, type ProjectMeta, type ShareState } from "@/lib/api";
@@ -355,6 +365,11 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 			if (event.key === "Escape" && useComments.getState().active) return toggleComments(false);
 			if (event.key === "Escape") return useStore.getState().select(null);
 			const key = event.key.toLowerCase();
+			const transform = ({ h: "flip-x", v: "flip-y", r: "rotate" } as const)[key as "h" | "v" | "r"];
+			if (transform && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && transformable()) {
+				event.preventDefault();
+				return transformSelection(transform);
+			}
 			if (key === "c" && !event.metaKey && !event.ctrlKey && !event.altKey) return toggleComments();
 			if ((event.metaKey || event.ctrlKey) && key === "c" && copyFrames()) return event.preventDefault();
 			if ((event.metaKey || event.ctrlKey) && key === "v" && !event.shiftKey) {
