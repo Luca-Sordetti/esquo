@@ -27,10 +27,12 @@ import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/c
 import { Redlines } from "@/canvas/redlines";
 import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget } from "@/canvas/image-actions";
 import { ImageIcon } from "@/components/icons";
+import { bitmapLayer } from "@/canvas/bitmaps";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
 import { photoOf, SPRITE_MAX, spriteLayer } from "@/canvas/sprites";
+import { designCss, useDesignCss } from "@/canvas/styles";
 import { Tile } from "@/canvas/tile";
-import { canvasWidth, Frame, isFixed, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
+import { canvasWidth, Frame, isFixed, isResponsive, type PanInput, paintedFrames, startMove, type WheelInput, pointer } from "@/canvas/frame";
 import { agentColors, isRunning } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
 import {
@@ -127,7 +129,8 @@ const AgentCursors = memo(function AgentCursors({ page }: { page: string }) {
 });
 
 const LIVE_ZOOM = 0.15;
-const LIVE_LIMIT = 48;
+const LOD_ZOOM = 0.28;
+const LIVE_LIMIT = 12;
 
 export function Canvas() {
 	const ref = useRef<HTMLDivElement>(null);
@@ -135,6 +138,7 @@ export function Canvas() {
 	const restored = useRef(views.has(projectId));
 	const view = useRef<View>(views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
 	const world = useRef<HTMLDivElement>(null);
+	const framesRef = useRef<HTMLDivElement>(null);
 	const gridRef = useRef<HTMLDivElement>(null);
 	const percent = useRef<HTMLSpanElement>(null);
 	const [settled, setSettled] = useState(view.current);
@@ -150,6 +154,8 @@ export function Canvas() {
 	const [live, setLive] = useState<Set<string>>(new Set());
 	const [shown, setShown] = useState<Set<string>>(new Set());
 	const mountedBoxes = useRef<{ x: number; y: number; width: number; height: number; count: number }[]>([]);
+	const designBoxes = useRef<{ id: string; mobile: boolean; key: string; x: number; y: number; width: number; height: number }[]>([]);
+	const designFrameCount = useRef(0);
 	const snapshot = useStore((state) => state.snapshot);
 	const selection = useStore((state) => state.selection);
 	const select = useStore((state) => state.select);
@@ -283,6 +289,38 @@ export function Canvas() {
 		[projectId],
 	);
 
+	const isLod = (zoom: number) => (designFrameCount.current >= 8 ? zoom < LOD_ZOOM : false);
+
+	const needsBitmapUnderlay = (state: View) => {
+		if (designBoxes.current.length === 0) return false;
+		if (isLod(state.zoom)) return true;
+		const { width, height } = canvasRect.current;
+		if (width === 0 || height === 0) return true;
+		for (const box of designBoxes.current) {
+			const left = box.x * state.zoom + state.x;
+			const top = box.y * state.zoom + state.y;
+			if (left < width && left + box.width * state.zoom > 0 && top < height && top + box.height * state.zoom > 0) {
+				if (!paintedFrames.has(box.key)) return true;
+			}
+		}
+		return false;
+	};
+
+	const syncBitmapLayer = (state: View) => {
+		const lod = isLod(state.zoom);
+		const framesEl = framesRef.current;
+		if (framesEl) {
+			if (lod) {
+				if (!("lod" in framesEl.dataset)) framesEl.dataset.lod = "";
+			} else if ("lod" in framesEl.dataset) {
+				delete framesEl.dataset.lod;
+			}
+		}
+		const active = lod || needsBitmapUnderlay(state);
+		bitmapLayer.setActive(active);
+		if (active) bitmapLayer.paint(state);
+	};
+
 	const paint = (next: View) => {
 		const ratio = devicePixelRatio;
 		const last = painted.current;
@@ -295,6 +333,7 @@ export function Canvas() {
 			}
 		}
 		spriteLayer.paint(next);
+		syncBitmapLayer(next);
 		const pct = Math.round(next.zoom * 100);
 		if (percent.current && pct !== last.percent) {
 			percent.current.textContent = `${pct}%`;
@@ -319,6 +358,7 @@ export function Canvas() {
 	const queueSharpen = useRef(() => {});
 
 	const visibleFrames = (state: View) => {
+		if (isLod(state.zoom)) return 0;
 		const { width, height } = canvasRect.current;
 		if (width === 0 || height === 0) return 0;
 		let total = 0;
@@ -343,15 +383,20 @@ export function Canvas() {
 				zoomed.current = now;
 				slow.current = gap > 19 && gap < 200 ? slow.current + 1 : 0;
 				if (slow.current >= 2 || (gap > 24 && gap < 200)) heavy.current = Math.max(heavy.current, view.current.zoom * 1.2);
-				if (next.zoom <= heavy.current || visible >= 4) worldEl.dataset.zooming = "";
+				if (visible >= 6 || (visible > 0 && next.zoom <= heavy.current)) worldEl.dataset.zooming = "";
+				else if (visible === 0 && "zooming" in worldEl.dataset) delete worldEl.dataset.zooming;
 			}
 		}
 		interacting.current = true;
+		bitmapLayer.setInteracting(true);
+		spriteLayer.setInteracting(true);
 		view.current = next;
 		paint(next);
 		clearTimeout(settling.current);
 		settling.current = window.setTimeout(() => {
 			interacting.current = false;
+			bitmapLayer.setInteracting(false);
+			spriteLayer.setInteracting(false);
 			if (world.current) {
 				delete world.current.dataset.moving;
 				const wasZooming = "zooming" in world.current.dataset;
@@ -445,7 +490,43 @@ export function Canvas() {
 	}, []);
 
 	const assetVersions = useStore((state) => state.assetVersions);
-	const photoRoots = useMemo(() => roots.filter((id) => photoOf(snapshot, id) !== null), [roots, snapshot]);
+	const moving = useStore((state) => state.moving);
+	const cssVersion = useDesignCss((state) => state.version);
+	const css = useMemo(() => designCss(snapshot), [snapshot, cssVersion]);
+	const { photoRoots, designRoots, totalDesignFrames, designBoxList } = useMemo(() => {
+		const photos: string[] = [];
+		const designs: string[] = [];
+		const boxes: { id: string; mobile: boolean; key: string; x: number; y: number; width: number; height: number }[] = [];
+		let count = 0;
+		for (const id of roots) {
+			if (photoOf(snapshot, id) !== null) {
+				photos.push(id);
+			} else {
+				designs.push(id);
+				const node = snapshot.nodes.get(id);
+				const frame = node?.frame;
+				if (node && frame) {
+					const resp = isResponsive(node);
+					count += resp ? 2 : 1;
+					boxes.push({ id, mobile: false, key: `${id}:d`, x: frame.x, y: frame.y, width: frame.width, height: Math.max(frame.height, 400) });
+					if (resp)
+						boxes.push({
+							id,
+							mobile: true,
+							key: `${id}:m`,
+							x: frame.x + frame.width + 80,
+							y: frame.y,
+							width: 390,
+							height: Math.max(frame.height, 844),
+						});
+				}
+			}
+		}
+		return { photoRoots: photos, designRoots: designs, totalDesignFrames: count, designBoxList: boxes };
+	}, [roots, snapshot]);
+	designFrameCount.current = totalDesignFrames;
+	designBoxes.current = designBoxList;
+
 	const drawn = useMemo(() => {
 		const set = new Set<string>();
 		const ratio = devicePixelRatio;
@@ -459,9 +540,21 @@ export function Canvas() {
 	useEffect(() => {
 		spriteLayer.scene({ ids: photoRoots, snapshot, path: project?.path ?? "", versions: assetVersions });
 	}, [photoRoots, snapshot, project?.path, assetVersions]);
-	useEffect(() => spriteLayer.select(selection), [selection]);
+	useEffect(() => {
+		bitmapLayer.scene(designRoots, snapshot, project?.path ?? "", assetVersions, css);
+		syncBitmapLayer(view.current);
+	}, [designRoots, snapshot, project?.path, assetVersions, css]);
+	useEffect(() => {
+		spriteLayer.select(selection);
+		bitmapLayer.select(selection);
+	}, [selection]);
+	useEffect(() => bitmapLayer.setMoving(moving), [moving]);
 	useEffect(() => spriteLayer.mask(live), [live]);
-	useEffect(() => spriteLayer.resize(size.width, size.height), [size]);
+	useEffect(() => {
+		spriteLayer.resize(size.width, size.height);
+		bitmapLayer.resize(size.width, size.height);
+		syncBitmapLayer(view.current);
+	}, [size]);
 
 	const near = (id: string, state: View, margin: number) => {
 		const node = snapshot.nodes.get(id);
@@ -482,12 +575,13 @@ export function Canvas() {
 		if (size.width === 0 || interacting.current) return;
 		const frame = requestAnimationFrame(() => {
 			if (interacting.current) return;
+			const lod = isLod(settled.zoom);
 			const centerX = (size.width / 2 - settled.x) / settled.zoom;
 			const centerY = (size.height / 2 - settled.y) / settled.zoom;
 			const distances = new Map<string, number>();
 			for (const id of roots) {
 				const box = snapshot.nodes.get(id)?.frame;
-				if (box && !drawn.has(id) && near(id, settled, 0.5))
+				if (box && !drawn.has(id) && (!lod || photoOf(snapshot, id) !== null) && near(id, settled, 0.2))
 					distances.set(id, Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY));
 			}
 			const visible = [...distances.keys()].sort((a, b) => (distances.get(a) ?? 0) - (distances.get(b) ?? 0));
@@ -497,11 +591,14 @@ export function Canvas() {
 				return box ? Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY) : Infinity;
 			};
 			const kept = [...live].filter((id) => onPage.has(id) && !drawn.has(id));
-			const fresh = settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT ? visible.filter((id) => !live.has(id)) : [];
+			const fresh = !lod && (settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT) ? visible.filter((id) => !live.has(id)) : [];
 			const wanted = new Set([...kept, ...fresh].sort((a, b) => far(a) - far(b)).slice(0, LIVE_LIMIT));
-			const added = fresh.filter((id) => wanted.has(id)).slice(0, 2);
-			const next = kept.filter((id) => wanted.has(id));
-			if (added.length > 0 || next.length !== live.size) setLive(new Set([...next, ...added]));
+			const added = fresh.filter((id) => wanted.has(id)).slice(0, 1);
+			// Drop excess/drawn live frames gradually (max 4 per frame) to avoid large unmount hitches
+			const dropped = [...live].filter((id) => !onPage.has(id) || drawn.has(id) || !wanted.has(id));
+			const toRemove = new Set(dropped.slice(0, 4));
+			const next = [...live].filter((id) => !toRemove.has(id));
+			if (added.length > 0 || toRemove.size > 0) setLive(new Set([...next, ...added]));
 			const direct = new Set(fresh.filter((id) => wanted.has(id) && !shown.has(id)));
 			const grow = (wanted: string[], batch: number) => (current: Set<string>) => {
 				const keep = new Set(wanted);
@@ -512,10 +609,11 @@ export function Canvas() {
 			};
 			setShown(
 				grow(
-					visible.filter((id) => !direct.has(id)),
+					lod ? [] : visible.filter((id) => !direct.has(id)),
 					400,
 				),
 			);
+			syncBitmapLayer(view.current);
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [roots, rootSet, snapshot, settled, size, drawn, live, shown]);
@@ -620,10 +718,13 @@ export function Canvas() {
 	wheel.current = handleWheel;
 	const pan = useRef(handlePan);
 	pan.current = handlePan;
+	const onFramePainted = useRef(() => {});
+	onFramePainted.current = () => syncBitmapLayer(view.current);
 	const [frameEvents] = useState(() => ({
 		onWheel: (input: WheelInput) => wheel.current(input),
 		onPan: (input: PanInput) => pan.current(input),
 		onMenu: (point: { x: number; y: number }) => setMenu({ open: true, ...point }),
+		onPainted: () => onFramePainted.current(),
 	}));
 
 	useEffect(() => {
@@ -768,7 +869,9 @@ export function Canvas() {
 		const bottom = Math.max(box.y, box.toY) + container.top;
 		const { x, y, zoom } = view.current;
 		if (right - left < 3 && bottom - top < 3) {
-			const hit = spriteLayer.hit((box.x - x) / zoom, (box.y - y) / zoom);
+			const wx = (box.x - x) / zoom;
+			const wy = (box.y - y) / zoom;
+			const hit = bitmapLayer.hit(wx, wy) ?? spriteLayer.hit(wx, wy);
 			if (hit) select(hit, null, box.additive);
 			else if (!box.additive) select(null);
 			return;
@@ -818,10 +921,9 @@ export function Canvas() {
 				event.preventDefault();
 				const rect = event.currentTarget.getBoundingClientRect();
 				const { x, y, zoom } = view.current;
-				const hit =
-					event.target === event.currentTarget
-						? spriteLayer.hit((event.clientX - rect.left - x) / zoom, (event.clientY - rect.top - y) / zoom)
-						: null;
+				const wx = (event.clientX - rect.left - x) / zoom;
+				const wy = (event.clientY - rect.top - y) / zoom;
+				const hit = event.target === event.currentTarget ? (bitmapLayer.hit(wx, wy) ?? spriteLayer.hit(wx, wy)) : null;
 				if (hit && !useStore.getState().selection.includes(hit)) select(hit);
 				setMenu({ open: true, x: event.clientX, y: event.clientY });
 			}}
@@ -834,9 +936,16 @@ export function Canvas() {
 					return;
 				}
 				if (event.button !== 0 || !background) return;
+				const point = local(event);
+				const { x: vx, y: vy, zoom: vz } = view.current;
+				const titleHit = bitmapLayer.hitTitle((point.x - vx) / vz, (point.y - vy) / vz);
+				if (titleHit) {
+					event.preventDefault();
+					startMove(event, titleHit, vz);
+					return;
+				}
 				useComments.setState({ draft: null, open: null });
 				event.currentTarget.setPointerCapture(event.pointerId);
-				const point = local(event);
 				setMarquee({ x: point.x, y: point.y, toX: point.x, toY: point.y, additive: event.shiftKey || event.metaKey });
 			}}
 			onPointerMove={(event) => {
@@ -873,27 +982,30 @@ export function Canvas() {
 			/>
 			<div className="pointer-events-none absolute inset-0 isolate z-0" style={{ filter: visions[vision].filter }}>
 				<canvas ref={spriteLayer.attach} className="absolute inset-0 size-full" />
+				<canvas ref={bitmapLayer.attach} className="absolute inset-0 size-full" />
 				<div
 					ref={world}
 					data-world
 					className="pointer-events-none absolute top-0 left-0 origin-top-left data-moving:[&_iframe]:pointer-events-none data-zooming:will-change-transform"
 				>
 					<div className="pointer-events-auto">
-						{mounted.map((id) =>
-							live.has(id) ? (
-								<Fragment key={id}>
-									<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} {...frameEvents} />
-									{isResponsive(snapshot.nodes.get(id)) && (
-										<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} mobile {...frameEvents} />
-									)}
-								</Fragment>
-							) : (
-								<Fragment key={id}>
-									<Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} />
-									{isResponsive(snapshot.nodes.get(id)) && <Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} mobile />}
-								</Fragment>
-							),
-						)}
+						<div ref={framesRef} data-frames className="data-lod:pointer-events-none data-lod:invisible">
+							{mounted.map((id) =>
+								live.has(id) ? (
+									<Fragment key={id}>
+										<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} {...frameEvents} />
+										{isResponsive(snapshot.nodes.get(id)) && (
+											<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} mobile {...frameEvents} />
+										)}
+									</Fragment>
+								) : (
+									<Fragment key={id}>
+										<Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} />
+										{isResponsive(snapshot.nodes.get(id)) && <Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} mobile />}
+									</Fragment>
+								),
+							)}
+						</div>
 						{flows && <FlowArrows page={page} />}
 						<AgentCursors page={page} />
 						<PeerCursors page={page} projectId={projectId} />

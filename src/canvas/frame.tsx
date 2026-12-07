@@ -6,6 +6,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
+import { bitmapLayer } from "@/canvas/bitmaps";
 import { useComments } from "@/canvas/comments";
 import { LayoutGrid } from "@/canvas/grid";
 import { designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
@@ -514,6 +515,8 @@ export async function renderHtml(html: string, width: number, height: number) {
 	}
 }
 
+export const paintedFrames = new Set<string>();
+
 export const Frame = memo(function Frame({
 	id,
 	zoom,
@@ -521,12 +524,14 @@ export const Frame = memo(function Frame({
 	onPan,
 	onMenu,
 	cover,
+	onPainted,
 	mobile = false,
 }: {
 	id: string;
 	zoom: number;
 	cover: boolean;
 	mobile?: boolean;
+	onPainted?: () => void;
 	onWheel: (input: WheelInput) => void;
 	onPan: (input: PanInput) => void;
 	onMenu: (point: { x: number; y: number }) => void;
@@ -549,6 +554,15 @@ export const Frame = memo(function Frame({
 	pan.current = onPan;
 	const menu = useRef(onMenu);
 	menu.current = onMenu;
+	const notifyPainted = useRef(onPainted);
+	notifyPainted.current = onPainted;
+	const frameKey = `${id}:${mobile ? "m" : "d"}`;
+	useEffect(
+		() => () => {
+			paintedFrames.delete(frameKey);
+		},
+		[frameKey],
+	);
 	const typing = useRef(false);
 	const origin = useRef({ left: 0, top: 0 });
 	const root = snapshot.nodes.get(id);
@@ -621,7 +635,11 @@ export const Frame = memo(function Frame({
 		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", versions: assetVersions, svg: false, depth: 0 });
 		mount.replaceChildren(...(element ? [element] : []));
 		syncBackground();
-		const frame = requestAnimationFrame(() => setPainted(true));
+		const frame = requestAnimationFrame(() => {
+			paintedFrames.add(frameKey);
+			setPainted(true);
+			notifyPainted.current?.();
+		});
 		return () => cancelAnimationFrame(frame);
 	}, [ready, signature, id, dataDir, project?.path, css === null]);
 
@@ -780,6 +798,7 @@ export const Frame = memo(function Frame({
 	if (mobile) shown = Math.max(contentHeight, MOBILE_HEIGHT);
 
 	useEffect(() => {
+		if (shown > 0) bitmapLayer.reportHeight(id, mobile, shown);
 		if (project && shown > 0) api.reportHeight(project.id, mobile ? `${id}:mobile` : id, shown).catch(() => undefined);
 	}, [project, id, shown, mobile]);
 

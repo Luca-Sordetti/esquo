@@ -33,11 +33,11 @@ type Chunk = {
 };
 type Scene = { ids: string[]; snapshot: Snapshot; path: string; versions: Record<string, number> };
 
-const LEVELS = [32, 96, 256];
-const LIMITS = [Infinity, 4000, 1200];
-export const SPRITE_MAX = LEVELS[2];
+const LEVELS = [32, 96, 256, 512];
+const LIMITS = [Infinity, 4000, 1200, 300];
+export const SPRITE_MAX = 640;
 const CHUNK = 1024;
-const CHUNK_LIMIT = 64;
+const CHUNK_LIMIT = 32;
 const CHUNK_BUDGET = 4;
 const ATLAS_SIZES = [256, 64];
 const ATLAS_COLUMNS = 16;
@@ -53,8 +53,32 @@ const waiting = new Map<string, Request>();
 const arrived = new Set<string>();
 let queue: string[] | null = null;
 let active = 0;
+let activeHigh = 0;
 let queryStamp = 0;
 const chunks = new Map<string, Chunk>();
+const canvasPool: HTMLCanvasElement[] = [];
+
+function acquireCanvas() {
+	const recycled = canvasPool.pop();
+	if (recycled) {
+		const ctx = recycled.getContext("2d");
+		ctx?.clearRect(0, 0, CHUNK, CHUNK);
+		return recycled;
+	}
+	const created = document.createElement("canvas");
+	created.width = CHUNK;
+	created.height = CHUNK;
+	return created;
+}
+
+function recycleCanvas(canvas: HTMLCanvasElement) {
+	if (canvasPool.length < 16) {
+		canvasPool.push(canvas);
+	} else {
+		canvas.width = 0;
+		canvas.height = 0;
+	}
+}
 
 const state: {
 	canvas: HTMLCanvasElement | null;
@@ -69,6 +93,9 @@ const state: {
 	frame: number;
 	drawn: number;
 	primary: string;
+	interacting: boolean;
+	lastZoom: number;
+	zooming: boolean;
 } = {
 	canvas: null,
 	scene: null,
@@ -82,6 +109,9 @@ const state: {
 	frame: 0,
 	drawn: 0,
 	primary: "#3b82f6",
+	interacting: false,
+	lastZoom: 1,
+	zooming: false,
 };
 
 let themeObserver: MutationObserver | null = null;
@@ -169,7 +199,9 @@ function queryGrid(left: number, top: number, right: number, bottom: number) {
 }
 
 function pump() {
-	while (active < 12 && waiting.size > 0) {
+	if (state.interacting && bitmaps[0].size >= state.items.length) return;
+	const limit = state.interacting ? 2 : 4;
+	while (active < limit && waiting.size > 0) {
 		queue ??= [...waiting.keys()];
 		const token = queue.pop();
 		if (token === undefined) {
@@ -178,6 +210,13 @@ function pump() {
 		}
 		const next = waiting.get(token);
 		if (!next) continue;
+		if ((state.interacting && next.level >= 1) || (next.level >= 2 && activeHigh >= 2)) {
+			if (queue.length === 0) {
+				queue = null;
+				break;
+			}
+			continue;
+		}
 		waiting.delete(token);
 		const batch = [next];
 		const atlasLimit = next.level < ATLAS_SIZES.length ? ATLAS_SIZES[next.level] : 0;
@@ -189,6 +228,7 @@ function pump() {
 		}
 		for (const request of batch) loading.add(request.token);
 		active++;
+		if (next.level >= 2) activeHigh++;
 		const loaded =
 			atlasLimit > 0
 				? invoke<ArrayBuffer>("thumb_atlas", { paths: batch.map((request) => request.file), size: LEVELS[next.level] }).then(async (buffer) => {
@@ -253,6 +293,7 @@ function pump() {
 			.finally(() => {
 				for (const request of batch) loading.delete(request.token);
 				active--;
+				if (next.level >= 2) activeHigh--;
 				pump();
 			});
 	}
@@ -264,13 +305,11 @@ function schedule() {
 
 function releaseChunk(chunk: Chunk) {
 	if (chunk.canvas) {
-		chunk.canvas.width = 0;
-		chunk.canvas.height = 0;
+		recycleCanvas(chunk.canvas);
 		chunk.canvas = null;
 	}
 	if (chunk.building) {
-		chunk.building.width = 0;
-		chunk.building.height = 0;
+		recycleCanvas(chunk.building);
 		chunk.building = null;
 	}
 	chunk.items = null;
@@ -346,11 +385,7 @@ function stepBuild(chunk: Chunk, deadline: number): boolean {
 		chunk.complete = true;
 		return true;
 	}
-	if (!chunk.building) {
-		chunk.building = document.createElement("canvas");
-		chunk.building.width = CHUNK;
-		chunk.building.height = CHUNK;
-	}
+	if (!chunk.building) chunk.building = acquireCanvas();
 	const context = chunk.building.getContext("2d");
 	if (!context) {
 		chunk.items = null;
@@ -360,21 +395,24 @@ function stepBuild(chunk: Chunk, deadline: number): boolean {
 	context.fillStyle = "#fff";
 	context.imageSmoothingQuality = "medium";
 	const total = items.length;
+	const step = chunk.scale >= 0.4 ? 4 : 16;
 	while (chunk.cursor < total) {
-		const end = Math.min(total, chunk.cursor + 32);
+		const end = Math.min(total, chunk.cursor + step);
 		for (let i = chunk.cursor; i < end; i++) drawItem(context, chunk, items[i]);
 		chunk.cursor = end;
 		if (chunk.cursor < total && performance.now() >= deadline) return false;
 	}
-	if (chunk.canvas && chunk.canvas !== chunk.building) {
-		chunk.canvas.width = 0;
-		chunk.canvas.height = 0;
-	}
+	if (chunk.canvas && chunk.canvas !== chunk.building) recycleCanvas(chunk.canvas);
 	chunk.canvas = chunk.building;
 	chunk.building = null;
 	chunk.items = null;
 	chunk.complete = true;
-	while (waiting.size > 4000) waiting.delete(waiting.keys().next().value as string);
+	if (waiting.size > 16000) {
+		for (const [token, req] of waiting) {
+			if (waiting.size <= 16000) break;
+			if (req.level > 0) waiting.delete(token);
+		}
+	}
 	return true;
 }
 
@@ -426,12 +464,25 @@ function draw() {
 	let worked = false;
 	state.drawn++;
 	context.imageSmoothingQuality = "medium";
+	const findParent = (cx: number, cy: number) => {
+		for (let up = 1; up <= 5; up++) {
+			const factor = 2 ** up;
+			const parentX = Math.floor(cx / factor);
+			const parentY = Math.floor(cy / factor);
+			const parent = chunks.get(`${depth + up}:${parentX}:${parentY}`);
+			if (parent?.canvas) return { parent, factor, parentX, parentY };
+		}
+		return null;
+	};
 	for (let cy = firstY; cy <= lastY; cy++) {
 		for (let cx = firstX; cx <= lastX; cx++) {
 			const id = `${depth}:${cx}:${cy}`;
 			let chunk = chunks.get(id);
+			const parentHit = !chunk?.canvas ? findParent(cx, cy) : null;
 			if (!chunk) {
-				if (!worked || performance.now() < deadline) {
+				if (state.zooming && parentHit) {
+					incomplete = true;
+				} else if (!worked || performance.now() < deadline) {
 					const left = cx * span;
 					const top = cy * span;
 					chunk = {
@@ -454,13 +505,15 @@ function draw() {
 					incomplete = true;
 				}
 			} else if (!chunk.complete) {
-				if (!worked || performance.now() < deadline) {
+				if (state.zooming && parentHit) {
+					incomplete = true;
+				} else if (!worked || performance.now() < deadline) {
 					worked = true;
 					if (!stepBuild(chunk, deadline)) incomplete = true;
 				} else {
 					incomplete = true;
 				}
-			} else if (arrived.size > 0 && chunk.pending.size > 0) {
+			} else if (arrived.size > 0 && chunk.pending.size > 0 && !state.zooming) {
 				if (performance.now() < deadline) {
 					if (!patchChunk(chunk, deadline)) incomplete = true;
 				} else {
@@ -478,19 +531,23 @@ function draw() {
 					continue;
 				}
 			}
-			let drewFallback = false;
-			for (let up = 1; up <= 4; up++) {
-				const factor = 2 ** up;
-				const parentX = Math.floor(cx / factor);
-				const parentY = Math.floor(cy / factor);
-				const parent = chunks.get(`${depth + up}:${parentX}:${parentY}`);
-				if (!parent?.canvas) continue;
-				const cell = CHUNK / factor;
-				context.drawImage(parent.canvas, (cx - parentX * factor) * cell, (cy - parentY * factor) * cell, cell, cell, left, top, width, height);
-				drewFallback = true;
-				break;
+			if (parentHit && parentHit.parent.canvas) {
+				parentHit.parent.used = state.drawn;
+				const cell = CHUNK / parentHit.factor;
+				context.drawImage(
+					parentHit.parent.canvas,
+					(cx - parentHit.parentX * parentHit.factor) * cell,
+					(cy - parentHit.parentY * parentHit.factor) * cell,
+					cell,
+					cell,
+					left,
+					top,
+					width,
+					height,
+				);
+			} else if (chunk?.building) {
+				context.drawImage(chunk.building, left, top, width, height);
 			}
-			if (!drewFallback && chunk?.building) context.drawImage(chunk.building, left, top, width, height);
 		}
 	}
 	if (!incomplete && arrived.size > 0) {
@@ -594,7 +651,20 @@ export const spriteLayer = {
 	mask(hidden: Set<string>) {
 		state.hidden = hidden;
 	},
+	setInteracting(interacting: boolean) {
+		if (state.interacting === interacting) return;
+		state.interacting = interacting;
+		if (!interacting) {
+			state.zooming = false;
+			if (state.items.length > 0) schedule();
+			pump();
+		}
+	},
 	paint(view: View) {
+		if (view.zoom !== state.lastZoom) {
+			state.zooming = state.interacting;
+			state.lastZoom = view.zoom;
+		}
 		state.view = view;
 		if (state.items.length > 0) schedule();
 	},
