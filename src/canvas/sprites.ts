@@ -4,19 +4,44 @@ import type { Snapshot } from "@/lib/store";
 
 type Photo = { src: string; fit: "cover" | "contain" | "fill" };
 type View = { x: number; y: number; zoom: number };
-type Item = { id: string; x: number; y: number; width: number; height: number; key: string; url: string; file: string; fit: Photo["fit"] };
+type Item = {
+	id: string;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	key: string;
+	url: string;
+	file: string;
+	fit: Photo["fit"];
+	stamp: number;
+};
 type Sprite = { image: ImageBitmap; x: number; y: number; width: number; height: number };
 type Request = { token: string; key: string; level: number; url: string; file: string };
-type Chunk = { canvas: HTMLCanvasElement | null; pending: boolean; tick: number; built: number; used: number };
-type Scene = { ids: string[]; snapshot: Snapshot; path: string; versions: Record<string, number>; selection: string[] };
+type Chunk = {
+	canvas: HTMLCanvasElement | null;
+	building: HTMLCanvasElement | null;
+	items: Item[] | null;
+	cursor: number;
+	left: number;
+	top: number;
+	span: number;
+	scale: number;
+	pending: Map<string, Item[]>;
+	used: number;
+	complete: boolean;
+};
+type Scene = { ids: string[]; snapshot: Snapshot; path: string; versions: Record<string, number> };
 
 const LEVELS = [32, 96, 256];
 const LIMITS = [Infinity, 4000, 1200];
 export const SPRITE_MAX = LEVELS[2];
 const CHUNK = 1024;
 const CHUNK_LIMIT = 64;
+const CHUNK_BUDGET = 4;
 const ATLAS = 256;
 const ATLAS_COLUMNS = 16;
+const CELL = 2048;
 const WRAPPER = /^(size-full|w-full|h-full|bg-\S+|overflow-hidden|overflow-clip|relative|block|flex|contents)$/;
 
 const photos = new WeakMap<Snapshot, Map<string, Photo | null>>();
@@ -24,20 +49,47 @@ const bitmaps = LEVELS.map(() => new Map<string, Sprite>());
 const loading = new Set<string>();
 const failed = new Set<string>();
 const waiting = new Map<string, Request>();
+const arrived = new Set<string>();
 let queue: string[] | null = null;
 let active = 0;
+let queryStamp = 0;
 const chunks = new Map<string, Chunk>();
+
 const state: {
 	canvas: HTMLCanvasElement | null;
 	scene: Scene | null;
 	items: Item[];
 	byId: Map<string, Item>;
+	grid: Map<string, Item[]>;
+	selection: string[];
+	hidden: Set<string>;
 	view: View;
 	size: { width: number; height: number };
 	frame: number;
-	tick: number;
 	drawn: number;
-} = { canvas: null, scene: null, items: [], byId: new Map(), view: { x: 0, y: 0, zoom: 1 }, size: { width: 0, height: 0 }, frame: 0, tick: 0, drawn: 0 };
+	primary: string;
+} = {
+	canvas: null,
+	scene: null,
+	items: [],
+	byId: new Map(),
+	grid: new Map(),
+	selection: [],
+	hidden: new Set(),
+	view: { x: 0, y: 0, zoom: 1 },
+	size: { width: 0, height: 0 },
+	frame: 0,
+	drawn: 0,
+	primary: "#3b82f6",
+};
+
+let themeObserver: MutationObserver | null = null;
+
+function readPrimary() {
+	if (!state.canvas) return;
+	const value = getComputedStyle(state.canvas).getPropertyValue("--primary").trim();
+	if (value) state.primary = value;
+}
 
 export function photoOf(snapshot: Snapshot, id: string) {
 	let cache = photos.get(snapshot);
@@ -69,6 +121,50 @@ export function photoOf(snapshot: Snapshot, id: string) {
 	}
 	cache.set(id, photo);
 	return photo;
+}
+
+function indexGrid(items: Item[]) {
+	const grid = new Map<string, Item[]>();
+	for (const item of items) {
+		const minX = Math.floor(item.x / CELL);
+		const maxX = Math.floor((item.x + item.width) / CELL);
+		const minY = Math.floor(item.y / CELL);
+		const maxY = Math.floor((item.y + item.height) / CELL);
+		for (let cy = minY; cy <= maxY; cy++) {
+			for (let cx = minX; cx <= maxX; cx++) {
+				const key = `${cx}:${cy}`;
+				let bucket = grid.get(key);
+				if (!bucket) {
+					bucket = [];
+					grid.set(key, bucket);
+				}
+				bucket.push(item);
+			}
+		}
+	}
+	return grid;
+}
+
+function queryGrid(left: number, top: number, right: number, bottom: number) {
+	const minX = Math.floor(left / CELL);
+	const maxX = Math.floor(right / CELL);
+	const minY = Math.floor(top / CELL);
+	const maxY = Math.floor(bottom / CELL);
+	const stamp = ++queryStamp;
+	const found: Item[] = [];
+	for (let cy = minY; cy <= maxY; cy++) {
+		for (let cx = minX; cx <= maxX; cx++) {
+			const bucket = state.grid.get(`${cx}:${cy}`);
+			if (!bucket) continue;
+			for (const item of bucket) {
+				if (item.stamp === stamp) continue;
+				item.stamp = stamp;
+				if (item.x >= right || item.y >= bottom || item.x + item.width <= left || item.y + item.height <= top) continue;
+				found.push(item);
+			}
+		}
+	}
+	return found;
 }
 
 function pump() {
@@ -105,6 +201,7 @@ function pump() {
 							const x = (index % ATLAS_COLUMNS) * LEVELS[0] + 0.5;
 							const y = Math.floor(index / ATLAS_COLUMNS) * LEVELS[0] + 0.5;
 							bitmaps[0].set(request.key, { image, x, y, width: width - 1, height: height - 1 });
+							arrived.add(request.token);
 						});
 					})
 				: new Promise<void>((resolve, reject) => {
@@ -116,6 +213,7 @@ function pump() {
 							.then((bitmap) => {
 								const level = bitmaps[next.level];
 								level.set(next.key, { image: bitmap, x: 0, y: 0, width: bitmap.width, height: bitmap.height });
+								arrived.add(next.token);
 								if (level.size > LIMITS[next.level]) {
 									const oldest = level.keys().next().value;
 									if (oldest !== undefined) {
@@ -129,7 +227,6 @@ function pump() {
 					});
 		loaded
 			.then(() => {
-				state.tick++;
 				schedule();
 			})
 			.catch(() => {
@@ -147,72 +244,137 @@ function schedule() {
 	if (!state.frame) state.frame = requestAnimationFrame(draw);
 }
 
-function build(chunk: Chunk, left: number, top: number, span: number, scale: number) {
-	const right = left + span;
-	const bottom = top + span;
-	let context: CanvasRenderingContext2D | null = null;
-	chunk.pending = false;
-	chunk.tick = state.tick;
-	chunk.built = performance.now();
-	for (const item of state.items) {
-		if (item.x >= right || item.y >= bottom || item.x + item.width <= left || item.y + item.height <= top) continue;
-		if (!context) {
-			chunk.canvas ??= document.createElement("canvas");
-			chunk.canvas.width = CHUNK;
-			chunk.canvas.height = CHUNK;
-			context = chunk.canvas.getContext("2d");
-			if (!context) return;
-			context.fillStyle = "#fff";
-			context.imageSmoothingQuality = "medium";
-		}
-		const x = Math.round((item.x - left) * scale);
-		const y = Math.round((item.y - top) * scale);
-		const width = Math.round((item.x + item.width - left) * scale) - x;
-		const height = Math.round((item.y + item.height - top) * scale) - y;
-		let wanted = LEVELS.findIndex((level) => level >= width);
-		if (wanted < 0) wanted = LEVELS.length - 1;
-		let bitmap = bitmaps[wanted].get(item.key);
-		const token = `${wanted}:${item.key}`;
-		if (!bitmap && !failed.has(token)) {
-			chunk.pending = true;
-			if (!loading.has(token)) {
-				queue = null;
-				waiting.delete(token);
-				waiting.set(token, {
-					token,
-					key: item.key,
-					level: wanted,
-					url: `${item.url}${item.url.includes("?") ? "&" : "?"}w=${LEVELS[wanted]}`,
-					file: item.file,
-				});
-			}
-		}
-		if (!bitmap) {
-			for (let level = LEVELS.length - 1; level >= 0 && !bitmap; level--) bitmap = bitmaps[level].get(item.key);
-		}
-		if (!bitmap || item.fit !== "cover") context.fillRect(x, y, width, height);
-		if (!bitmap) continue;
-		if (item.fit === "fill") {
-			context.drawImage(bitmap.image, bitmap.x, bitmap.y, bitmap.width, bitmap.height, x, y, width, height);
-			continue;
-		}
-		const fitted = item.fit === "cover" ? Math.max(width / bitmap.width, height / bitmap.height) : Math.min(width / bitmap.width, height / bitmap.height);
-		const sourceWidth = Math.min(bitmap.width, width / fitted);
-		const sourceHeight = Math.min(bitmap.height, height / fitted);
-		context.drawImage(
-			bitmap.image,
-			bitmap.x + (bitmap.width - sourceWidth) / 2,
-			bitmap.y + (bitmap.height - sourceHeight) / 2,
-			sourceWidth,
-			sourceHeight,
-			x + (width - sourceWidth * fitted) / 2,
-			y + (height - sourceHeight * fitted) / 2,
-			sourceWidth * fitted,
-			sourceHeight * fitted,
-		);
+function releaseChunk(chunk: Chunk) {
+	if (chunk.canvas) {
+		chunk.canvas.width = 0;
+		chunk.canvas.height = 0;
+		chunk.canvas = null;
 	}
-	if (!context) chunk.canvas = null;
+	if (chunk.building) {
+		chunk.building.width = 0;
+		chunk.building.height = 0;
+		chunk.building = null;
+	}
+	chunk.items = null;
+	chunk.pending.clear();
+}
+
+function clearChunks() {
+	for (const chunk of chunks.values()) releaseChunk(chunk);
+	chunks.clear();
+}
+
+function drawItem(context: CanvasRenderingContext2D, chunk: Chunk, item: Item) {
+	const x = Math.round((item.x - chunk.left) * chunk.scale);
+	const y = Math.round((item.y - chunk.top) * chunk.scale);
+	const width = Math.round((item.x + item.width - chunk.left) * chunk.scale) - x;
+	const height = Math.round((item.y + item.height - chunk.top) * chunk.scale) - y;
+	let wanted = LEVELS.findIndex((level) => level >= width);
+	if (wanted < 0) wanted = LEVELS.length - 1;
+	let bitmap = bitmaps[wanted].get(item.key);
+	const token = `${wanted}:${item.key}`;
+	if (!bitmap && !failed.has(token)) {
+		let waiters = chunk.pending.get(token);
+		if (!waiters) {
+			waiters = [];
+			chunk.pending.set(token, waiters);
+		}
+		waiters.push(item);
+		if (!loading.has(token)) {
+			queue = null;
+			waiting.delete(token);
+			waiting.set(token, {
+				token,
+				key: item.key,
+				level: wanted,
+				url: `${item.url}${item.url.includes("?") ? "&" : "?"}w=${LEVELS[wanted]}`,
+				file: item.file,
+			});
+		}
+	}
+	if (!bitmap) {
+		for (let level = LEVELS.length - 1; level >= 0 && !bitmap; level--) bitmap = bitmaps[level].get(item.key);
+	}
+	if (!bitmap || item.fit !== "cover") context.fillRect(x, y, width, height);
+	if (!bitmap) return;
+	if (item.fit === "fill") {
+		context.drawImage(bitmap.image, bitmap.x, bitmap.y, bitmap.width, bitmap.height, x, y, width, height);
+		return;
+	}
+	const fitted = item.fit === "cover" ? Math.max(width / bitmap.width, height / bitmap.height) : Math.min(width / bitmap.width, height / bitmap.height);
+	const sourceWidth = Math.min(bitmap.width, width / fitted);
+	const sourceHeight = Math.min(bitmap.height, height / fitted);
+	context.drawImage(
+		bitmap.image,
+		bitmap.x + (bitmap.width - sourceWidth) / 2,
+		bitmap.y + (bitmap.height - sourceHeight) / 2,
+		sourceWidth,
+		sourceHeight,
+		x + (width - sourceWidth * fitted) / 2,
+		y + (height - sourceHeight * fitted) / 2,
+		sourceWidth * fitted,
+		sourceHeight * fitted,
+	);
+}
+
+function stepBuild(chunk: Chunk, deadline: number): boolean {
+	const items = chunk.items;
+	if (!items) {
+		chunk.complete = true;
+		return true;
+	}
+	if (items.length === 0) {
+		chunk.items = null;
+		chunk.complete = true;
+		return true;
+	}
+	if (!chunk.building) {
+		chunk.building = document.createElement("canvas");
+		chunk.building.width = CHUNK;
+		chunk.building.height = CHUNK;
+	}
+	const context = chunk.building.getContext("2d");
+	if (!context) {
+		chunk.items = null;
+		chunk.complete = true;
+		return true;
+	}
+	context.fillStyle = "#fff";
+	context.imageSmoothingQuality = "medium";
+	const total = items.length;
+	while (chunk.cursor < total) {
+		const end = Math.min(total, chunk.cursor + 32);
+		for (let i = chunk.cursor; i < end; i++) drawItem(context, chunk, items[i]);
+		chunk.cursor = end;
+		if (chunk.cursor < total && performance.now() >= deadline) return false;
+	}
+	if (chunk.canvas && chunk.canvas !== chunk.building) {
+		chunk.canvas.width = 0;
+		chunk.canvas.height = 0;
+	}
+	chunk.canvas = chunk.building;
+	chunk.building = null;
+	chunk.items = null;
+	chunk.complete = true;
 	while (waiting.size > 4000) waiting.delete(waiting.keys().next().value as string);
+	return true;
+}
+
+function patchChunk(chunk: Chunk, deadline: number): boolean {
+	if (chunk.pending.size === 0) return true;
+	const target = chunk.canvas ?? chunk.building;
+	const context = target?.getContext("2d");
+	if (!context) return true;
+	context.fillStyle = "#fff";
+	context.imageSmoothingQuality = "medium";
+	for (const [token, items] of chunk.pending) {
+		if (!arrived.has(token) && !failed.has(token)) continue;
+		chunk.pending.delete(token);
+		if (failed.has(token)) continue;
+		for (const item of items) drawItem(context, chunk, item);
+		if (performance.now() >= deadline) return false;
+	}
+	return true;
 }
 
 function draw() {
@@ -231,6 +393,7 @@ function draw() {
 	context.clearRect(0, 0, canvas.width, canvas.height);
 	if (!scene || state.items.length === 0) return;
 	const started = performance.now();
+	const deadline = started + CHUNK_BUDGET;
 	const scale = view.zoom * ratio;
 	const originX = Math.round(view.x * ratio);
 	const originY = Math.round(view.y * ratio);
@@ -241,62 +404,111 @@ function draw() {
 	const firstY = Math.floor(-originY / scale / span);
 	const lastX = Math.floor((canvas.width - originX) / scale / span);
 	const lastY = Math.floor((canvas.height - originY) / scale / span);
-	let builds = 0;
 	let incomplete = false;
+	let worked = false;
 	state.drawn++;
 	context.imageSmoothingQuality = "medium";
 	for (let cy = firstY; cy <= lastY; cy++) {
 		for (let cx = firstX; cx <= lastX; cx++) {
 			const id = `${depth}:${cx}:${cy}`;
 			let chunk = chunks.get(id);
-			const stale = chunk?.pending && chunk.tick !== state.tick && started - chunk.built > 250;
-			if (!chunk || stale) {
-				if (builds === 0 || performance.now() - started < 6) {
-					chunk ??= { canvas: null, pending: false, tick: 0, built: 0, used: 0 };
+			if (!chunk) {
+				if (!worked || performance.now() < deadline) {
+					const left = cx * span;
+					const top = cy * span;
+					chunk = {
+						canvas: null,
+						building: null,
+						items: queryGrid(left, top, left + span, top + span),
+						cursor: 0,
+						left,
+						top,
+						span,
+						scale: chunkScale,
+						pending: new Map(),
+						used: state.drawn,
+						complete: false,
+					};
 					chunks.set(id, chunk);
-					build(chunk, cx * span, cy * span, span, chunkScale);
-					builds++;
-				} else incomplete = true;
+					worked = true;
+					if (!stepBuild(chunk, deadline)) incomplete = true;
+				} else {
+					incomplete = true;
+				}
+			} else if (!chunk.complete) {
+				if (!worked || performance.now() < deadline) {
+					worked = true;
+					if (!stepBuild(chunk, deadline)) incomplete = true;
+				} else {
+					incomplete = true;
+				}
+			} else if (arrived.size > 0 && chunk.pending.size > 0) {
+				if (performance.now() < deadline) {
+					if (!patchChunk(chunk, deadline)) incomplete = true;
+				} else {
+					incomplete = true;
+				}
 			}
-			if (chunk?.pending) incomplete = true;
 			const left = Math.round(cx * span * scale) + originX;
 			const top = Math.round(cy * span * scale) + originY;
 			const width = Math.round((cx + 1) * span * scale) + originX - left;
 			const height = Math.round((cy + 1) * span * scale) + originY - top;
 			if (chunk) {
 				chunk.used = state.drawn;
-				if (chunk.canvas) context.drawImage(chunk.canvas, left, top, width, height);
-				continue;
+				if (chunk.canvas) {
+					context.drawImage(chunk.canvas, left, top, width, height);
+					continue;
+				}
 			}
+			let drewFallback = false;
 			for (let up = 1; up <= 4; up++) {
 				const factor = 2 ** up;
 				const parentX = Math.floor(cx / factor);
 				const parentY = Math.floor(cy / factor);
 				const parent = chunks.get(`${depth + up}:${parentX}:${parentY}`);
-				if (!parent) continue;
+				if (!parent?.canvas) continue;
 				const cell = CHUNK / factor;
-				if (parent.canvas)
-					context.drawImage(parent.canvas, (cx - parentX * factor) * cell, (cy - parentY * factor) * cell, cell, cell, left, top, width, height);
+				context.drawImage(parent.canvas, (cx - parentX * factor) * cell, (cy - parentY * factor) * cell, cell, cell, left, top, width, height);
+				drewFallback = true;
+				break;
+			}
+			if (!drewFallback && chunk?.building) context.drawImage(chunk.building, left, top, width, height);
+		}
+	}
+	if (!incomplete && arrived.size > 0) {
+		let anyPending = false;
+		for (const chunk of chunks.values()) {
+			if (chunk.pending.size > 0) {
+				anyPending = true;
 				break;
 			}
 		}
+		if (!anyPending) arrived.clear();
 	}
 	if (chunks.size > CHUNK_LIMIT) {
-		const idle = [...chunks].filter(([, chunk]) => chunk.canvas && chunk.used !== state.drawn).sort(([, a], [, b]) => a.used - b.used);
-		for (const [id] of idle.slice(0, chunks.size - CHUNK_LIMIT)) chunks.delete(id);
+		const idle = [...chunks].filter(([, chunk]) => chunk.used !== state.drawn).sort(([, a], [, b]) => a.used - b.used);
+		for (const [id, chunk] of idle.slice(0, chunks.size - CHUNK_LIMIT)) {
+			releaseChunk(chunk);
+			chunks.delete(id);
+		}
 	}
-	if (scene.selection.length > 0) {
+	if (state.selection.length > 0) {
 		context.beginPath();
-		for (const id of scene.selection) {
+		let count = 0;
+		for (const id of state.selection) {
+			if (state.hidden.has(id)) continue;
 			const item = state.byId.get(id);
 			if (!item) continue;
 			const left = Math.round(item.x * scale) + originX;
 			const top = Math.round(item.y * scale) + originY;
 			context.rect(left, top, Math.round((item.x + item.width) * scale) + originX - left, Math.round((item.y + item.height) * scale) + originY - top);
+			count++;
 		}
-		context.strokeStyle = getComputedStyle(canvas).getPropertyValue("--primary") || "#3b82f6";
-		context.lineWidth = 2 * ratio;
-		context.stroke();
+		if (count > 0) {
+			context.strokeStyle = state.primary;
+			context.lineWidth = 2 * ratio;
+			context.stroke();
+		}
 	}
 	pump();
 	if (incomplete) schedule();
@@ -305,6 +517,13 @@ function draw() {
 export const spriteLayer = {
 	attach(canvas: HTMLCanvasElement | null) {
 		state.canvas = canvas;
+		themeObserver?.disconnect();
+		themeObserver = null;
+		if (canvas) {
+			readPrimary();
+			themeObserver = new MutationObserver(readPrimary);
+			themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+		}
 		schedule();
 	},
 	resize(width: number, height: number) {
@@ -313,13 +532,13 @@ export const spriteLayer = {
 	},
 	scene(scene: Scene) {
 		const previous = state.scene;
-		state.scene = scene;
 		const same =
 			previous?.snapshot === scene.snapshot &&
 			previous.path === scene.path &&
 			previous.versions === scene.versions &&
 			previous.ids.length === scene.ids.length &&
 			previous.ids.every((id, index) => id === scene.ids[index]);
+		state.scene = scene;
 		if (!same) {
 			state.items = scene.ids.flatMap((id) => {
 				const frame = scene.snapshot.nodes.get(id)?.frame;
@@ -328,22 +547,45 @@ export const spriteLayer = {
 				const version = scene.versions[photo.src];
 				const url = `${convertFileSrc(`${scene.path}/${photo.src}`, "thumb")}${version ? `?v=${version}` : ""}`;
 				return [
-					{ id, x: frame.x, y: frame.y, width: frame.width, height: frame.height, key: url, url, file: `${scene.path}/${photo.src}`, fit: photo.fit },
+					{
+						id,
+						x: frame.x,
+						y: frame.y,
+						width: frame.width,
+						height: frame.height,
+						key: url,
+						url,
+						file: `${scene.path}/${photo.src}`,
+						fit: photo.fit,
+						stamp: 0,
+					},
 				];
 			});
 			state.byId = new Map(state.items.map((item) => [item.id, item]));
-			chunks.clear();
+			state.grid = indexGrid(state.items);
+			clearChunks();
 			failed.clear();
+			arrived.clear();
+			schedule();
 		}
-		schedule();
+	},
+	select(selection: string[]) {
+		state.selection = selection;
+		if (state.items.length > 0) schedule();
+	},
+	mask(hidden: Set<string>) {
+		state.hidden = hidden;
 	},
 	paint(view: View) {
 		state.view = view;
-		schedule();
+		if (state.items.length > 0) schedule();
 	},
 	hit(x: number, y: number) {
-		for (let index = state.items.length - 1; index >= 0; index--) {
-			const item = state.items[index];
+		const bucket = state.grid.get(`${Math.floor(x / CELL)}:${Math.floor(y / CELL)}`);
+		if (!bucket) return null;
+		for (let index = bucket.length - 1; index >= 0; index--) {
+			const item = bucket[index];
+			if (state.hidden.has(item.id)) continue;
 			if (x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + item.height) return item.id;
 		}
 		return null;

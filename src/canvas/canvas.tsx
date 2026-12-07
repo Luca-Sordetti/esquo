@@ -389,19 +389,17 @@ export function Canvas() {
 			}
 			const visible = [...distances.keys()].sort((a, b) => (distances.get(a) ?? 0) - (distances.get(b) ?? 0));
 			const onPage = new Set(roots);
-			setLive((current) => {
-				const far = (id: string) => {
-					const box = snapshot.nodes.get(id)?.frame;
-					return box ? Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY) : Infinity;
-				};
-				const kept = [...current].filter((id) => onPage.has(id) && !drawn.has(id));
-				const fresh = settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT ? visible.filter((id) => !current.has(id)) : [];
-				const wanted = new Set([...kept, ...fresh].sort((a, b) => far(a) - far(b)).slice(0, LIVE_LIMIT));
-				const added = fresh.filter((id) => wanted.has(id)).slice(0, 4);
-				const next = [...kept.filter((id) => wanted.has(id)), ...added];
-				if (added.length === 0 && next.length === current.size) return current;
-				return new Set(next);
-			});
+			const far = (id: string) => {
+				const box = snapshot.nodes.get(id)?.frame;
+				return box ? Math.hypot(box.x + box.width / 2 - centerX, box.y + Math.max(box.height, 400) / 2 - centerY) : Infinity;
+			};
+			const kept = [...live].filter((id) => onPage.has(id) && !drawn.has(id));
+			const fresh = settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT ? visible.filter((id) => !live.has(id)) : [];
+			const wanted = new Set([...kept, ...fresh].sort((a, b) => far(a) - far(b)).slice(0, LIVE_LIMIT));
+			const added = fresh.filter((id) => wanted.has(id)).slice(0, 4);
+			const next = kept.filter((id) => wanted.has(id));
+			if (added.length > 0 || next.length !== live.size) setLive(new Set([...next, ...added]));
+			const direct = new Set(fresh.filter((id) => wanted.has(id) && !shown.has(id)));
 			const grow = (wanted: string[], batch: number) => (current: Set<string>) => {
 				const keep = new Set(wanted);
 				const kept = [...current].filter((id) => keep.has(id));
@@ -409,7 +407,12 @@ export function Canvas() {
 				if (added.length === 0 && kept.length === current.size) return current;
 				return new Set([...kept, ...added]);
 			};
-			setShown(grow(visible, 400));
+			setShown(
+				grow(
+					visible.filter((id) => !direct.has(id)),
+					400,
+				),
+			);
 		});
 		return () => cancelAnimationFrame(frame);
 	});
@@ -712,8 +715,10 @@ export function Canvas() {
 						{roots.map((id) =>
 							live.has(id) ? (
 								<Fragment key={id}>
-									<Frame id={id} zoom={settled.zoom} {...frameEvents} />
-									{isResponsive(snapshot.nodes.get(id)) && <Frame id={id} zoom={settled.zoom} mobile {...frameEvents} />}
+									<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} {...frameEvents} />
+									{isResponsive(snapshot.nodes.get(id)) && (
+										<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} mobile {...frameEvents} />
+									)}
 								</Fragment>
 							) : (
 								shown.has(id) && (

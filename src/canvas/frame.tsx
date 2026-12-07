@@ -516,25 +516,25 @@ export const Frame = memo(function Frame({
 	onWheel,
 	onPan,
 	onMenu,
+	cover,
 	mobile = false,
 }: {
 	id: string;
 	zoom: number;
+	cover: boolean;
 	mobile?: boolean;
 	onWheel: (input: WheelInput) => void;
 	onPan: (input: PanInput) => void;
 	onMenu: (point: { x: number; y: number }) => void;
 }) {
 	const ref = useRef<HTMLIFrameElement>(null);
+	const observerRef = useRef<ResizeObserver | null>(null);
 	const [ready, setReady] = useState(false);
-	const [painted, setPainted] = useState(false);
+	const [painted, setPainted] = useState(!cover);
 	const [contentHeight, setContentHeight] = useState(0);
 	const [background, setBackground] = useState("");
 	const snapshot = useStore((state) => state.snapshot);
 	const assetVersions = useStore((state) => state.assetVersions);
-	const selected = useStore((state) => state.selected);
-	const selection = useStore((state) => state.selection);
-	const part = useStore((state) => state.part);
 	const project = useStore((state) => state.project);
 	const dataDir = useStore((state) => state.dataDir);
 	const select = useStore((state) => state.select);
@@ -549,8 +549,21 @@ export const Frame = memo(function Frame({
 	const root = snapshot.nodes.get(id);
 	const cursor = useStore((state) => Object.values(state.cursors).find((item) => item.root === id));
 	const agent = cursor && agentColors[cursor.slot % agentColors.length];
-	const moving = useStore((state) => state.moving);
+	const moving = useStore((state) => (state.moving?.base[id] ? state.moving : null));
 	const commenting = useComments((state) => state.active);
+	const content = contentSignature(snapshot, id, assetVersions);
+	const picked = useStore((state) => state.selection.includes(id));
+	const markKey = useStore((state) => {
+		let marks = "";
+		for (const item of state.selection) {
+			if (content.ids.has(item)) marks += marks ? `,${item}` : item;
+		}
+		const inner = state.selected && content.ids.has(state.selected) ? `${state.selected}:${state.part ?? ""}` : "";
+		return `${marks}#${inner}`;
+	});
+	const hasSelection = markKey !== "#";
+
+	useEffect(() => () => observerRef.current?.disconnect(), []);
 
 	useEffect(() => {
 		ref.current?.contentDocument?.documentElement?.toggleAttribute("data-commenting", commenting);
@@ -558,10 +571,17 @@ export const Frame = memo(function Frame({
 
 	useEffect(() => {
 		const html = ref.current?.contentDocument?.documentElement;
-		if (!ready || !html) return;
-		const timer = setTimeout(() => html.style.setProperty("--selection", `${2 / zoom}px`), 150);
-		return () => clearTimeout(timer);
-	}, [ready, zoom]);
+		if (!ready || !html || !hasSelection) return;
+		html.style.setProperty("--selection", `${2 / zoom}px`);
+	}, [ready, zoom, hasSelection]);
+
+	const syncBackground = () => {
+		const frame = ref.current;
+		const design = frame?.contentDocument?.getElementById("root")?.firstElementChild;
+		const color = design ? frame?.contentWindow?.getComputedStyle(design).backgroundColor ?? "" : "";
+		const next = color === "rgba(0, 0, 0, 0)" ? "" : color;
+		setBackground((current) => (current === next ? current : next));
+	};
 
 	useEffect(() => {
 		const html = ref.current?.contentDocument?.documentElement;
@@ -572,6 +592,7 @@ export const Frame = memo(function Frame({
 		html.toggleAttribute("data-screen", isFixed(root));
 		html.classList.toggle("dark", root.mode === "dark");
 		html.style.setProperty("--screen-w", `${mobile ? MOBILE_WIDTH : root.frame.width}px`);
+		syncBackground();
 	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height, root?.mode]);
 
 	useDesignCss((state) => state.version);
@@ -579,19 +600,22 @@ export const Frame = memo(function Frame({
 
 	useEffect(() => {
 		const design = ref.current?.contentDocument?.getElementById("design");
-		if (ready && design && css !== null && design.textContent !== css) design.textContent = css;
+		if (ready && design && css !== null && design.textContent !== css) {
+			design.textContent = css;
+			syncBackground();
+		}
 	}, [ready, css]);
 
-	const content = contentSignature(snapshot, id, assetVersions);
-	const marks = selection.filter((item) => content.ids.has(item));
-	const signature = `${content.text}#${marks.join()}#${selected && content.ids.has(selected) ? `${selected}:${part}` : ""}`;
+	const signature = `${content.text}#${markKey}`;
 
 	useEffect(() => {
 		const doc = ref.current?.contentDocument;
 		const mount = doc?.getElementById("root");
 		if (!ready || !doc || !mount || typing.current || css === null) return;
+		const { selected, selection, part } = useStore.getState();
 		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", versions: assetVersions, svg: false, depth: 0 });
 		mount.replaceChildren(...(element ? [element] : []));
+		syncBackground();
 		const frame = requestAnimationFrame(() => setPainted(true));
 		return () => cancelAnimationFrame(frame);
 	}, [ready, signature, id, dataDir, project?.path, css === null]);
@@ -728,12 +752,13 @@ export const Frame = memo(function Frame({
 				if (forwarded.defaultPrevented) event.preventDefault();
 			});
 		}
-		new view.ResizeObserver(() => setContentHeight(doc.getElementById("root")?.offsetHeight ?? 0)).observe(doc.body);
-		new view.MutationObserver(() => {
-			const design = doc.getElementById("root")?.firstElementChild;
-			const color = design ? view.getComputedStyle(design).backgroundColor : "";
-			setBackground(color === "rgba(0, 0, 0, 0)" ? "" : color);
-		}).observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+		observerRef.current?.disconnect();
+		const observer = new view.ResizeObserver(() => {
+			const next = doc.getElementById("root")?.offsetHeight ?? 0;
+			setContentHeight((current) => (current === next ? current : next));
+		});
+		observer.observe(doc.body);
+		observerRef.current = observer;
 		setReady(true);
 	}
 
@@ -755,7 +780,6 @@ export const Frame = memo(function Frame({
 	if (component) height = contentHeight || root.frame.height || 80;
 	if (mobile) height = shown;
 	const width = mobile ? MOBILE_WIDTH : frame.width;
-	const picked = selection.includes(id);
 	let ringColor = component ? "transparent" : "var(--frame-edge)";
 	if (picked) ringColor = "var(--primary)";
 	if (agent) ringColor = agent.css;
@@ -786,7 +810,7 @@ export const Frame = memo(function Frame({
 			style={{ left, top, width, height }}
 		>
 			<div
-				className={cn("absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "invisible")}
+				className={cn("absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "hidden")}
 				style={{ transform: "scale(calc(1 / var(--zoom)))", width: `calc(${width}px * var(--zoom))` }}
 			>
 				<button
@@ -832,7 +856,7 @@ export const Frame = memo(function Frame({
 				</div>
 			</div>
 			<div
-				className={cn("relative overflow-clip", !component && !background && "bg-white")}
+				className={cn("relative overflow-clip [contain:strict]", !component && !background && "bg-white")}
 				style={{
 					left: edge.left,
 					top: edge.top,
