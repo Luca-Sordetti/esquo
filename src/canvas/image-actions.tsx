@@ -8,6 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { useRetained } from "@/hooks/use-retained";
 import { api, errorMessage, type ImageAction } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { toNode } from "@/canvas/svg-html";
 
 const ASPECTS = {
 	"1:1": "aspect-square",
@@ -81,6 +82,41 @@ export async function editImage(action: ImageAction, aspect?: ImageAspect) {
 		toast.add({ title: action === "extend" ? `Extending to ${aspect}` : "Removing the background", description: "The image updates in about a minute." });
 	} catch (error) {
 		toast.add({ title: "Could not edit the image", description: errorMessage(error), type: "error" });
+	}
+}
+
+export async function vectorizeImage() {
+	const { project, snapshot } = useStore.getState();
+	const target = imageTarget();
+	const node = target && snapshot.nodes.get(target.id);
+	if (!project || !target || !node) return;
+	const parent = node.parent ? snapshot.nodes.get(node.parent) : undefined;
+	if (target.instance || node.tag !== "img" || !parent)
+		return toast.add({ title: "Could not vectorize", description: "Vectorize works on image layers outside components.", type: "error" });
+	const progress = toast.add({ title: "Vectorizing the image…", type: "loading", timeout: 0 });
+	try {
+		const svg = await api.vectorizeImage(project.id, target.source);
+		const vector = toNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement);
+		if (!vector) throw new Error("The traced SVG could not be read.");
+		const cover = /(^|\s)object-cover(\s|$)/.test(node.class);
+		const report = await api.applyOps(project.id, [
+			{ op: "delete", id: node.id },
+			{
+				op: "insert",
+				parent: parent.id,
+				index: parent.children.indexOf(node.id),
+				node: {
+					...vector,
+					id: node.id,
+					class: node.class,
+					attrs: { ...vector.attrs, preserveAspectRatio: cover ? "xMidYMid slice" : "xMidYMid meet" },
+				},
+			},
+		]);
+		if (report.failed.length > 0) throw new Error(report.failed[0].error);
+		toast.update(progress, { title: "Image vectorized", type: "success", timeout: 4000 });
+	} catch (error) {
+		toast.update(progress, { title: "Could not vectorize", description: errorMessage(error), type: "error", timeout: 6000 });
 	}
 }
 

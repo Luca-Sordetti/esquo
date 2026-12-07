@@ -193,6 +193,7 @@ export const api = {
 		invoke<string>("paste_asset", new Uint8Array(await data.arrayBuffer()), { headers: { project: projectId, extension, name, folder } }),
 	editImage: (projectId: string, source: string, action: ImageAction, aspect: string) =>
 		invoke<string[]>("edit_image", { projectId, source, action, aspect }),
+	vectorizeImage: (projectId: string, source: string) => invoke<string>("vectorize_image", { projectId, source }),
 	nativeEdit: (action: "cut" | "copy" | "paste") => invoke<void>("native_edit", { action }),
 	setAppIcon: (dark: boolean) => invoke<void>("set_app_icon", { dark }),
 	logError: (message: string) => invoke<void>("log_error", { message }),

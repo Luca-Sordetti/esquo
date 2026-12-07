@@ -23,7 +23,7 @@ import { useBrandDialog } from "@/canvas/brand";
 import { canvasCommands, type Vision, visions } from "@/canvas/canvas";
 import { toggleComments } from "@/canvas/comments";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
-import { editImage, IMAGE_ASPECTS, imageTarget } from "@/canvas/image-actions";
+import { editImage, IMAGE_ASPECTS, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { isFixed } from "@/canvas/frame";
 import { useBrowser } from "@/canvas/import-url";
 import { viewOnPhone } from "@/canvas/phone";
@@ -230,6 +230,7 @@ export function CommandPalette() {
 			const image = imageTarget();
 			add(image, { group: selected, label: "Remove image background", icon: <SparklesIcon />, run: () => editImage("remove-background") });
 			add(image, { group: selected, label: "Image variations…", icon: <SparklesIcon />, run: () => editImage("variations") });
+			add(image, { group: selected, label: "Vectorize image", icon: <SparklesIcon />, run: vectorizeImage });
 			for (const aspect of IMAGE_ASPECTS)
 				add(image, { group: selected, label: `Extend image to ${aspect}`, icon: <SparklesIcon />, run: () => editImage("extend", aspect) });
 			add(count > 0, { group: selected, label: "Delete", icon: <Trash2Icon />, shortcut: "⌫", run: deleteSelection });

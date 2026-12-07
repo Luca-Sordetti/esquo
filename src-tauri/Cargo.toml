@@ -39,6 +39,7 @@ qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 tauri-plugin-deep-link = "2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 percent-encoding = "2"
+vtracer = "1.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

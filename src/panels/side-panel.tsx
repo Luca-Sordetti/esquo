@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { toNode } from "@/canvas/svg-html";
-import { editImage, IMAGE_ASPECTS, imageTarget } from "@/canvas/image-actions";
+import { editImage, IMAGE_ASPECTS, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DesignSystemTab, PagesTab } from "@/panels/layers";
 import { FillControls } from "@/panels/fill";
@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -200,6 +201,7 @@ function ComputedStyles({ id, part, className, onChange }: { id: string; part: s
 }
 
 function Inspector() {
+	const [vectorizing, setVectorizing] = useState(false);
 	const selected = useStore((state) => state.selected);
 	const selection = useStore((state) => state.selection);
 	const part = useStore((state) => state.part);
@@ -438,6 +440,18 @@ function Inspector() {
 						</Button>
 						<Button variant="outline" size="sm" onClick={() => editImage("variations")}>
 							Variations…
+						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={vectorizing}
+							onClick={() => {
+								setVectorizing(true);
+								vectorizeImage().finally(() => setVectorizing(false));
+							}}
+						>
+							{vectorizing && <Spinner />}
+							Vectorize
 						</Button>
 						<DropdownMenu>
 							<DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>Extend…</DropdownMenuTrigger>

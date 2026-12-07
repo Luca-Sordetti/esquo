@@ -809,6 +809,50 @@ fn edit_image(
         .map_err(fail)
 }
 
+#[tauri::command(async)]
+fn vectorize_image(
+    paths: State<Paths>,
+    project_id: String,
+    source: String,
+) -> CommandResult<String> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    let assets = dir.join("assets").canonicalize().map_err(fail)?;
+    let input = dir.join(&source).canonicalize().map_err(fail)?;
+    if !source.starts_with("assets/") || !input.starts_with(&assets) {
+        return Err("Only images saved in the project can be vectorized".to_string());
+    }
+    let decoded = ::image::open(&input).map_err(fail)?;
+    let scaled = match decoded.width().max(decoded.height()) > 1024 {
+        true => decoded.resize(1024, 1024, ::image::imageops::FilterType::Triangle),
+        false => decoded,
+    }
+    .to_rgba8();
+    let (width, height) = scaled.dimensions();
+    let pixels = vtracer::ColorImage {
+        pixels: scaled.into_raw(),
+        width: width as usize,
+        height: height as usize,
+    };
+    let mut config = vtracer::Config::default();
+    config.simplify = Some(1.5);
+    let svg = config
+        .build()
+        .map_err(fail)?
+        .to_svg(&pixels)
+        .map_err(fail)?;
+    let body = svg
+        .split_once("<svg")
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map(|(_, body)| body)
+        .unwrap_or_default();
+    if body.matches("<path").count() > 3000 {
+        return Err("This image is too detailed to vectorize. It works best on logos, icons and flat illustrations.".to_string());
+    }
+    Ok(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\">{body}"
+    ))
+}
+
 #[derive(serde::Serialize)]
 struct FigmaImport {
     pages: usize,
@@ -1825,6 +1869,7 @@ pub fn run() {
             attach_bytes,
             paste_asset,
             edit_image,
+            vectorize_image,
             search_icons,
             import_figma,
             browser_open,

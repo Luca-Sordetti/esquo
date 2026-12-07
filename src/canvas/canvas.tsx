@@ -25,7 +25,7 @@ import { PeerCursors, peerColor, type Presence, useCollab } from "@/canvas/colla
 import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
 import { Redlines } from "@/canvas/redlines";
-import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget } from "@/canvas/image-actions";
+import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { ImageIcon } from "@/components/icons";
 import { bitmapLayer } from "@/canvas/bitmaps";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
@@ -374,18 +374,15 @@ export function Canvas() {
 		const next = typeof change === "function" ? change(view.current) : change;
 		if (next === view.current) return;
 		const worldEl = world.current;
-		if (worldEl) {
-			if (!("moving" in worldEl.dataset)) worldEl.dataset.moving = "";
-			if (next.zoom !== view.current.zoom) {
-				const visible = visibleFrames(next);
-				const now = performance.now();
-				const gap = now - zoomed.current;
-				zoomed.current = now;
-				slow.current = gap > 19 && gap < 200 ? slow.current + 1 : 0;
-				if (slow.current >= 2 || (gap > 24 && gap < 200)) heavy.current = Math.max(heavy.current, view.current.zoom * 1.2);
-				if (visible >= 6 || (visible > 0 && next.zoom <= heavy.current)) worldEl.dataset.zooming = "";
-				else if (visible === 0 && "zooming" in worldEl.dataset) delete worldEl.dataset.zooming;
-			}
+		if (worldEl && next.zoom !== view.current.zoom) {
+			const visible = visibleFrames(next);
+			const now = performance.now();
+			const gap = now - zoomed.current;
+			zoomed.current = now;
+			slow.current = gap > 22 && gap < 200 ? slow.current + 1 : 0;
+			if (slow.current >= 2 && visible >= 6 && next.zoom <= 0.6) heavy.current = Math.min(0.6, Math.max(heavy.current, view.current.zoom * 1.15));
+			if (visible >= 6 && next.zoom <= heavy.current) worldEl.dataset.zooming = "";
+			else if ((visible < 6 || next.zoom > 0.6) && "zooming" in worldEl.dataset) delete worldEl.dataset.zooming;
 		}
 		interacting.current = true;
 		bitmapLayer.setInteracting(true);
@@ -398,7 +395,6 @@ export function Canvas() {
 			bitmapLayer.setInteracting(false);
 			spriteLayer.setInteracting(false);
 			if (world.current) {
-				delete world.current.dataset.moving;
 				const wasZooming = "zooming" in world.current.dataset;
 				if (wasZooming) delete world.current.dataset.zooming;
 				if (painted.current.cssZoom !== view.current.zoom) {
@@ -443,6 +439,7 @@ export function Canvas() {
 		queueSharpen.current = sharpen;
 		const ignored = (node: Node) =>
 			node === world.current ||
+			node === framesRef.current ||
 			node === gridRef.current ||
 			node === percent.current ||
 			node.parentNode === percent.current ||
@@ -716,11 +713,25 @@ export function Canvas() {
 	const onFramePainted = useRef(() => {});
 	onFramePainted.current = () => syncBitmapLayer(view.current);
 	const [frameEvents] = useState(() => ({
-		onWheel: (input: WheelInput) => wheel.current(input),
+		onWheel: (input: WheelInput) => {
+			setMenu((current) => (current.open ? { ...current, open: false } : current));
+			wheel.current(input);
+		},
 		onPan: (input: PanInput) => pan.current(input),
 		onMenu: (point: { x: number; y: number }) => setMenu({ open: true, ...point }),
 		onPainted: () => onFramePainted.current(),
 	}));
+
+	useEffect(() => {
+		if (!menu.open) return;
+		const close = () => setMenu((current) => ({ ...current, open: false }));
+		const stop = useStore.subscribe((state, previous) => state.selection !== previous.selection && close());
+		window.addEventListener("blur", close);
+		return () => {
+			stop();
+			window.removeEventListener("blur", close);
+		};
+	}, [menu.open]);
 
 	useEffect(() => {
 		const element = ref.current;
@@ -732,6 +743,7 @@ export function Canvas() {
 				if (!event.ctrlKey && !event.metaKey) panel.querySelector("[data-scroll-area]")?.scrollBy(event.deltaX, event.deltaY);
 				return;
 			}
+			setMenu((current) => (current.open ? { ...current, open: false } : current));
 			wheel.current({
 				deltaX: event.deltaX,
 				deltaY: event.deltaY,
@@ -978,11 +990,7 @@ export function Canvas() {
 			<div className="pointer-events-none absolute inset-0 isolate z-0" style={{ filter: visions[vision].filter }}>
 				<canvas ref={spriteLayer.attach} className="absolute inset-0 size-full" />
 				<canvas ref={bitmapLayer.attach} className="absolute inset-0 size-full" />
-				<div
-					ref={world}
-					data-world
-					className="pointer-events-none absolute top-0 left-0 origin-top-left data-moving:[&_iframe]:pointer-events-none data-zooming:will-change-transform"
-				>
+				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
 					<div className="pointer-events-auto">
 						<div ref={framesRef} data-frames className="data-lod:pointer-events-none data-lod:invisible">
 							{mounted.map((id) =>
@@ -1163,6 +1171,7 @@ export function Canvas() {
 										<DropdownMenuSubContent className="w-48">
 											<DropdownMenuItem onClick={() => editImage("remove-background")}>Remove background</DropdownMenuItem>
 											<DropdownMenuItem onClick={() => editImage("variations")}>Variations…</DropdownMenuItem>
+											<DropdownMenuItem onClick={vectorizeImage}>Vectorize</DropdownMenuItem>
 											<DropdownMenuSeparator />
 											<DropdownMenuGroup>
 												<DropdownMenuLabel>Extend to</DropdownMenuLabel>
