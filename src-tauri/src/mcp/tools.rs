@@ -219,6 +219,16 @@ pub fn definitions() -> Value {
             "annotations": { "readOnlyHint": true }
         },
         {
+            "name": "comments",
+            "description": "The user's comment threads pinned on layers of the canvas. action list: the open threads (id, layer id, messages). reply: answer a thread (`id`, `text`). resolve: close a thread you addressed (`id`, optional closing `text`). ask: open a thread on a layer (`node`, `text`) to ask the user a question about it instead of guessing; their answer comes back in a later message.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["list", "reply", "resolve", "ask"] },
+                "id": { "type": "string", "description": "A thread id" },
+                "node": { "type": "string", "description": "A layer id, for ask" },
+                "text": { "type": "string" }
+            }, "required": ["action"] }
+        },
+        {
             "name": "export",
             "description": "Export a root as a standalone HTML file and return its path.",
             "inputSchema": { "type": "object", "properties": { "id": { "type": "string" }, "format": { "type": "string", "enum": ["html"] } }, "required": ["id"] }
@@ -433,6 +443,85 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                 )?,
             };
             Ok(vec![text(output)])
+        }
+        "comments" => {
+            let path = Projects::dir(&paths.data, &turn.project_id)?.join("comments.json");
+            let mut list: Vec<Value> = crate::read_json(&path).unwrap_or_default();
+            let action = required(args, "action")?;
+            if action == "list" {
+                let open: Vec<Value> = list
+                    .iter()
+                    .filter(|comment| comment["resolved"] != true)
+                    .map(|comment| {
+                        let thread: Vec<Value> = std::iter::once(comment)
+                            .chain(comment["replies"].as_array().into_iter().flatten())
+                            .map(|message| {
+                                let body: String = message["parts"]
+                                    .as_array()
+                                    .into_iter()
+                                    .flatten()
+                                    .map(|part| match part["type"].as_str() {
+                                        Some("text") => part["text"].as_str().unwrap_or_default().to_string(),
+                                        _ => format!("[{}: {} ({})]", part["kind"].as_str().unwrap_or("chip"), part["name"].as_str().unwrap_or_default(), part["id"].as_str().unwrap_or_default()),
+                                    })
+                                    .collect();
+                                json!({ "author": message["author"].as_str().unwrap_or("user"), "text": body.trim() })
+                            })
+                            .collect();
+                        json!({ "id": comment["id"], "layer": comment["node"], "mobile": comment["mobile"], "thread": thread })
+                    })
+                    .collect();
+                return Ok(vec![text(match open.is_empty() {
+                    true => "No open comment threads.".to_string(),
+                    false => serde_json::to_string_pretty(&open)?,
+                })]);
+            }
+            let created = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_millis() as u64;
+            let message = args["text"]
+                .as_str()
+                .map(str::trim)
+                .filter(|message| !message.is_empty());
+            let reply = message.map(|message| {
+                json!({ "id": uuid::Uuid::new_v4().to_string(), "author": "agent", "parts": [{ "type": "text", "text": message }], "created": created })
+            });
+            if action == "ask" {
+                let node = required(args, "node")?;
+                let root = project()?
+                    .document
+                    .roots_of(&[node.to_string()])
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| anyhow!("No layer `{node}`"))?;
+                let reply = reply.ok_or_else(|| anyhow!("Missing `text`"))?;
+                list.push(json!({ "id": reply["id"], "root": root, "node": node, "mobile": false, "dx": 0, "dy": 0, "parts": reply["parts"], "created": created, "author": "agent", "unseen": true }));
+            } else {
+                let id = required(args, "id")?;
+                let comment = list
+                    .iter_mut()
+                    .find(|comment| comment["id"] == id)
+                    .ok_or_else(|| anyhow!("No comment thread `{id}`"))?;
+                match (action, reply) {
+                    ("reply", None) => bail!("Missing `text`"),
+                    ("reply" | "resolve", reply) => {
+                        if let Some(reply) = reply {
+                            match comment["replies"].as_array_mut() {
+                                Some(replies) => replies.push(reply),
+                                None => comment["replies"] = json!([reply]),
+                            }
+                        }
+                        if action == "resolve" {
+                            comment["resolved"] = json!(true);
+                        }
+                        comment["unseen"] = json!(true);
+                    }
+                    _ => bail!("Unknown action `{action}`"),
+                }
+            }
+            crate::write_json(&path, &list)?;
+            let _ = app.emit("comments-changed", json!({ "project": turn.project_id }));
+            Ok(vec![text("Done.")])
         }
         "view_frame" => {
             let id = required(args, "id")?;

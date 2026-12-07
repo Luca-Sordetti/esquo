@@ -211,8 +211,9 @@ async function runAgent(
 	}
 }
 
-export async function send(parts: Part[]) {
-	const { project, chat, models, snapshot, page: activePage } = useStore.getState();
+export async function send(parts: Part[], target?: Chat) {
+	const { project, models, snapshot, page: activePage, ...state } = useStore.getState();
+	const chat = target ?? state.chat;
 	if (!project || isRunning(chat)) return;
 	const prompt = promptText(parts);
 	if (!prompt) return;
@@ -238,7 +239,7 @@ export async function send(parts: Part[]) {
 	const next: Chat = {
 		...chat,
 		title:
-			chat.turns.length === 0
+			chat.turns.length === 0 && !target
 				? parts
 						.map((part) => (part.type === "text" ? part.text : part.name))
 						.join(" ")
@@ -251,7 +252,7 @@ export async function send(parts: Part[]) {
 	};
 	const entry = { projectId: project.id, chat: next };
 	liveChats.set(next.id, entry);
-	useStore.setState({ chat: next });
+	if (!target || useStore.getState().chat.id === next.id) useStore.setState({ chat: next });
 	await Promise.all([api.saveChat(project.id, next), api.createCheckpoint(project.id, turn.id, prompt)]).catch(() => undefined);
 	const base =
 		selection.length > 0

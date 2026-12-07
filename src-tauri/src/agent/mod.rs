@@ -153,6 +153,7 @@ pub fn tool_detail(name: &str, input: &Value) -> String {
             })
             .unwrap_or_default(),
         "get_document" | "export" | "read_memory" | "view_reference" => text("id"),
+        "comments" => text("action"),
         "codebase_tree" | "read_code" => text("path"),
         "WebFetch" => text("url"),
         "WebSearch" => text("query"),
@@ -256,7 +257,7 @@ Style every interactive state (hover, active, selected, focus) as a pair of back
 Final message: the user watches the canvas live, so do not recap changes. End with one short sentence or nothing.
 
 Replies render as Markdown in a narrow panel. These fenced blocks with JSON bodies render as interactive UI; use them instead of long prose: \
-```choices [\"Option A\", \"Option B\"] for two to four directions or questions the user can click to answer; \
+```choices [\"Option A\", \"Option B\"] right after every question or proposal you end with: two to four short likely answers the user can click (they can still type their own); \
 ```palette [{\"name\":\"Ink\",\"hex\":\"#111111\",\"role\":\"text\"}] to show colors you chose; \
 ```plan [{\"title\":\"Hero\",\"status\":\"done\"}] for multi-step work (status done, active or todo).";
 

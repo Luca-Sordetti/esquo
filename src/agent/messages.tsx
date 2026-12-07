@@ -5,6 +5,7 @@ import {
 	FolderTreeIcon,
 	GlobeIcon,
 	LocateFixedIcon,
+	MessageSquarePlusIcon,
 	EyeIcon,
 	ImageIcon,
 	PaletteIcon,
@@ -39,6 +40,7 @@ const tools: Record<string, { icon: ComponentType<{ className?: string }>; label
 	codebase_tree: { icon: FolderTreeIcon, label: "Explored the code" },
 	read_code: { icon: FileCodeIcon, label: "Read code" },
 	export: { icon: DownloadIcon, label: "Exported" },
+	comments: { icon: MessageSquarePlusIcon, label: "Handled comments" },
 	delegate: { icon: UsersIcon, label: "Briefed the agents" },
 	WebFetch: { icon: GlobeIcon, label: "Opened a page" },
 	WebSearch: { icon: SearchIcon, label: "Searched the web" },
@@ -73,6 +75,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 	const work = steps.filter(({ step }) => step.kind === "tool" || step.kind === "thinking");
 	const replies = steps.filter(({ step }) => step.kind === "text" || step.kind === "error" || step.kind === "steer");
 	const thinking = turn.runs.filter((run) => run.liveThinking);
+	const expandable = work.length > 0 || thinking.length > 0;
 	const lastTool = work.findLast(({ step }) => step.kind === "tool");
 	const status = thinking.length > 0 || !lastTool ? "Thinking" : (tools[lastTool.step.name ?? ""]?.label ?? "Working");
 	const agent = (run: Run) =>
@@ -118,9 +121,10 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 						<div className="flex min-w-0 items-center gap-1.5">
 							<button
 								type="button"
-								aria-expanded={open}
+								aria-expanded={expandable ? open : undefined}
+								disabled={!expandable}
 								onClick={() => setOpen(!open)}
-								className="flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
+								className="flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors enabled:hover:text-foreground"
 							>
 								{multiple && (
 									<span className="flex -space-x-1">
@@ -146,9 +150,7 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 								) : (
 									<span>{multiple ? `${turn.runs.length} agents worked for ${duration}` : `Worked for ${duration}`}</span>
 								)}
-								{(work.length > 0 || thinking.length > 0) && (
-									<ChevronRightIcon className={cn("size-3 transition-transform duration-200", open && "rotate-90")} />
-								)}
+								{expandable && <ChevronRightIcon className={cn("size-3 transition-transform duration-200", open && "rotate-90")} />}
 							</button>
 							{turn.runs
 								.filter((run) => run.running)
@@ -198,7 +200,12 @@ const TurnView = memo(function TurnView({ turn, distant, restorable }: { turn: T
 								</Tooltip>
 							)}
 						</div>
-						<div className={cn("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+						<div
+							className={cn(
+								"grid transition-[grid-template-rows] duration-200 ease-out",
+								open && expandable ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+							)}
+						>
 							<div className="overflow-hidden">
 								<div className="mt-2 ml-1.5 flex flex-col gap-1.5 border-l pl-3">
 									{work.map(({ step, run }) => {

@@ -1,10 +1,11 @@
 import { ArrowRightIcon } from "lucide-react";
 import { CircleIcon, LoaderIcon } from "@/components/icons";
 import { CheckIcon } from "@/components/icons";
-import { memo } from "react";
+import { memo, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { isRunning, send } from "@/agent/chat";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ const blocks = ["choices", "palette", "plan"];
 
 function Choices({ items }: { items: string[] }) {
 	const running = useStore((state) => isRunning(state.chat));
+	const [custom, setCustom] = useState("");
 	return (
 		<div className="my-2 flex flex-col gap-1.5">
 			{items.map((item) => (
@@ -30,6 +32,27 @@ function Choices({ items }: { items: string[] }) {
 					<ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover/choice:translate-x-0.5" />
 				</button>
 			))}
+			<form
+				className="flex items-center gap-2 rounded-lg border bg-card py-1 pr-1 pl-3"
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (!custom.trim()) return;
+					send([{ type: "text", text: custom.trim() }]);
+					setCustom("");
+				}}
+			>
+				<input
+					value={custom}
+					onChange={(event) => setCustom(event.target.value)}
+					disabled={running}
+					placeholder="Something else…"
+					aria-label="Your own answer"
+					className="min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
+				/>
+				<Button type="submit" variant="ghost" size="icon-xs" aria-label="Send answer" disabled={running || !custom.trim()}>
+					<ArrowRightIcon />
+				</Button>
+			</form>
 		</div>
 	);
 }
