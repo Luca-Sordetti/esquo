@@ -15,10 +15,7 @@ export function Truncated({ text, className }: { text: string; className?: strin
 
 	return (
 		<Tooltip disabled={!clipped}>
-			<TooltipTrigger
-				delay={400}
-				render={<span ref={ref} onPointerEnter={check} onFocus={check} className={cn("min-w-0 truncate", className)} />}
-			>
+			<TooltipTrigger delay={400} render={<span ref={ref} onPointerEnter={check} onFocus={check} className={cn("min-w-0 truncate", className)} />}>
 				{text}
 			</TooltipTrigger>
 			<TooltipContent className="max-w-sm break-words">{text}</TooltipContent>

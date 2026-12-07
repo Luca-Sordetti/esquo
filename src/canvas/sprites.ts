@@ -481,7 +481,7 @@ function draw() {
 			const parentHit = !chunk?.canvas ? findParent(cx, cy) : null;
 			if (!chunk) {
 				if (state.zooming && parentHit) {
-					incomplete = true;
+					// Reuse cached parent chunk while zooming; exact depth builds once zoom settles.
 				} else if (!worked || performance.now() < deadline) {
 					const left = cx * span;
 					const top = cy * span;
@@ -506,7 +506,7 @@ function draw() {
 				}
 			} else if (!chunk.complete) {
 				if (state.zooming && parentHit) {
-					incomplete = true;
+					// Reuse cached parent chunk while zooming.
 				} else if (!worked || performance.now() < deadline) {
 					worked = true;
 					if (!stepBuild(chunk, deadline)) incomplete = true;

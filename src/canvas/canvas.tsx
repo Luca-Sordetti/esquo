@@ -607,12 +607,7 @@ export function Canvas() {
 				if (added.length === 0 && kept.length === current.size) return current;
 				return new Set([...kept, ...added]);
 			};
-			setShown(
-				grow(
-					lod ? [] : visible.filter((id) => !direct.has(id)),
-					400,
-				),
-			);
+			setShown(grow(lod ? [] : visible.filter((id) => !direct.has(id)), 400));
 			syncBitmapLayer(view.current);
 		});
 		return () => cancelAnimationFrame(frame);
