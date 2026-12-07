@@ -49,16 +49,18 @@ fn user_servers() -> Vec<String> {
         .get("profiles")
         .and_then(|profiles| profiles.as_table())
         .into_iter()
-        .flat_map(|profiles| profiles.values());
-    let mut names: Vec<String> = std::iter::once(&toml::Value::Table(config.clone()))
+        .flatten()
+        .map(|(name, profile)| (format!("profiles.{name}."), profile));
+    std::iter::once((String::new(), &toml::Value::Table(config.clone())))
         .chain(profiles)
-        .filter_map(|scope| scope.get("mcp_servers")?.as_table())
-        .flat_map(|servers| servers.keys().cloned())
-        .filter(|name| name != "canvas")
-        .collect();
-    names.sort();
-    names.dedup();
-    names
+        .filter_map(|(scope, table)| Some((scope, table.get("mcp_servers")?.as_table()?)))
+        .flat_map(|(scope, servers)| {
+            servers
+                .keys()
+                .filter(|name| *name != "canvas" && !name.contains('.'))
+                .map(move |name| format!("{scope}mcp_servers.{name}.enabled=false"))
+        })
+        .collect()
 }
 
 pub fn configure(command: &mut Command, launch: Launch) -> (String, Session) {
@@ -75,11 +77,9 @@ pub fn configure(command: &mut Command, launch: Launch) -> (String, Session) {
             .iter()
             .map(|feature| format!("features.{feature}=false")),
     );
-    config.extend(
-        user_servers()
-            .iter()
-            .map(|name| format!("mcp_servers.{}.enabled=false", toml(name))),
-    );
+    if launch.isolate {
+        config.extend(user_servers());
+    }
     if let Some(model) = launch.model {
         config.push(format!("model={}", toml(model)));
     }

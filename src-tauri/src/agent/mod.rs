@@ -185,6 +185,7 @@ pub struct Agent {
     turns: Mutex<HashMap<String, Turn>>,
 }
 
+#[derive(Clone)]
 pub struct Launch<'a> {
     pub exe: String,
     pub relay: [String; 4],
@@ -194,6 +195,7 @@ pub struct Launch<'a> {
     pub resume: Option<&'a str>,
     pub prompt: String,
     pub media: Vec<PathBuf>,
+    pub isolate: bool,
 }
 
 pub const IMAGE_TYPES: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
@@ -862,6 +864,7 @@ impl Agent {
                     resume: request.resume.as_deref(),
                     prompt,
                     media,
+                    isolate: true,
                 };
                 run(
                     &binary,
@@ -914,6 +917,10 @@ async fn run(
     #[cfg(windows)]
     child.creation_flags(0x0800_0000);
     let mut codex = None;
+    let retry = (matches!(provider, Provider::Codex) && launch.isolate).then(|| Launch {
+        isolate: false,
+        ..launch.clone()
+    });
     let prompt = match provider {
         Provider::Claude => claude::configure(&mut child, launch),
         Provider::Codex => {
@@ -1024,6 +1031,12 @@ async fn run(
             })
             .last()
             .unwrap_or("no details");
+        if let Some(launch) = retry.filter(|_| detail.contains("mcp_servers")) {
+            return Box::pin(run(
+                binary, workspace, provider, launch, events, streamer, cancel, steering,
+            ))
+            .await;
+        }
         bail!("{} stopped with {status}: {detail}", provider.binary_name());
     }
     Ok(())
