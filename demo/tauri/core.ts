@@ -1,13 +1,12 @@
 import * as Y from "yjs";
 import { views } from "@/canvas/canvas";
 import { toast } from "@/components/ui/toast";
+import { chat } from "../chat";
 import type { ModelOption, ProjectMeta, Provider, ProviderStatus, Settings } from "@/lib/api";
-
-type ChatSummary = { id: string; title: string; updated: number };
 
 const projectPath = "/Demo/Acme website.esquo";
 const projectUrl = `${import.meta.env.BASE_URL}project`;
-const manifest: Promise<{ id: string; name: string; chats: ChatSummary[] }> = fetch(`${projectUrl}/project.json`).then((response) => response.json());
+const manifest: Promise<{ id: string; name: string }> = fetch(`${projectUrl}/project.json`).then((response) => response.json());
 
 export class Channel<T> {
 	onmessage: (message: T) => void = () => {};
@@ -89,8 +88,8 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
 		if (start) views.set(id as string, { zoom, x: 80 - start.x * zoom, y: 80 - start.y * zoom });
 		return state;
 	},
-	list_chats: () => manifest.then(({ chats }) => chats),
-	load_chat: ({ id }) => fetch(`${projectUrl}/chats/${id}.json`).then((response) => response.json()),
+	list_chats: () => [{ id: chat.id, title: chat.title, updated: chat.updated }],
+	load_chat: () => structuredClone(chat),
 	voice_available: () => false,
 	undo: () => false,
 	log_error: ({ message }) => console.error(message),

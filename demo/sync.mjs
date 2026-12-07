@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Y from "yjs";
@@ -17,20 +17,11 @@ for (let cursor = 0; cursor + 4 <= log.length;) {
 }
 
 rmSync(out, { recursive: true, force: true });
-mkdirSync(join(out, "chats"), { recursive: true });
+mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "state.bin"), Y.encodeStateAsUpdate(doc));
 cpSync(join(source, "preview.json"), join(out, "preview.json"));
 if (existsSync(join(source, "assets"))) cpSync(join(source, "assets"), join(out, "assets"), { recursive: true });
 
-const chats = readdirSync(join(source, "chats"))
-	.filter((file) => file.endsWith(".json"))
-	.map((file) => {
-		const chat = { ...JSON.parse(readFileSync(join(source, "chats", file), "utf8")), resume: {} };
-		writeFileSync(join(out, "chats", file), JSON.stringify(chat));
-		return { id: chat.id, title: chat.title, updated: chat.updated };
-	})
-	.sort((a, b) => b.updated - a.updated);
-
 const { id, name } = JSON.parse(readFileSync(join(source, "project.json"), "utf8"));
-writeFileSync(join(out, "project.json"), JSON.stringify({ id, name, chats }));
-console.log(`Synced ${name}: ${chats.length} chats, ${readFileSync(join(out, "state.bin")).length} bytes of state`);
+writeFileSync(join(out, "project.json"), JSON.stringify({ id, name }));
+console.log(`Synced ${name}: ${readFileSync(join(out, "state.bin")).length} bytes of state`);
