@@ -924,6 +924,7 @@ const fr: Record<string, string> = {
 	"Flip vertical": "Retourner verticalement",
 	"Rotate 90°": "Pivoter de 90°",
 	"Could not transform the selection": "Impossible de transformer la sélection",
+	"Could not duplicate the frame": "Impossible de dupliquer le cadre",
 	Examples: "Exemples",
 	"Example prompts": "Exemples de prompts",
 	"Pick one to fill the prompt, then edit it before sending.": "Choisissez-en un pour remplir le prompt, puis modifiez-le avant l’envoi.",

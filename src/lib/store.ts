@@ -83,6 +83,7 @@ type State = {
 	selected: string | null;
 	selection: string[];
 	moving: { base: Record<string, { x: number; y: number }>; dx: number; dy: number } | null;
+	ghost: { x: number; y: number; width: number; height: number }[] | null;
 	part: string | null;
 	page: string | null;
 	reveal: { id: string; at: number } | null;
@@ -247,6 +248,7 @@ export const useStore = create<State>((set, get) => ({
 	selected: null,
 	selection: [],
 	moving: null,
+	ghost: null,
 	part: null,
 	page: null,
 	reveal: null,

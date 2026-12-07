@@ -273,11 +273,17 @@ export function Canvas() {
 		};
 		window.addEventListener("pointermove", track);
 		return () => {
+		pointer.toWorld = (clientX: number, clientY: number) => {
+			const rect = canvasRect.current;
+			const { x, y, zoom } = view.current;
+			return { x: (clientX - rect.left - x) / zoom, y: (clientY - rect.top - y) / zoom };
+		};
 			window.removeEventListener("pointermove", track);
 			pointer.at = null;
 			pointer.toClient = null;
 		};
 	}, []);
+			pointer.toWorld = null;
 
 	useEffect(() => {
 		let last = "";
@@ -530,6 +536,7 @@ export function Canvas() {
 			} else {
 				designs.push(id);
 				const node = snapshot.nodes.get(id);
+	const ghost = useStore((state) => state.ghost);
 				const frame = node?.frame;
 				if (node && frame) {
 					const resp = isResponsive(node);
@@ -1056,6 +1063,13 @@ export function Canvas() {
 				<div
 					data-marquee
 					className="pointer-events-none absolute border border-primary bg-primary/10"
+						{ghost?.map((box, index) => (
+							<div
+								key={index}
+								className="pointer-events-none absolute rounded-[calc(4px/var(--zoom))] bg-primary/10 shadow-[0_0_0_calc(1.5px/var(--zoom))_var(--primary)]"
+								style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+							/>
+						))}
 					style={{
 						left: Math.min(marquee.x, marquee.toX),
 						top: Math.min(marquee.y, marquee.toY),

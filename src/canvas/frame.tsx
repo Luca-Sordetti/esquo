@@ -17,7 +17,7 @@ import { consistency } from "@/canvas/consistency";
 import { toVector } from "@/canvas/vector";
 import { attachShaders, freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
 import { api, errorMessage, type Op } from "@/lib/api";
-import { type Override, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
+import { type Override, pageOf, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 
@@ -34,7 +34,8 @@ export const pointer: {
 	client: { x: number; y: number } | null;
 	at: (() => { x: number; y: number }) | null;
 	toClient: ((worldX: number, worldY: number) => { x: number; y: number }) | null;
-} = { client: null, at: null, toClient: null };
+	toWorld: ((clientX: number, clientY: number) => { x: number; y: number }) | null;
+} = { client: null, at: null, toClient: null, toWorld: null };
 
 export function isResponsive(node: { kind?: string; frame?: { width: number } } | undefined) {
 	return node?.kind === "screen" && (node.frame?.width ?? 0) >= 1024;
@@ -153,20 +154,77 @@ export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zo
 		}),
 	);
 	const base = Object.fromEntries([...frames].map(([other, box]) => [other, { x: box.x, y: box.y }]));
+	const outlines = [...frames].map(([other, box]) => {
+		const node = latest.nodes.get(other);
+		const shown = document.querySelector<HTMLElement>(`[data-frame="${other}"]`)?.offsetHeight;
+		const mobile = document.querySelector<HTMLElement>(`[data-mobile="${other}"]`)?.offsetHeight ?? MOBILE_HEIGHT;
+		return { x: box.x, y: box.y, width: canvasWidth(node), height: Math.max(shown || box.height, isResponsive(node) ? mobile : 0) };
+	});
+	const toWorld = (x: number, y: number) => pointer.toWorld?.(x, y) ?? { x: x / zoom, y: y / zoom };
+	const origin = toWorld(start.x, start.y);
 	let moved = false;
+	let copy = false;
+	let last = start;
+	let shown = "";
+	let frame = 0;
+	const offset = () => {
+		const current = toWorld(last.x, last.y);
+		return { dx: current.x - origin.x, dy: current.y - origin.y };
+	};
+	const show = () => {
+		const { dx, dy } = offset();
+		const state = `${copy}:${dx}:${dy}`;
+		if (state === shown) return;
+		shown = state;
+		if (copy) useStore.setState({ moving: null, ghost: outlines.map((box) => ({ ...box, x: box.x + dx, y: box.y + dy })) });
+		else useStore.setState({ moving: { base, dx, dy }, ghost: null });
+	};
+	const follow = () => {
+		show();
+		frame = requestAnimationFrame(follow);
+	};
+	const key = (next: KeyboardEvent) => {
+		if (next.key !== "Alt") return;
+		copy = next.altKey;
+		if (moved) show();
+	};
 	handle.setPointerCapture(event.pointerId);
 	const move = (next: PointerEvent) => {
-		moved ||= Math.hypot(next.clientX - start.x, next.clientY - start.y) > 3;
-		if (moved) useStore.setState({ moving: { base, dx: (next.clientX - start.x) / zoom, dy: (next.clientY - start.y) / zoom } });
+		last = { x: next.clientX, y: next.clientY };
+		copy = next.altKey;
+		if (!moved && Math.hypot(next.clientX - start.x, next.clientY - start.y) > 3) {
+			moved = true;
+			follow();
+		}
 	};
 	const up = async (next: PointerEvent) => {
 		handle.removeEventListener("pointermove", move);
 		handle.removeEventListener("pointerup", up);
+		window.removeEventListener("keydown", key);
+		window.removeEventListener("keyup", key);
+		cancelAnimationFrame(frame);
 		if (!moved) return select(id, null, next.shiftKey || next.metaKey);
-		const dx = Math.round((next.clientX - start.x) / zoom);
-		const dy = Math.round((next.clientY - start.y) / zoom);
-		const { project } = useStore.getState();
-		if (!project || (dx === 0 && dy === 0)) return useStore.setState({ moving: null });
+		last = { x: next.clientX, y: next.clientY };
+		const dx = Math.round(offset().dx);
+		const dy = Math.round(offset().dy);
+		const { project, page } = useStore.getState();
+		if (!project || (dx === 0 && dy === 0)) return useStore.setState({ moving: null, ghost: null });
+		if (next.altKey) {
+			const boxes = [...frames.values()];
+			const left = Math.min(...boxes.map((box) => box.x));
+			const top = Math.min(...boxes.map((box) => box.y));
+			const right = Math.max(...boxes.map((box) => box.x + box.width));
+			const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+			const copies = await api
+				.pasteFrames(project.id, [...frames.keys()], project.id, page ?? pageOf(latest, id), [(left + right) / 2 + dx, (top + bottom) / 2 + dy])
+				.catch((error) => {
+					toast.add({ title: t("Could not duplicate the frame"), description: errorMessage(error), type: "error" });
+					return [];
+				});
+			useStore.setState({ ghost: null });
+			if (copies.length > 0) useStore.getState().selectMany(copies);
+			return;
+		}
 		const report = await api
 			.applyOps(
 				project.id,
@@ -178,6 +236,8 @@ export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zo
 	};
 	handle.addEventListener("pointermove", move);
 	handle.addEventListener("pointerup", up);
+	window.addEventListener("keydown", key);
+	window.addEventListener("keyup", key);
 }
 
 type Row = { label: string; value: string; swatch?: string; title?: string };
