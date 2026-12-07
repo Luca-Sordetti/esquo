@@ -13,7 +13,7 @@ import {
 	PresentationIcon,
 	SmartphoneIcon,
 } from "@/components/icons";
-import { ArrowUpIcon, ChevronDownIcon, PaletteIcon, PenToolIcon, PlusIcon, ScanIcon, Trash2Icon, XIcon } from "@/components/icons";
+import { ArrowUpIcon, ChevronDownIcon, PaletteIcon, PenToolIcon, PlusIcon, ScanIcon, SparklesIcon, Trash2Icon, XIcon } from "@/components/icons";
 import { applyBrand, BrandDialog, type BrandKit } from "@/canvas/brand";
 import { importFigma, pickFigmaFile } from "@/canvas/actions";
 import { useCallback, useEffect, useState } from "react";
@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -65,11 +65,61 @@ type Edit = { kind: "create"; location: string } | { kind: "edit"; project: Proj
 const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
 
 const kinds = [
-	{ id: "Landing page", label: t("Landing page"), placeholder: t("Describe the landing page…"), icon: LayoutTemplateIcon },
-	{ id: "Mobile app", label: t("Mobile app"), placeholder: t("Describe the mobile app…"), icon: SmartphoneIcon },
-	{ id: "Web app", label: t("Web app"), placeholder: t("Describe the web app…"), icon: MonitorIcon },
-	{ id: "Dashboard", label: t("Dashboard"), placeholder: t("Describe the dashboard…"), icon: LayoutDashboardIcon },
-	{ id: "Slides", label: t("Slides"), placeholder: t("Describe the slides…"), icon: PresentationIcon },
+	{
+		id: "Landing page",
+		label: t("Landing page"),
+		placeholder: t("Describe the landing page…"),
+		icon: LayoutTemplateIcon,
+		examples: [
+			t("A landing page for a coffee subscription, warm and editorial"),
+			t("A launch page for an AI note-taking app with pricing and FAQ"),
+			t("A portfolio for an architecture studio with large photos"),
+		],
+	},
+	{
+		id: "Mobile app",
+		label: t("Mobile app"),
+		placeholder: t("Describe the mobile app…"),
+		icon: SmartphoneIcon,
+		examples: [
+			t("A three-screen onboarding for a meditation app"),
+			t("A habit tracker with a home, stats and settings screen"),
+			t("A food delivery app: restaurant list, menu and checkout"),
+		],
+	},
+	{
+		id: "Web app",
+		label: t("Web app"),
+		placeholder: t("Describe the web app…"),
+		icon: MonitorIcon,
+		examples: [
+			t("A project management board with tasks, filters and a detail panel"),
+			t("An email client with folders, a message list and a reader"),
+			t("A CRM contact page with activity timeline and deals"),
+		],
+	},
+	{
+		id: "Dashboard",
+		label: t("Dashboard"),
+		placeholder: t("Describe the dashboard…"),
+		icon: LayoutDashboardIcon,
+		examples: [
+			t("An analytics dashboard for a SaaS: revenue, signups and churn"),
+			t("An e-commerce admin with orders, inventory and top products"),
+			t("A server monitoring dashboard with uptime, latency and alerts"),
+		],
+	},
+	{
+		id: "Slides",
+		label: t("Slides"),
+		placeholder: t("Describe the slides…"),
+		icon: PresentationIcon,
+		examples: [
+			t("A 10-slide seed pitch deck for a climate tech startup"),
+			t("A quarterly business review with charts and key metrics"),
+			t("A product launch keynote, bold and minimal"),
+		],
+	},
 ];
 
 type History = { project: ProjectMeta; id: string; title: string; updated: number };
@@ -82,6 +132,8 @@ export function HomePage() {
 	const [saving, setSaving] = useState(false);
 	const shown = useRetained(edit);
 	const [kind, setKind] = useState<string | null>(null);
+	const [examplesOpen, setExamplesOpen] = useState(false);
+	const [exampleKind, setExampleKind] = useState(kinds[0].id);
 	const [starting, setStarting] = useState(false);
 	const [history, setHistory] = useState<History[]>([]);
 	const [systems, setSystems] = useState<DesignSystem[]>([]);
@@ -398,6 +450,17 @@ export function HomePage() {
 											</span>
 										)}
 									</button>
+									<button
+										type="button"
+										onClick={() => {
+											setExampleKind(kind ?? kinds[0].id);
+											setExamplesOpen(true);
+										}}
+										className={cn(pill, "h-8 shrink-0 bg-primary/10 px-2.5 text-[13px] text-primary hover:bg-primary/15")}
+									>
+										<SparklesIcon />
+										{t("Examples")}
+									</button>
 									<span className="min-w-0 flex-1" />
 									<ModelPicker chat={options} onChange={changeOptions} />
 									<VoiceButton editor={prompt.editor} />
@@ -697,6 +760,50 @@ export function HomePage() {
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+			<Dialog open={examplesOpen} onOpenChange={setExamplesOpen}>
+				<DialogContent className="sm:max-w-2xl">
+					<DialogHeader>
+						<DialogTitle>{t("Example prompts")}</DialogTitle>
+						<DialogDescription>{t("Pick one to fill the prompt, then edit it before sending.")}</DialogDescription>
+					</DialogHeader>
+					<div className="flex flex-wrap gap-1.5">
+						{kinds.map((item) => (
+							<button
+								key={item.id}
+								type="button"
+								aria-pressed={exampleKind === item.id}
+								onClick={() => setExampleKind(item.id)}
+								className={cn(
+									pill,
+									"h-8 border px-3 text-[13px]",
+									exampleKind === item.id ? "border-transparent bg-bubble text-foreground" : "hover:bg-muted [&_svg]:text-muted-foreground",
+								)}
+							>
+								<item.icon filled={exampleKind === item.id} />
+								{item.label}
+							</button>
+						))}
+					</div>
+					<div className="flex flex-col gap-2">
+						{kinds
+							.find((item) => item.id === exampleKind)
+							?.examples.map((example) => (
+								<button
+									key={example}
+									type="button"
+									onClick={() => {
+										setKind(exampleKind);
+										setExamplesOpen(false);
+										prompt.editor?.chain().setContent(example).focus("end").run();
+									}}
+									className="rounded-xl border px-3.5 py-3 text-left text-sm transition-colors duration-150 ease-out outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+								>
+									{example}
+								</button>
+							))}
+					</div>
+				</DialogContent>
+			</Dialog>
 			<BrandDialog open={brandOpen} action={t("Use for new project")} onClose={() => setBrandOpen(false)} onUse={setBrand} />
 		</div>
 	);

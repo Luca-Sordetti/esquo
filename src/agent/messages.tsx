@@ -16,8 +16,9 @@ import {
 } from "@/components/icons";
 import { BookOpenIcon, BookmarkIcon, BrainIcon, ChevronRightIcon, SearchIcon, SparklesIcon, UsersIcon } from "@/components/icons";
 import { type ComponentType, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { agentColors, type Run, send, type Turn } from "@/agent/chat";
+import { agentColors, type Run, type Turn } from "@/agent/chat";
 import { ChipView } from "@/agent/chip";
+import { mainPrompt } from "@/agent/prompt";
 import { Markdown } from "@/agent/markdown";
 import { restoreCheckpoint } from "@/canvas/actions";
 import { useCollab } from "@/canvas/collab";
@@ -47,7 +48,7 @@ const tools: Record<string, { icon: ComponentType<{ className?: string }>; label
 	WebSearch: { icon: SearchIcon, label: t("Searched the web") },
 };
 
-const suggestions = [
+const examples = [
 	t("Design a landing page for a coffee subscription"),
 	t("Create a mobile onboarding flow in three screens"),
 	t("Build an analytics dashboard for a SaaS"),
@@ -310,14 +311,14 @@ export function Messages() {
 					</p>
 				</div>
 				<div className="flex flex-col gap-1.5">
-					{suggestions.map((suggestion) => (
+					{examples.map((example) => (
 						<button
-							key={suggestion}
+							key={example}
 							type="button"
-							onClick={() => send([{ type: "text", text: suggestion }])}
+							onClick={() => mainPrompt.editor?.chain().setContent(example).focus("end").run()}
 							className="rounded-xl border px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 						>
-							{suggestion}
+							{example}
 						</button>
 					))}
 				</div>
