@@ -55,7 +55,7 @@ import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/c
 import { Redlines } from "@/canvas/redlines";
 import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { ImageIcon } from "@/components/icons";
-import { bitmapLayer } from "@/canvas/bitmaps";
+import { bitmapLayer, measuredHeights } from "@/canvas/bitmaps";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
 import { CropBar, croppable, startCrop } from "@/canvas/crop";
 import { photoOf, SPRITE_MAX, spriteLayer } from "@/canvas/sprites";
@@ -170,6 +170,7 @@ export function Canvas() {
 	const world = useRef<HTMLDivElement>(null);
 	const framesRef = useRef<HTMLDivElement>(null);
 	const gridRef = useRef<HTMLDivElement>(null);
+	const boardsRef = useRef<HTMLDivElement>(null);
 	const percent = useRef<HTMLSpanElement>(null);
 	const [settled, setSettled] = useState(view.current);
 	const settling = useRef(0);
@@ -201,6 +202,34 @@ export function Canvas() {
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
 	const roots = useMemo(() => snapshot.roots.filter((id) => pageOf(snapshot, id) === page), [snapshot, page]);
 	const rootSet = useMemo(() => new Set(roots), [roots]);
+	const boards = useMemo(() => {
+		const groups: { x: number; y: number; right: number; bottom: number }[] = [];
+		for (const id of roots) {
+			const node = snapshot.nodes.get(id);
+			const frame = node?.frame;
+			if (node?.kind !== "component" || !frame) continue;
+			let box = {
+				x: frame.x,
+				y: frame.y,
+				right: frame.x + frame.width,
+				bottom: frame.y + Math.max(frame.height, measuredHeights.get(`${id}:d`) ?? 0, 40),
+			};
+			for (let index = groups.length - 1; index >= 0; index--) {
+				const group = groups[index];
+				if (box.x - 240 > group.right || group.x - 240 > box.right || box.y - 240 > group.bottom || group.y - 240 > box.bottom) continue;
+				box = {
+					x: Math.min(box.x, group.x),
+					y: Math.min(box.y, group.y),
+					right: Math.max(box.right, group.right),
+					bottom: Math.max(box.bottom, group.bottom),
+				};
+				groups.splice(index, 1);
+				index = groups.length;
+			}
+			groups.push(box);
+		}
+		return groups.map((group) => ({ x: group.x - 64, y: group.y - 96, width: group.right - group.x + 128, height: group.bottom - group.y + 160 }));
+	}, [roots, snapshot]);
 	const currentPage = snapshot.pages.find((item) => item.id === page) ?? snapshot.pages[0];
 	const setPage = useStore((state) => state.setPage);
 	const drag = useRef<{ x: number; y: number } | null>(null);
@@ -363,6 +392,10 @@ export function Canvas() {
 		const worldEl = world.current;
 		if (worldEl) {
 			worldEl.style.transform = `translate(${Math.round(next.x * ratio) / ratio}px, ${Math.round(next.y * ratio) / ratio}px) scale(${next.zoom})`;
+			if (boardsRef.current) {
+				boardsRef.current.style.transform = worldEl.style.transform;
+				boardsRef.current.style.setProperty("--zoom", String(next.zoom));
+			}
 			if (next.zoom !== last.cssZoom && !("zooming" in worldEl.dataset)) {
 				worldEl.style.setProperty("--zoom", String(next.zoom));
 				last.cssZoom = next.zoom;
@@ -1030,6 +1063,28 @@ export function Canvas() {
 				}}
 			/>
 			<div className="pointer-events-none absolute inset-0 isolate z-0" style={{ filter: visions[vision].filter }}>
+				<div ref={boardsRef} className="absolute top-0 left-0 origin-top-left">
+					{boards.map((board) => (
+						<div
+							key={`${board.x}:${board.y}`}
+							className="absolute bg-white"
+							style={{
+								left: board.x,
+								top: board.y,
+								width: board.width,
+								height: board.height,
+								boxShadow: "0 0 0 calc(1px / var(--zoom)) var(--frame-edge)",
+							}}
+						>
+							<div
+								className="absolute bottom-full left-0 origin-bottom-left pb-1 text-xs whitespace-nowrap text-muted-foreground"
+								style={{ transform: "scale(calc(1 / var(--zoom)))" }}
+							>
+								{t("Components")}
+							</div>
+						</div>
+					))}
+				</div>
 				<canvas ref={spriteLayer.attach} className="absolute inset-0 size-full" />
 				<canvas ref={bitmapLayer.attach} className="absolute inset-0 size-full" />
 				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">

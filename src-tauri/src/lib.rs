@@ -1167,6 +1167,11 @@ fn apply_design_system(
 }
 
 #[tauri::command(async)]
+fn preview_design_system(paths: State<Paths>, id: String) -> CommandResult<String> {
+    systems::preview(&paths.data, &id).map_err(fail)
+}
+
+#[tauri::command(async)]
 fn delete_design_system(paths: State<Paths>, id: String) -> CommandResult<()> {
     systems::remove(&paths.data, &id).map_err(fail)
 }
@@ -1847,6 +1852,7 @@ pub fn run() {
             save_design_system,
             apply_design_system,
             delete_design_system,
+            preview_design_system,
             capture_done,
             executable,
             git::git_branches,

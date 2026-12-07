@@ -12,7 +12,7 @@ Components are the source of truth. Build each once as a `component` root, then 
 - Create: `{op:"add_root", kind:"component", name:"Button / Primary", node:{id:"btn-primary", tag:"button", class:"...", children:[{id:"btn-primary-label", tag:"span", text:"Get started"}]}}`. Default component frame is 480 wide; pass `frame:{width}` for another width and `below`/`beside` (a root id) to place it next to related components, on the design system page.
 - Give every node that an instance may change an explicit, globally unique id (`<component>-<part>`: `card-pricing-title`, `card-pricing-price`). Ids are unique across the whole document; auto ids are random and hard to target.
 - Extract: `{op:"make_component", id:"home-header", name:"Header", replace:["about-header"]}` turns an existing element into a component root (ids kept, placed beside its screen) and swaps it and every listed copy for instances; add overrides afterwards for what differed.
-- Showcase: component roots render on a transparent frame, so they are unreadable on the canvas alone. Every turn that creates components also creates or updates one `section` root named `Components` beside them (1440 wide, the page background such as `bg-white` or `bg-background`, `p-16`), with a heading per category and each component as an instance under a small label (`text-xs font-medium text-neutral-500`), variants side by side. Wide components (header, footer) span the full width. The `Design system` documentation section below can replace it when the user asks for a full design system.
+- Showcase: a component root alone shows one default state on a plain frame. Every turn that creates components also creates or updates the `Design system` documentation section (see below) on the same page: a 1440-wide `section` root with the page background (`bg-background`, `bg-surface` or `bg-white`, matching the tokens) and `p-16`, showing every component as labeled instances on that background. Never leave components only as bare component roots, and never add a background or padding wrapper to the component roots themselves (the canvas draws a Components board behind grouped component roots). Keep the component roots in a compact grid beside the section (move them with `update {frame}`), not spread over the page.
 - Place: `{tag:"instance", component:"btn-primary", overrides:{"btn-primary-label":{text:"Book a demo"}}}`. Instances have no children; insert into an instance fails.
 - Overrides per descendant id accept `text`, `class`, `attrs`. A `class` override replaces the whole class string of that node, so repeat the base classes and change only what differs. Overriding the component root id changes the outer element (e.g. width: add `w-full`).
 - Change an existing instance with `{op:"update", id:<instance id>, overrides:{...}}` (replaces its overrides object, so resend all keys).
@@ -68,16 +68,17 @@ When the user asks to create or extract the design system of a project that alre
 
 ## Documentation section
 
-- After components exist, add a `section` root named `Design system` (1440 wide) that documents them: title + one-line principles; color swatches (`size-16 rounded-lg` + name + hex in `text-xs font-mono`); type specimen (each step with size/line-height label); spacing and radius samples; then each component as instances in a grid with variant labels above (`text-xs font-medium text-neutral-500`).
+- After components exist, add a `section` root named `Design system` (1440 wide, `p-16`, `flex flex-col gap-20`, the page background token and foreground token on the root so it reads like a real page) that documents them: title + one-line principles; color swatches (`size-16 rounded-lg` + name + hex in `text-xs font-mono`); type specimen (each step with size/line-height label); spacing and radius samples; then each component as instances in a grid with variant labels above (`text-xs font-medium text-neutral-500`).
 - Use a 2-column layout per component: left label + usage note (one sentence, when to use / when not), right the instances in all variants and states.
-- The docs section uses instances, never copies, so it stays in sync.
+- The docs section uses instances, never copies, so it stays in sync. When components are added later, add their row to it in the same turn.
+- Give components that fill their parent (`w-full`) a fixed-width wrapper in the docs (`w-80`), or they collapse to nothing in a flex row.
 
 ## Build order
 
 1. Tokens written with `set_tokens` (from the user's brand, `get_style`, or taste memories).
 2. Button and input components in one batch (first visible progress).
 3. Remaining core components, a few per batch.
-4. Docs section with swatches, type, then component gallery.
+4. Docs section with swatches, type, radius, then the component gallery; required whenever components exist.
 5. Then screens that use the instances.
 
 ## Verification checklist

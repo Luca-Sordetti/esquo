@@ -1993,6 +1993,7 @@ impl Document {
                 Some(serde_json::json!({
                     "name": Self::string(&map, &txn, "name").unwrap_or_default(),
                     "width": Self::frame(&map, &txn).map(|frame| frame.width).unwrap_or(480.0),
+                    "height": self.rendered(&txn, id).map(|frame| frame.height).unwrap_or(0.0),
                     "node": self.node_json(&txn, id)?,
                 }))
             })

@@ -661,7 +661,7 @@ export const Frame = memo(function Frame({
 
 	const syncBackground = () => {
 		const frame = ref.current;
-		const design = frame?.contentDocument?.getElementById("root")?.firstElementChild;
+		const design = root?.kind === "component" ? null : frame?.contentDocument?.getElementById("root")?.firstElementChild;
 		const color = design ? (frame?.contentWindow?.getComputedStyle(design).backgroundColor ?? "") : "";
 		const next = color === "rgba(0, 0, 0, 0)" ? "" : color;
 		setBackground((current) => (current === next ? current : next));

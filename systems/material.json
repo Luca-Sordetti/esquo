@@ -1,0 +1,5327 @@
+{
+	"id": "material",
+	"name": "Material 3",
+	"project": "",
+	"created": 0,
+	"tokens": {
+		"--color-primary": "#6750a4",
+		"dark:--color-primary": "#d0bcff",
+		"--color-on-primary": "#ffffff",
+		"dark:--color-on-primary": "#381e72",
+		"--color-primary-container": "#eaddff",
+		"dark:--color-primary-container": "#4f378b",
+		"--color-on-primary-container": "#21005d",
+		"dark:--color-on-primary-container": "#eaddff",
+		"--color-secondary": "#625b71",
+		"dark:--color-secondary": "#ccc2dc",
+		"--color-on-secondary": "#ffffff",
+		"dark:--color-on-secondary": "#332d41",
+		"--color-secondary-container": "#e8def8",
+		"dark:--color-secondary-container": "#4a4458",
+		"--color-on-secondary-container": "#1d192b",
+		"dark:--color-on-secondary-container": "#e8def8",
+		"--color-tertiary": "#7d5260",
+		"dark:--color-tertiary": "#efb8c8",
+		"--color-on-tertiary": "#ffffff",
+		"dark:--color-on-tertiary": "#492532",
+		"--color-tertiary-container": "#ffd8e4",
+		"dark:--color-tertiary-container": "#633b48",
+		"--color-on-tertiary-container": "#31111d",
+		"dark:--color-on-tertiary-container": "#ffd8e4",
+		"--color-error": "#b3261e",
+		"dark:--color-error": "#f2b8b5",
+		"--color-on-error": "#ffffff",
+		"dark:--color-on-error": "#601410",
+		"--color-error-container": "#f9dedc",
+		"dark:--color-error-container": "#8c1d18",
+		"--color-on-error-container": "#410e0b",
+		"dark:--color-on-error-container": "#f9dedc",
+		"--color-surface": "#fef7ff",
+		"dark:--color-surface": "#141218",
+		"--color-on-surface": "#1d1b20",
+		"dark:--color-on-surface": "#e6e0e9",
+		"--color-on-surface-variant": "#49454f",
+		"dark:--color-on-surface-variant": "#cac4d0",
+		"--color-surface-container-lowest": "#ffffff",
+		"dark:--color-surface-container-lowest": "#0f0d13",
+		"--color-surface-container-low": "#f7f2fa",
+		"dark:--color-surface-container-low": "#1d1b20",
+		"--color-surface-container": "#f3edf7",
+		"dark:--color-surface-container": "#211f26",
+		"--color-surface-container-high": "#ece6f0",
+		"dark:--color-surface-container-high": "#2b2930",
+		"--color-surface-container-highest": "#e6e0e9",
+		"dark:--color-surface-container-highest": "#36343b",
+		"--color-outline": "#79747e",
+		"dark:--color-outline": "#938f99",
+		"--color-outline-variant": "#cac4d0",
+		"dark:--color-outline-variant": "#49454f",
+		"--font-sans": "'Roboto', ui-sans-serif, system-ui, sans-serif",
+		"google:Roboto": "wght@100..900",
+		"--radius-xs": "4px",
+		"--radius-sm": "8px",
+		"--radius-md": "12px",
+		"--radius-lg": "16px",
+		"--radius-xl": "28px",
+		"--shadow-level1": "0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15)",
+		"--shadow-level2": "0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15)",
+		"--shadow-level3": "0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15)"
+	},
+	"components": [
+		{
+			"name": "Button",
+			"width": 120,
+			"height": 40,
+			"node": {
+				"tag": "button",
+				"class": "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-primary px-6 font-sans text-sm font-medium tracking-[0.1px] text-on-primary transition-[box-shadow,background-color] duration-200 ease-out hover:shadow-level1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[style=tonal]:bg-secondary-container data-[style=tonal]:text-on-secondary-container data-[style=outlined]:border data-[style=outlined]:border-outline data-[style=outlined]:bg-transparent data-[style=outlined]:text-primary data-[style=outlined]:hover:bg-primary/8 data-[style=outlined]:hover:shadow-none data-[style=text]:bg-transparent data-[style=text]:px-3 data-[style=text]:text-primary data-[style=text]:hover:bg-primary/8 data-[style=text]:hover:shadow-none data-[style=elevated]:bg-surface-container-low data-[style=elevated]:text-primary data-[style=elevated]:shadow-level1 data-[style=elevated]:hover:shadow-level2 data-[state=disabled]:pointer-events-none data-[state=disabled]:bg-on-surface/12 data-[state=disabled]:text-on-surface/38 data-[state=disabled]:shadow-none",
+				"attrs": {
+					"type": "button"
+				},
+				"children": [
+					{
+						"tag": "span",
+						"id": "m3-button-label",
+						"text": "Button"
+					}
+				],
+				"id": "m3-button",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-button-label",
+						"default": "Button"
+					},
+					"style": {
+						"type": "variant",
+						"options": [
+							"filled",
+							"tonal",
+							"outlined",
+							"text",
+							"elevated"
+						],
+						"default": "filled"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"enabled",
+							"disabled"
+						],
+						"default": "enabled"
+					}
+				}
+			}
+		},
+		{
+			"name": "FAB",
+			"width": 120,
+			"height": 56,
+			"node": {
+				"tag": "button",
+				"class": "grid size-14 place-items-center rounded-lg bg-primary-container text-on-primary-container shadow-level3 transition-shadow duration-200 ease-out hover:shadow-level2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=small]:size-10 data-[size=small]:rounded-md data-[size=large]:size-24 data-[size=large]:rounded-xl",
+				"attrs": {
+					"aria-label": "Create",
+					"type": "button"
+				},
+				"children": [
+					{
+						"tag": "svg",
+						"class": "size-6 in-data-[size=large]:size-9",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-width": "2",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 5v14M5 12h14"
+								},
+								"id": "m3-fab-path"
+							}
+						],
+						"id": "m3-fab-icon"
+					}
+				],
+				"id": "m3-fab",
+				"props": {
+					"size": {
+						"type": "variant",
+						"options": [
+							"regular",
+							"small",
+							"large"
+						],
+						"default": "regular"
+					}
+				}
+			}
+		},
+		{
+			"name": "Text field",
+			"width": 288,
+			"height": 76,
+			"node": {
+				"tag": "div",
+				"class": "flex w-72 flex-col gap-1 font-sans",
+				"children": [
+					{
+						"tag": "div",
+						"class": "relative",
+						"children": [
+							{
+								"tag": "input",
+								"class": "h-14 w-full rounded-xs border border-outline bg-transparent px-4 text-base text-on-surface outline-none transition-colors duration-150 ease-out placeholder:text-on-surface-variant focus:border-2 focus:border-primary in-data-[state=focused]:border-2 in-data-[state=focused]:border-primary in-data-[state=error]:border-2 in-data-[state=error]:border-error",
+								"attrs": {
+									"aria-label": "Email",
+									"placeholder": "name@example.com",
+									"type": "email"
+								},
+								"id": "m3-field-input"
+							},
+							{
+								"tag": "span",
+								"class": "absolute -top-2 left-3 bg-surface px-1 text-xs text-on-surface-variant in-data-[state=focused]:text-primary in-data-[state=error]:text-error",
+								"id": "m3-field-label",
+								"text": "Email"
+							}
+						],
+						"id": "m3-field-box"
+					},
+					{
+						"tag": "p",
+						"class": "px-4 text-xs text-on-surface-variant in-data-[state=error]:text-error",
+						"id": "m3-field-supporting",
+						"text": "We never share your email"
+					}
+				],
+				"id": "m3-field",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-field-label",
+						"default": "Email"
+					},
+					"supporting": {
+						"type": "text",
+						"node": "m3-field-supporting",
+						"default": "We never share your email"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"enabled",
+							"focused",
+							"error"
+						],
+						"default": "enabled"
+					}
+				}
+			}
+		},
+		{
+			"name": "Filter chip",
+			"width": 120,
+			"height": 32,
+			"node": {
+				"tag": "button",
+				"class": "inline-flex h-8 items-center gap-2 rounded-sm border border-outline-variant px-4 font-sans text-sm font-medium text-on-surface-variant transition-colors duration-150 ease-out hover:bg-on-surface-variant/8 data-[state=selected]:border-transparent data-[state=selected]:bg-secondary-container data-[state=selected]:pl-2 data-[state=selected]:text-on-secondary-container",
+				"attrs": {
+					"aria-pressed": "false",
+					"type": "button"
+				},
+				"children": [
+					{
+						"tag": "svg",
+						"class": "hidden size-[18px] in-data-[state=selected]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "2",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "m5 12.5 4.5 4.5L19 7.5"
+								},
+								"id": "m3-chip-check-path"
+							}
+						],
+						"id": "m3-chip-check"
+					},
+					{
+						"tag": "span",
+						"id": "m3-chip-label",
+						"text": "Filter"
+					}
+				],
+				"id": "m3-chip",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-chip-label",
+						"default": "Filter"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"selected"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Switch",
+			"width": 120,
+			"height": 35,
+			"node": {
+				"tag": "button",
+				"class": "inline-flex h-8 w-[52px] shrink-0 items-center rounded-full border-2 border-primary bg-primary px-0.5 transition-colors duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked=off]:border-outline data-[checked=off]:bg-surface-container-highest",
+				"attrs": {
+					"aria-checked": "true",
+					"aria-label": "Wi-Fi",
+					"role": "switch",
+					"type": "button"
+				},
+				"children": [
+					{
+						"tag": "span",
+						"class": "block size-6 translate-x-5 rounded-full bg-on-primary transition-[transform,width,height,background-color] duration-200 ease-out in-data-[checked=off]:ml-1 in-data-[checked=off]:size-4 in-data-[checked=off]:translate-x-0 in-data-[checked=off]:bg-outline",
+						"id": "m3-switch-handle"
+					}
+				],
+				"id": "m3-switch",
+				"props": {
+					"checked": {
+						"type": "variant",
+						"options": [
+							"on",
+							"off"
+						],
+						"default": "on"
+					}
+				}
+			}
+		},
+		{
+			"name": "Textarea",
+			"width": 320,
+			"height": 124,
+			"node": {
+				"tag": "div",
+				"class": "flex w-80 flex-col gap-2 font-sans",
+				"children": [
+					{
+						"tag": "label",
+						"class": "text-sm tracking-[0.25px] font-medium text-on-surface in-data-[state=error]:text-error",
+						"attrs": {
+							"for": "m3-textarea-input"
+						},
+						"id": "m3-textarea-label",
+						"text": "Message"
+					},
+					{
+						"tag": "textarea",
+						"class": "min-h-24 w-full resize-none rounded-xs border border-outline bg-transparent px-3 text-sm tracking-[0.25px] text-on-surface outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-on-surface-variant focus:border-2 focus:border-primary py-2 in-data-[state=error]:border-2 in-data-[state=error]:border-error in-data-[state=disabled]:opacity-50",
+						"attrs": {
+							"id": "m3-textarea-input",
+							"placeholder": "Tell us a little about your project"
+						},
+						"id": "m3-textarea-input"
+					}
+				],
+				"id": "m3-textarea",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-textarea-label",
+						"default": "Message"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"error",
+							"disabled"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Select",
+			"width": 256,
+			"height": 84,
+			"node": {
+				"tag": "div",
+				"class": "flex w-64 flex-col gap-2 font-sans",
+				"children": [
+					{
+						"tag": "span",
+						"class": "text-sm tracking-[0.25px] font-medium text-on-surface",
+						"id": "m3-select-label",
+						"text": "Plan"
+					},
+					{
+						"tag": "button",
+						"class": "flex w-full items-center justify-between h-14 rounded-xs border border-outline bg-transparent px-3 text-sm tracking-[0.25px] text-on-surface outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-on-surface-variant focus:border-2 focus:border-primary hover:bg-on-surface/8 in-data-[state=open]:border-2 in-data-[state=open]:border-primary in-data-[state=disabled]:opacity-50",
+						"attrs": {
+							"aria-expanded": "false",
+							"aria-haspopup": "listbox",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "span",
+								"id": "m3-select-value",
+								"text": "Pro"
+							},
+							{
+								"tag": "svg",
+								"class": "size-4 text-on-surface-variant transition-transform duration-150 in-data-[state=open]:rotate-180",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "m6 9 6 6 6-6"
+										},
+										"id": "m3-select-chevron-0"
+									}
+								],
+								"id": "m3-select-chevron"
+							}
+						],
+						"id": "m3-select-trigger"
+					},
+					{
+						"tag": "div",
+						"class": "hidden flex-col rounded-xs bg-surface-container text-on-surface shadow-level2 p-1 in-data-[state=open]:flex",
+						"attrs": {
+							"role": "listbox"
+						},
+						"children": [
+							{
+								"tag": "div",
+								"class": "flex h-8 items-center px-2 rounded-full text-sm tracking-[0.25px] text-on-surface hover:bg-on-surface/8",
+								"attrs": {
+									"role": "option"
+								},
+								"id": "m3-select-opt-1",
+								"text": "Free"
+							},
+							{
+								"tag": "div",
+								"class": "flex h-8 items-center justify-between px-2 rounded-full bg-secondary-container text-on-secondary-container text-sm tracking-[0.25px]",
+								"attrs": {
+									"aria-selected": "true",
+									"role": "option"
+								},
+								"children": [
+									{
+										"tag": "span",
+										"id": "m3-select-opt-2-label",
+										"text": "Pro"
+									},
+									{
+										"tag": "svg",
+										"class": "size-4",
+										"attrs": {
+											"aria-hidden": "true",
+											"fill": "none",
+											"stroke": "currentColor",
+											"stroke-linecap": "round",
+											"stroke-linejoin": "round",
+											"stroke-width": "2",
+											"viewBox": "0 0 24 24"
+										},
+										"children": [
+											{
+												"tag": "path",
+												"attrs": {
+													"d": "m5 12.5 4.5 4.5L19 7.5"
+												},
+												"id": "m3-select-check-0"
+											}
+										],
+										"id": "m3-select-check"
+									}
+								],
+								"id": "m3-select-opt-2"
+							},
+							{
+								"tag": "div",
+								"class": "flex h-8 items-center px-2 rounded-full text-sm tracking-[0.25px] text-on-surface hover:bg-on-surface/8",
+								"attrs": {
+									"role": "option"
+								},
+								"id": "m3-select-opt-3",
+								"text": "Team"
+							}
+						],
+						"id": "m3-select-list"
+					}
+				],
+				"id": "m3-select",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-select-label",
+						"default": "Plan"
+					},
+					"value": {
+						"type": "text",
+						"node": "m3-select-value",
+						"default": "Pro"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"closed",
+							"open",
+							"disabled"
+						],
+						"default": "closed"
+					}
+				}
+			}
+		},
+		{
+			"name": "Checkbox",
+			"width": 160,
+			"height": 24,
+			"node": {
+				"tag": "label",
+				"class": "inline-flex cursor-pointer items-center gap-2 font-sans text-sm tracking-[0.25px] text-on-surface data-[state=disabled]:pointer-events-none data-[state=disabled]:opacity-50",
+				"children": [
+					{
+						"tag": "span",
+						"class": "grid size-4 shrink-0 place-items-center rounded-[2px] border border-2 border-on-surface-variant text-on-primary transition-colors duration-150 in-data-[checked=on]:border-primary in-data-[checked=on]:bg-primary",
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-3 in-data-[checked=off]:hidden",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "3",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "m5 12.5 4.5 4.5L19 7.5"
+										},
+										"id": "m3-checkbox-icon-0"
+									}
+								],
+								"id": "m3-checkbox-icon"
+							}
+						],
+						"id": "m3-checkbox-box"
+					},
+					{
+						"tag": "span",
+						"id": "m3-checkbox-label",
+						"text": "Remember me"
+					}
+				],
+				"id": "m3-checkbox",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-checkbox-label",
+						"default": "Remember me"
+					},
+					"checked": {
+						"type": "variant",
+						"options": [
+							"on",
+							"off"
+						],
+						"default": "on"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"disabled"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Radio group",
+			"width": 200,
+			"height": 84,
+			"node": {
+				"tag": "div",
+				"class": "flex flex-col gap-3 font-sans text-sm tracking-[0.25px] text-on-surface",
+				"attrs": {
+					"role": "radiogroup"
+				},
+				"children": [
+					{
+						"tag": "label",
+						"class": "inline-flex cursor-pointer items-center gap-2",
+						"children": [
+							{
+								"tag": "span",
+								"class": "grid size-4 shrink-0 place-items-center rounded-full border border-2 border-on-surface-variant transition-colors duration-150 in-data-[value=first]:border-primary",
+								"children": [
+									{
+										"tag": "span",
+										"class": "hidden size-2 rounded-full bg-primary in-data-[value=first]:block",
+										"id": "m3-radio-first-dot"
+									}
+								],
+								"id": "m3-radio-first-ring"
+							},
+							{
+								"tag": "span",
+								"id": "m3-radio-first-label",
+								"text": "Monthly"
+							}
+						],
+						"id": "m3-radio-first"
+					},
+					{
+						"tag": "label",
+						"class": "inline-flex cursor-pointer items-center gap-2",
+						"children": [
+							{
+								"tag": "span",
+								"class": "grid size-4 shrink-0 place-items-center rounded-full border border-2 border-on-surface-variant transition-colors duration-150 in-data-[value=second]:border-primary",
+								"children": [
+									{
+										"tag": "span",
+										"class": "hidden size-2 rounded-full bg-primary in-data-[value=second]:block",
+										"id": "m3-radio-second-dot"
+									}
+								],
+								"id": "m3-radio-second-ring"
+							},
+							{
+								"tag": "span",
+								"id": "m3-radio-second-label",
+								"text": "Yearly"
+							}
+						],
+						"id": "m3-radio-second"
+					},
+					{
+						"tag": "label",
+						"class": "inline-flex cursor-pointer items-center gap-2",
+						"children": [
+							{
+								"tag": "span",
+								"class": "grid size-4 shrink-0 place-items-center rounded-full border border-2 border-on-surface-variant transition-colors duration-150 in-data-[value=third]:border-primary",
+								"children": [
+									{
+										"tag": "span",
+										"class": "hidden size-2 rounded-full bg-primary in-data-[value=third]:block",
+										"id": "m3-radio-third-dot"
+									}
+								],
+								"id": "m3-radio-third-ring"
+							},
+							{
+								"tag": "span",
+								"id": "m3-radio-third-label",
+								"text": "Lifetime"
+							}
+						],
+						"id": "m3-radio-third"
+					}
+				],
+				"id": "m3-radio",
+				"props": {
+					"value": {
+						"type": "variant",
+						"options": [
+							"first",
+							"second",
+							"third"
+						],
+						"default": "first"
+					},
+					"first": {
+						"type": "text",
+						"node": "m3-radio-first-label",
+						"default": "Monthly"
+					},
+					"second": {
+						"type": "text",
+						"node": "m3-radio-second-label",
+						"default": "Yearly"
+					},
+					"third": {
+						"type": "text",
+						"node": "m3-radio-third-label",
+						"default": "Lifetime"
+					}
+				}
+			}
+		},
+		{
+			"name": "Badge",
+			"width": 120,
+			"height": 26,
+			"node": {
+				"tag": "span",
+				"class": "inline-flex h-6 items-center gap-1.5 rounded-sm px-2 font-sans text-xs tracking-[0.4px] font-medium whitespace-nowrap data-[tone=primary]:bg-primary-container data-[tone=primary]:text-on-primary-container data-[tone=secondary]:bg-secondary-container data-[tone=secondary]:text-on-secondary-container data-[tone=tertiary]:bg-tertiary-container data-[tone=tertiary]:text-on-tertiary-container data-[tone=error]:bg-error-container data-[tone=error]:text-on-error-container",
+				"children": [
+					{
+						"tag": "span",
+						"class": "size-1.5 rounded-full bg-current",
+						"id": "m3-badge-dot"
+					},
+					{
+						"tag": "span",
+						"id": "m3-badge-label",
+						"text": "Active"
+					}
+				],
+				"id": "m3-badge",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-badge-label",
+						"default": "Active"
+					},
+					"tone": {
+						"type": "variant",
+						"options": [
+							"primary",
+							"secondary",
+							"tertiary",
+							"error"
+						],
+						"default": "primary"
+					}
+				}
+			}
+		},
+		{
+			"name": "Avatar",
+			"width": 120,
+			"height": 40,
+			"node": {
+				"tag": "span",
+				"class": "grid size-10 shrink-0 place-items-center rounded-full bg-primary-container text-on-primary-container font-sans text-sm font-medium data-[size=sm]:size-8 data-[size=sm]:text-xs data-[size=lg]:size-14 data-[size=lg]:text-lg",
+				"children": [
+					{
+						"tag": "span",
+						"id": "m3-avatar-initials",
+						"text": "AM"
+					}
+				],
+				"id": "m3-avatar",
+				"props": {
+					"initials": {
+						"type": "text",
+						"node": "m3-avatar-initials",
+						"default": "AM"
+					},
+					"size": {
+						"type": "variant",
+						"options": [
+							"md",
+							"sm",
+							"lg"
+						],
+						"default": "md"
+					}
+				}
+			}
+		},
+		{
+			"name": "Alert",
+			"width": 420,
+			"height": 98,
+			"node": {
+				"tag": "div",
+				"class": "flex w-[420px] gap-3 rounded-md border p-4 font-sans data-[tone=info]:border-transparent data-[tone=info]:bg-secondary-container data-[tone=info]:text-on-secondary-container data-[tone=error]:border-transparent data-[tone=error]:bg-error-container data-[tone=error]:text-on-error-container",
+				"attrs": {
+					"role": "alert"
+				},
+				"children": [
+					{
+						"tag": "svg",
+						"class": "mt-0.5 size-4 shrink-0 in-data-[tone=error]:hidden",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"
+								},
+								"id": "m3-alert-info-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 11v5M12 8h.01"
+								},
+								"id": "m3-alert-info-1"
+							}
+						],
+						"id": "m3-alert-info"
+					},
+					{
+						"tag": "svg",
+						"class": "mt-0.5 hidden size-4 shrink-0 in-data-[tone=error]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
+								},
+								"id": "m3-alert-danger-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 9v4M12 17h.01"
+								},
+								"id": "m3-alert-danger-1"
+							}
+						],
+						"id": "m3-alert-danger"
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-1",
+						"children": [
+							{
+								"tag": "p",
+								"class": "text-sm tracking-[0.25px] font-medium",
+								"id": "m3-alert-title",
+								"text": "Heads up"
+							},
+							{
+								"tag": "p",
+								"class": "text-sm tracking-[0.25px] opacity-80",
+								"id": "m3-alert-description",
+								"text": "Your trial ends in 3 days. Add a payment method to keep your projects."
+							}
+						],
+						"id": "m3-alert-body"
+					}
+				],
+				"id": "m3-alert",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "m3-alert-title",
+						"default": "Heads up"
+					},
+					"description": {
+						"type": "text",
+						"node": "m3-alert-description",
+						"default": "Your trial ends in 3 days. Add a payment method to keep your projects."
+					},
+					"tone": {
+						"type": "variant",
+						"options": [
+							"info",
+							"error"
+						],
+						"default": "info"
+					}
+				}
+			}
+		},
+		{
+			"name": "Breadcrumb",
+			"width": 260,
+			"height": 20,
+			"node": {
+				"tag": "nav",
+				"class": "font-sans text-sm tracking-[0.25px]",
+				"attrs": {
+					"aria-label": "Breadcrumb"
+				},
+				"children": [
+					{
+						"tag": "ol",
+						"class": "flex items-center gap-1.5 text-on-surface-variant",
+						"children": [
+							{
+								"tag": "li",
+								"children": [
+									{
+										"tag": "a",
+										"class": "transition-colors hover:text-on-surface",
+										"attrs": {
+											"href": "#"
+										},
+										"id": "m3-breadcrumb-1",
+										"text": "Home"
+									}
+								],
+								"id": "m3-breadcrumb-item-1"
+							},
+							{
+								"tag": "li",
+								"attrs": {
+									"aria-hidden": "true"
+								},
+								"children": [
+									{
+										"tag": "svg",
+										"class": "size-3.5",
+										"attrs": {
+											"aria-hidden": "true",
+											"fill": "none",
+											"stroke": "currentColor",
+											"stroke-linecap": "round",
+											"stroke-linejoin": "round",
+											"stroke-width": "1.8",
+											"viewBox": "0 0 24 24"
+										},
+										"children": [
+											{
+												"tag": "path",
+												"attrs": {
+													"d": "m9 6 6 6-6 6"
+												},
+												"id": "m3-breadcrumb-chevron-1-0"
+											}
+										],
+										"id": "m3-breadcrumb-chevron-1"
+									}
+								],
+								"id": "m3-breadcrumb-sep-1"
+							},
+							{
+								"tag": "li",
+								"children": [
+									{
+										"tag": "a",
+										"class": "transition-colors hover:text-on-surface",
+										"attrs": {
+											"href": "#"
+										},
+										"id": "m3-breadcrumb-2",
+										"text": "Projects"
+									}
+								],
+								"id": "m3-breadcrumb-item-2"
+							},
+							{
+								"tag": "li",
+								"attrs": {
+									"aria-hidden": "true"
+								},
+								"children": [
+									{
+										"tag": "svg",
+										"class": "size-3.5",
+										"attrs": {
+											"aria-hidden": "true",
+											"fill": "none",
+											"stroke": "currentColor",
+											"stroke-linecap": "round",
+											"stroke-linejoin": "round",
+											"stroke-width": "1.8",
+											"viewBox": "0 0 24 24"
+										},
+										"children": [
+											{
+												"tag": "path",
+												"attrs": {
+													"d": "m9 6 6 6-6 6"
+												},
+												"id": "m3-breadcrumb-chevron-2-0"
+											}
+										],
+										"id": "m3-breadcrumb-chevron-2"
+									}
+								],
+								"id": "m3-breadcrumb-sep-2"
+							},
+							{
+								"tag": "li",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-medium text-on-surface",
+										"attrs": {
+											"aria-current": "page"
+										},
+										"id": "m3-breadcrumb-3",
+										"text": "Website redesign"
+									}
+								],
+								"id": "m3-breadcrumb-item-3"
+							}
+						],
+						"id": "m3-breadcrumb-list"
+					}
+				],
+				"id": "m3-breadcrumb",
+				"props": {
+					"first": {
+						"type": "text",
+						"node": "m3-breadcrumb-1",
+						"default": "Home"
+					},
+					"second": {
+						"type": "text",
+						"node": "m3-breadcrumb-2",
+						"default": "Projects"
+					},
+					"current": {
+						"type": "text",
+						"node": "m3-breadcrumb-3",
+						"default": "Website redesign"
+					}
+				}
+			}
+		},
+		{
+			"name": "Sidebar item",
+			"width": 240,
+			"height": 36,
+			"node": {
+				"tag": "a",
+				"class": "flex h-9 w-60 items-center gap-2.5 rounded-full px-2.5 font-sans text-sm tracking-[0.25px] text-on-surface-variant transition-colors duration-150 hover:bg-on-surface/8 hover:text-on-surface data-[state=active]:bg-secondary-container data-[state=active]:text-on-secondary-container data-[state=active]:font-medium",
+				"attrs": {
+					"href": "#"
+				},
+				"children": [
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=inbox]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M22 12h-6l-2 3h-4l-2-3H2"
+								},
+								"id": "m3-nav-item-inbox-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"
+								},
+								"id": "m3-nav-item-inbox-1"
+							}
+						],
+						"id": "m3-nav-item-inbox"
+					},
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=home]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
+								},
+								"id": "m3-nav-item-home-0"
+							}
+						],
+						"id": "m3-nav-item-home"
+					},
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=user]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+								},
+								"id": "m3-nav-item-user-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M4 21a8 8 0 0 1 16 0"
+								},
+								"id": "m3-nav-item-user-1"
+							}
+						],
+						"id": "m3-nav-item-user"
+					},
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=settings]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+								},
+								"id": "m3-nav-item-settings-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+								},
+								"id": "m3-nav-item-settings-1"
+							}
+						],
+						"id": "m3-nav-item-settings"
+					},
+					{
+						"tag": "span",
+						"class": "flex-1",
+						"id": "m3-nav-item-label",
+						"text": "Inbox"
+					},
+					{
+						"tag": "span",
+						"class": "text-xs tracking-[0.4px] tabular-nums",
+						"id": "m3-nav-item-count",
+						"text": "12"
+					}
+				],
+				"id": "m3-nav-item",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-nav-item-label",
+						"default": "Inbox"
+					},
+					"count": {
+						"type": "text",
+						"node": "m3-nav-item-count",
+						"default": "12"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"active"
+						],
+						"default": "default"
+					},
+					"icon": {
+						"type": "variant",
+						"options": [
+							"inbox",
+							"home",
+							"user",
+							"settings"
+						],
+						"default": "inbox"
+					}
+				}
+			}
+		},
+		{
+			"name": "Sidebar",
+			"width": 256,
+			"height": 208,
+			"node": {
+				"tag": "aside",
+				"class": "flex w-64 flex-col gap-1 border-r border-outline-variant bg-surface-container-low p-3 font-sans",
+				"children": [
+					{
+						"tag": "p",
+						"class": "px-2.5 pb-2 text-xs tracking-[0.4px] font-medium text-on-surface-variant",
+						"id": "m3-sidebar-title",
+						"text": "Workspace"
+					},
+					{
+						"tag": "instance",
+						"id": "m3-sidebar-inbox",
+						"component": "m3-nav-item",
+						"props": {
+							"label": "Inbox",
+							"count": "12",
+							"state": "active",
+							"icon": "inbox"
+						}
+					},
+					{
+						"tag": "instance",
+						"id": "m3-sidebar-projects",
+						"component": "m3-nav-item",
+						"props": {
+							"label": "Projects",
+							"count": "8",
+							"state": "default",
+							"icon": "home"
+						}
+					},
+					{
+						"tag": "instance",
+						"id": "m3-sidebar-team",
+						"component": "m3-nav-item",
+						"props": {
+							"label": "Team",
+							"count": "4",
+							"state": "default",
+							"icon": "user"
+						}
+					},
+					{
+						"tag": "instance",
+						"id": "m3-sidebar-settings",
+						"component": "m3-nav-item",
+						"props": {
+							"label": "Settings",
+							"count": "",
+							"state": "default",
+							"icon": "settings"
+						}
+					}
+				],
+				"id": "m3-sidebar"
+			}
+		},
+		{
+			"name": "Table",
+			"width": 640,
+			"height": 189,
+			"node": {
+				"tag": "div",
+				"class": "w-[640px] overflow-hidden rounded-md border border-outline-variant font-sans text-sm tracking-[0.25px] text-on-surface",
+				"children": [
+					{
+						"tag": "table",
+						"class": "w-full border-collapse text-left",
+						"children": [
+							{
+								"tag": "thead",
+								"class": "bg-surface-container",
+								"children": [
+									{
+										"tag": "tr",
+										"children": [
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 font-medium text-on-surface-variant",
+												"id": "m3-table-h-name",
+												"text": "Customer"
+											},
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 font-medium text-on-surface-variant",
+												"id": "m3-table-h-email",
+												"text": "Email"
+											},
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 font-medium text-on-surface-variant",
+												"id": "m3-table-h-status",
+												"text": "Status"
+											},
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 text-right font-medium text-on-surface-variant",
+												"id": "m3-table-h-amount",
+												"text": "Amount"
+											}
+										],
+										"id": "m3-table-head-row"
+									}
+								],
+								"id": "m3-table-head"
+							},
+							{
+								"tag": "tbody",
+								"children": [
+									{
+										"tag": "tr",
+										"class": "border-t border-outline-variant transition-colors hover:bg-on-surface/8",
+										"children": [
+											{
+												"tag": "td",
+												"class": "px-4 py-3 font-medium",
+												"id": "m3-table-r1-name",
+												"text": "Ava Martin"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-on-surface-variant",
+												"id": "m3-table-r1-email",
+												"text": "ava@northwind.co"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3",
+												"children": [
+													{
+														"tag": "instance",
+														"id": "m3-table-r1-status",
+														"component": "m3-badge",
+														"props": {
+															"label": "Paid",
+															"tone": "primary"
+														}
+													}
+												],
+												"id": "m3-table-r1-status-cell"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-right tabular-nums",
+												"id": "m3-table-r1-amount",
+												"text": "$1,240.00"
+											}
+										],
+										"id": "m3-table-r1"
+									},
+									{
+										"tag": "tr",
+										"class": "border-t border-outline-variant transition-colors hover:bg-on-surface/8",
+										"children": [
+											{
+												"tag": "td",
+												"class": "px-4 py-3 font-medium",
+												"id": "m3-table-r2-name",
+												"text": "Liam Chen"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-on-surface-variant",
+												"id": "m3-table-r2-email",
+												"text": "liam@acme.io"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3",
+												"children": [
+													{
+														"tag": "instance",
+														"id": "m3-table-r2-status",
+														"component": "m3-badge",
+														"props": {
+															"label": "Paid",
+															"tone": "primary"
+														}
+													}
+												],
+												"id": "m3-table-r2-status-cell"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-right tabular-nums",
+												"id": "m3-table-r2-amount",
+												"text": "$860.00"
+											}
+										],
+										"id": "m3-table-r2"
+									},
+									{
+										"tag": "tr",
+										"class": "border-t border-outline-variant transition-colors hover:bg-on-surface/8",
+										"children": [
+											{
+												"tag": "td",
+												"class": "px-4 py-3 font-medium",
+												"id": "m3-table-r3-name",
+												"text": "Noah Roux"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-on-surface-variant",
+												"id": "m3-table-r3-email",
+												"text": "noah@studio.fr"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3",
+												"children": [
+													{
+														"tag": "instance",
+														"id": "m3-table-r3-status",
+														"component": "m3-badge",
+														"props": {
+															"label": "Pending",
+															"tone": "tertiary"
+														}
+													}
+												],
+												"id": "m3-table-r3-status-cell"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-right tabular-nums",
+												"id": "m3-table-r3-amount",
+												"text": "$312.50"
+											}
+										],
+										"id": "m3-table-r3"
+									}
+								],
+								"id": "m3-table-body"
+							}
+						],
+						"id": "m3-table-el"
+					}
+				],
+				"id": "m3-table"
+			}
+		},
+		{
+			"name": "List item",
+			"width": 360,
+			"height": 60,
+			"node": {
+				"tag": "a",
+				"class": "flex w-[360px] items-center gap-3 rounded-full p-2.5 font-sans transition-colors duration-150 hover:bg-on-surface/8 data-[state=selected]:bg-secondary-container data-[state=selected]:text-on-secondary-container",
+				"attrs": {
+					"href": "#"
+				},
+				"children": [
+					{
+						"tag": "instance",
+						"id": "m3-list-item-avatar",
+						"component": "m3-avatar",
+						"props": {
+							"initials": "AM"
+						}
+					},
+					{
+						"tag": "div",
+						"class": "flex min-w-0 flex-1 flex-col",
+						"children": [
+							{
+								"tag": "span",
+								"class": "truncate text-sm tracking-[0.25px] font-medium text-on-surface",
+								"id": "m3-list-item-title",
+								"text": "Ava Martin"
+							},
+							{
+								"tag": "span",
+								"class": "truncate text-xs tracking-[0.4px] text-on-surface-variant",
+								"id": "m3-list-item-subtitle",
+								"text": "Product designer · Paris"
+							}
+						],
+						"id": "m3-list-item-text"
+					},
+					{
+						"tag": "svg",
+						"class": "size-4 shrink-0 text-on-surface-variant",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "m9 6 6 6-6 6"
+								},
+								"id": "m3-list-item-chevron-0"
+							}
+						],
+						"id": "m3-list-item-chevron"
+					}
+				],
+				"id": "m3-list-item",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "m3-list-item-title",
+						"default": "Ava Martin"
+					},
+					"subtitle": {
+						"type": "text",
+						"node": "m3-list-item-subtitle",
+						"default": "Product designer · Paris"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"selected"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Progress",
+			"width": 256,
+			"height": 36,
+			"node": {
+				"tag": "div",
+				"class": "flex w-64 flex-col gap-2 font-sans text-sm tracking-[0.25px]",
+				"attrs": {
+					"role": "progressbar",
+					"aria-valuemax": "100",
+					"aria-valuemin": "0"
+				},
+				"children": [
+					{
+						"tag": "div",
+						"class": "flex justify-between",
+						"children": [
+							{
+								"tag": "span",
+								"class": "text-on-surface",
+								"id": "m3-progress-label",
+								"text": "Uploading assets"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-on-surface-variant in-data-[value=quarter]:inline",
+								"id": "m3-progress-quarter",
+								"text": "25%"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-on-surface-variant in-data-[value=half]:inline",
+								"id": "m3-progress-half",
+								"text": "50%"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-on-surface-variant in-data-[value=most]:inline",
+								"id": "m3-progress-most",
+								"text": "75%"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-on-surface-variant in-data-[value=full]:inline",
+								"id": "m3-progress-full",
+								"text": "100%"
+							}
+						],
+						"id": "m3-progress-row"
+					},
+					{
+						"tag": "div",
+						"class": "h-2 overflow-hidden rounded-full bg-secondary-container",
+						"children": [
+							{
+								"tag": "div",
+								"class": "h-full rounded-full bg-primary transition-[width] duration-300 ease-out in-data-[value=quarter]:w-1/4 in-data-[value=half]:w-1/2 in-data-[value=most]:w-3/4 in-data-[value=full]:w-full",
+								"id": "m3-progress-bar"
+							}
+						],
+						"id": "m3-progress-track"
+					}
+				],
+				"id": "m3-progress",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-progress-label",
+						"default": "Uploading assets"
+					},
+					"value": {
+						"type": "variant",
+						"options": [
+							"quarter",
+							"half",
+							"most",
+							"full"
+						],
+						"default": "half"
+					}
+				}
+			}
+		},
+		{
+			"name": "Slider",
+			"width": 256,
+			"height": 20,
+			"node": {
+				"tag": "div",
+				"class": "relative flex h-5 w-64 items-center",
+				"attrs": {
+					"aria-label": "Volume",
+					"role": "slider",
+					"aria-valuemax": "100",
+					"aria-valuemin": "0"
+				},
+				"children": [
+					{
+						"tag": "div",
+						"class": "h-1.5 w-full overflow-hidden rounded-full bg-secondary-container",
+						"children": [
+							{
+								"tag": "div",
+								"class": "h-full bg-primary in-data-[value=quarter]:w-1/4 in-data-[value=half]:w-1/2 in-data-[value=most]:w-3/4 in-data-[value=full]:w-full",
+								"id": "m3-slider-range"
+							}
+						],
+						"id": "m3-slider-track"
+					},
+					{
+						"tag": "span",
+						"class": "absolute size-4 -translate-x-1/2 rounded-full border-2 border-primary bg-primary shadow-sm in-data-[value=quarter]:left-1/4 in-data-[value=half]:left-1/2 in-data-[value=most]:left-3/4 in-data-[value=full]:left-full",
+						"id": "m3-slider-thumb"
+					}
+				],
+				"id": "m3-slider",
+				"props": {
+					"value": {
+						"type": "variant",
+						"options": [
+							"quarter",
+							"half",
+							"most",
+							"full"
+						],
+						"default": "half"
+					}
+				}
+			}
+		},
+		{
+			"name": "Tooltip",
+			"width": 160,
+			"height": 28,
+			"node": {
+				"tag": "div",
+				"class": "inline-flex rounded-xs bg-on-surface text-surface px-2.5 py-1.5 font-sans text-xs tracking-[0.4px] font-medium whitespace-nowrap",
+				"attrs": {
+					"role": "tooltip"
+				},
+				"children": [
+					{
+						"tag": "span",
+						"id": "m3-tooltip-label",
+						"text": "Add to library"
+					}
+				],
+				"id": "m3-tooltip",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "m3-tooltip-label",
+						"default": "Add to library"
+					}
+				}
+			}
+		},
+		{
+			"name": "Menu",
+			"width": 224,
+			"height": 173,
+			"node": {
+				"tag": "div",
+				"class": "flex w-56 flex-col rounded-xs bg-surface-container text-on-surface shadow-level2 p-1 font-sans text-on-surface",
+				"attrs": {
+					"role": "menu"
+				},
+				"children": [
+					{
+						"tag": "p",
+						"class": "px-2 py-1.5 text-xs tracking-[0.4px] font-medium text-on-surface-variant",
+						"id": "m3-menu-label",
+						"text": "My account"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-full px-2 text-left text-sm tracking-[0.25px] transition-colors hover:bg-on-surface/8 ",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+										},
+										"id": "m3-menu-profile-icon-0"
+									},
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M4 21a8 8 0 0 1 16 0"
+										},
+										"id": "m3-menu-profile-icon-1"
+									}
+								],
+								"id": "m3-menu-profile-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "m3-menu-profile-label",
+								"text": "Profile"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs tracking-[0.4px] text-on-surface-variant",
+								"id": "m3-menu-profile-kbd",
+								"text": "⇧⌘P"
+							}
+						],
+						"id": "m3-menu-profile"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-full px-2 text-left text-sm tracking-[0.25px] transition-colors hover:bg-on-surface/8 ",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+										},
+										"id": "m3-menu-settings-icon-0"
+									},
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+										},
+										"id": "m3-menu-settings-icon-1"
+									}
+								],
+								"id": "m3-menu-settings-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "m3-menu-settings-label",
+								"text": "Settings"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs tracking-[0.4px] text-on-surface-variant",
+								"id": "m3-menu-settings-kbd",
+								"text": "⌘,"
+							}
+						],
+						"id": "m3-menu-settings"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-full px-2 text-left text-sm tracking-[0.25px] transition-colors hover:bg-on-surface/8 ",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M12 5v14M5 12h14"
+										},
+										"id": "m3-menu-new-icon-0"
+									}
+								],
+								"id": "m3-menu-new-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "m3-menu-new-label",
+								"text": "New team"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs tracking-[0.4px] text-on-surface-variant",
+								"id": "m3-menu-new-kbd",
+								"text": "⌘T"
+							}
+						],
+						"id": "m3-menu-new"
+					},
+					{
+						"tag": "div",
+						"class": "-mx-1 my-1 h-px bg-outline-variant",
+						"attrs": {
+							"role": "separator"
+						},
+						"id": "m3-menu-separator"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-full px-2 text-left text-sm tracking-[0.25px] transition-colors hover:bg-on-surface/8 text-error",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M18 6 6 18M6 6l12 12"
+										},
+										"id": "m3-menu-logout-icon-0"
+									}
+								],
+								"id": "m3-menu-logout-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "m3-menu-logout-label",
+								"text": "Log out"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs tracking-[0.4px] text-on-surface-variant",
+								"id": "m3-menu-logout-kbd",
+								"text": "⇧⌘Q"
+							}
+						],
+						"id": "m3-menu-logout"
+					}
+				],
+				"id": "m3-menu"
+			}
+		},
+		{
+			"name": "Toast",
+			"width": 356,
+			"height": 74,
+			"node": {
+				"tag": "div",
+				"class": "flex w-[356px] items-center gap-4 rounded-xs bg-on-surface text-surface shadow-level3 p-4 font-sans",
+				"attrs": {
+					"role": "status"
+				},
+				"children": [
+					{
+						"tag": "div",
+						"class": "flex flex-1 flex-col gap-0.5",
+						"children": [
+							{
+								"tag": "p",
+								"class": "text-sm tracking-[0.25px] font-medium",
+								"id": "m3-toast-title",
+								"text": "Event created"
+							},
+							{
+								"tag": "p",
+								"class": "text-sm tracking-[0.25px] opacity-75",
+								"id": "m3-toast-description",
+								"text": "Sunday, December 3 at 9:00 AM"
+							}
+						],
+						"id": "m3-toast-text"
+					},
+					{
+						"tag": "button",
+						"class": "inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-medium text-primary-container transition-colors hover:bg-surface/10",
+						"attrs": {
+							"type": "button"
+						},
+						"id": "m3-toast-action",
+						"text": "Undo"
+					}
+				],
+				"id": "m3-toast",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "m3-toast-title",
+						"default": "Event created"
+					},
+					"description": {
+						"type": "text",
+						"node": "m3-toast-description",
+						"default": "Sunday, December 3 at 9:00 AM"
+					}
+				}
+			}
+		},
+		{
+			"name": "Card",
+			"width": 340,
+			"height": 160,
+			"node": {
+				"tag": "div",
+				"class": "flex w-[340px] flex-col gap-4 rounded-md bg-surface-container-low p-4 font-sans text-on-surface shadow-level1 data-[style=filled]:bg-surface-container-highest data-[style=filled]:shadow-none data-[style=outlined]:border data-[style=outlined]:border-outline-variant data-[style=outlined]:bg-surface data-[style=outlined]:shadow-none",
+				"children": [
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-1",
+						"children": [
+							{
+								"tag": "h3",
+								"class": "text-xl leading-7",
+								"id": "m3-card-title",
+								"text": "Weekend in Lisbon"
+							},
+							{
+								"tag": "p",
+								"class": "text-sm leading-5 tracking-[0.25px] text-on-surface-variant",
+								"id": "m3-card-body",
+								"text": "Three days of tiled streets, pastéis de nata and sunsets over the Tagus."
+							}
+						],
+						"id": "m3-card-text"
+					},
+					{
+						"tag": "div",
+						"class": "flex justify-end gap-2",
+						"children": [
+							{
+								"tag": "instance",
+								"id": "m3-card-secondary",
+								"component": "m3-button",
+								"props": {
+									"label": "Share",
+									"style": "outlined"
+								}
+							},
+							{
+								"tag": "instance",
+								"id": "m3-card-primary",
+								"component": "m3-button",
+								"props": {
+									"label": "Book"
+								}
+							}
+						],
+						"id": "m3-card-actions"
+					}
+				],
+				"id": "m3-card",
+				"props": {
+					"style": {
+						"type": "variant",
+						"options": [
+							"elevated",
+							"filled",
+							"outlined"
+						],
+						"default": "elevated"
+					},
+					"title": {
+						"type": "text",
+						"node": "m3-card-title",
+						"default": "Weekend in Lisbon"
+					},
+					"body": {
+						"type": "text",
+						"node": "m3-card-body",
+						"default": "Three days of tiled streets, pastéis de nata and sunsets over the Tagus."
+					}
+				}
+			}
+		},
+		{
+			"name": "Dialog",
+			"width": 312,
+			"height": 200,
+			"node": {
+				"tag": "section",
+				"class": "flex w-[312px] flex-col gap-4 rounded-xl bg-surface-container-high p-6 font-sans text-on-surface shadow-level3",
+				"attrs": {
+					"aria-labelledby": "m3-dialog-headline",
+					"aria-modal": "true",
+					"role": "dialog"
+				},
+				"children": [
+					{
+						"tag": "h2",
+						"class": "text-2xl leading-8",
+						"id": "m3-dialog-headline",
+						"text": "Reset settings?"
+					},
+					{
+						"tag": "p",
+						"class": "text-sm leading-5 tracking-[0.25px] text-on-surface-variant",
+						"id": "m3-dialog-supporting",
+						"text": "This will reset your app preferences back to their default settings."
+					},
+					{
+						"tag": "div",
+						"class": "flex justify-end gap-2 pt-2",
+						"children": [
+							{
+								"tag": "instance",
+								"id": "m3-dialog-cancel",
+								"component": "m3-button",
+								"props": {
+									"label": "Cancel",
+									"style": "text"
+								}
+							},
+							{
+								"tag": "instance",
+								"id": "m3-dialog-confirm",
+								"component": "m3-button",
+								"props": {
+									"label": "Accept",
+									"style": "text"
+								}
+							}
+						],
+						"id": "m3-dialog-actions"
+					}
+				],
+				"id": "m3-dialog",
+				"props": {
+					"headline": {
+						"type": "text",
+						"node": "m3-dialog-headline",
+						"default": "Reset settings?"
+					},
+					"supporting": {
+						"type": "text",
+						"node": "m3-dialog-supporting",
+						"default": "This will reset your app preferences back to their default settings."
+					}
+				}
+			}
+		}
+	],
+	"sections": [
+		{
+			"name": "Design system",
+			"width": 1440,
+			"node": {
+				"tag": "section",
+				"class": "flex w-[1440px] flex-col gap-20 p-16 bg-surface text-on-surface font-sans",
+				"children": [
+					{
+						"tag": "header",
+						"class": "flex max-w-3xl flex-col gap-3",
+						"children": [
+							{
+								"tag": "span",
+								"class": "text-xs font-medium text-on-surface-variant",
+								"text": "Design system"
+							},
+							{
+								"tag": "h1",
+								"class": "text-5xl font-semibold tracking-tight",
+								"text": "Material 3"
+							},
+							{
+								"tag": "p",
+								"class": "text-lg text-on-surface-variant",
+								"text": "Google's open design system: tonal color roles, rounded shapes and elevation through surface containers."
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-6",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-2xl font-semibold",
+								"text": "Colors"
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-6 gap-x-6 gap-y-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-primary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "primary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#6750a4"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-primary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-primary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#ffffff"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-primary-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "primary-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#eaddff"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-primary-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-primary-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#21005d"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-secondary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "secondary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#625b71"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-secondary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-secondary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#ffffff"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-secondary-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "secondary-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#e8def8"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-secondary-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-secondary-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#1d192b"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-tertiary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "tertiary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#7d5260"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-tertiary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-tertiary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#ffffff"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-tertiary-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "tertiary-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#ffd8e4"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-tertiary-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-tertiary-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#31111d"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-error"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "error"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#b3261e"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-error"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-error"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#ffffff"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-error-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "error-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#f9dedc"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-error-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-error-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#410e0b"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-surface"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "surface"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#fef7ff"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-surface"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-surface"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#1d1b20"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-on-surface-variant"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "on-surface-variant"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#49454f"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-surface-container-lowest"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "surface-container-lowest"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#ffffff"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-surface-container-low"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "surface-container-low"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#f7f2fa"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-surface-container"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "surface-container"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#f3edf7"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-surface-container-high"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "surface-container-high"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#ece6f0"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-surface-container-highest"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "surface-container-highest"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#e6e0e9"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-outline"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "outline"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#79747e"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-outline-variant bg-outline-variant"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "outline-variant"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "#cac4d0"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-2",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "pb-4 text-2xl font-semibold",
+								"text": "Typography"
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Display large · 57/64"
+									},
+									{
+										"tag": "span",
+										"class": "text-[57px] leading-16 tracking-[-0.25px]",
+										"text": "Display large"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Display medium · 45/52"
+									},
+									{
+										"tag": "span",
+										"class": "text-[45px] leading-[52px]",
+										"text": "Display medium"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Headline large · 32/40"
+									},
+									{
+										"tag": "span",
+										"class": "text-[32px] leading-10",
+										"text": "Headline large"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Headline small · 24/32"
+									},
+									{
+										"tag": "span",
+										"class": "text-2xl leading-8",
+										"text": "Headline small"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Title large · 22/28"
+									},
+									{
+										"tag": "span",
+										"class": "text-[22px] leading-7",
+										"text": "Title large"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Title medium · 16/24"
+									},
+									{
+										"tag": "span",
+										"class": "text-base font-medium leading-6 tracking-[0.15px]",
+										"text": "Title medium"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Body large · 16/24"
+									},
+									{
+										"tag": "span",
+										"class": "text-base leading-6 tracking-[0.5px]",
+										"text": "Body large keeps long text comfortable to read."
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Body medium · 14/20"
+									},
+									{
+										"tag": "span",
+										"class": "text-sm leading-5 tracking-[0.25px]",
+										"text": "Body medium is the default for most UI text."
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Label large · 14/20"
+									},
+									{
+										"tag": "span",
+										"class": "text-sm font-medium leading-5 tracking-[0.1px]",
+										"text": "Label large"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-outline-variant py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-on-surface-variant",
+										"text": "Label medium · 12/16"
+									},
+									{
+										"tag": "span",
+										"class": "text-xs font-medium leading-4 tracking-[0.5px]",
+										"text": "Label medium"
+									}
+								]
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-6",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-2xl font-semibold",
+								"text": "Radius"
+							},
+							{
+								"tag": "div",
+								"class": "flex flex-wrap gap-10",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-xs border-2 border-outline-variant bg-surface-container"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "xs"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-on-surface-variant",
+												"text": "4px"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-sm border-2 border-outline-variant bg-surface-container"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "sm"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-on-surface-variant",
+												"text": "8px"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-md border-2 border-outline-variant bg-surface-container"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "md"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-on-surface-variant",
+												"text": "12px"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-lg border-2 border-outline-variant bg-surface-container"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "lg"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-on-surface-variant",
+												"text": "16px"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-xl border-2 border-outline-variant bg-surface-container"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "xl"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-on-surface-variant",
+												"text": "28px"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-6",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-2xl font-semibold",
+								"text": "Elevation"
+							},
+							{
+								"tag": "div",
+								"class": "flex flex-wrap gap-10 bg-surface-container rounded-2xl p-10",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-3",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-24 w-40 rounded-xl bg-surface-container-low shadow-level1"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "level1"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-3",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-24 w-40 rounded-xl bg-surface-container-low shadow-level2"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "level2"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-3",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-24 w-40 rounded-xl bg-surface-container-low shadow-level3"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "level3"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-10",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-2xl font-semibold",
+								"text": "Components"
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Button"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Filled for the main action, tonal and outlined for secondary ones, text for the least emphasis."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "style"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "filled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-button",
+																		"props": {
+																			"style": "filled"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "tonal"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-button",
+																		"props": {
+																			"style": "tonal"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "outlined"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-button",
+																		"props": {
+																			"style": "outlined"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "text"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-button",
+																		"props": {
+																			"style": "text"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "elevated"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-button",
+																		"props": {
+																			"style": "elevated"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "enabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-button",
+																		"props": {
+																			"state": "enabled"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-button",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "FAB"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "The primary action of a screen, floating above content."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "size"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "regular"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-fab",
+																		"props": {
+																			"size": "regular"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "small"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-fab",
+																		"props": {
+																			"size": "small"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "large"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-fab",
+																		"props": {
+																			"size": "large"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Text field"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Outlined text entry with a floating label and supporting text."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "enabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-field",
+																		"props": {
+																			"state": "enabled"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "focused"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-field",
+																		"props": {
+																			"state": "focused"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "error"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-field",
+																		"props": {
+																			"state": "error"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Filter chip"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Toggle filters on a set of content."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-chip",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "selected"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-chip",
+																		"props": {
+																			"state": "selected"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Switch"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Toggle a single setting on or off."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "checked"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "on"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-switch",
+																		"props": {
+																			"checked": "on"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "off"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-switch",
+																		"props": {
+																			"checked": "off"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Textarea"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Multi-line input for messages and notes, with the same states as Field."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-textarea",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "error"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-textarea",
+																		"props": {
+																			"state": "error"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-textarea",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Select"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Pick one option from a short list. The open state shows the listbox in place."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "closed"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-select",
+																		"props": {
+																			"state": "closed"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "open"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-select",
+																		"props": {
+																			"state": "open"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-select",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Checkbox"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Independent on/off choices in forms and lists. Always pair the box with a label."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "checked"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "on"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-checkbox",
+																		"props": {
+																			"checked": "on"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "off"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-checkbox",
+																		"props": {
+																			"checked": "off"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-checkbox",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-checkbox",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Radio group"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "One choice among a few visible options. Use Select past five options."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "value"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "first"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-radio",
+																		"props": {
+																			"value": "first"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "second"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-radio",
+																		"props": {
+																			"value": "second"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "third"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-radio",
+																		"props": {
+																			"value": "third"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Badge"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Short status labels. Pick the tone from meaning, never for decoration."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "tone"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "primary"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-badge",
+																		"props": {
+																			"tone": "primary"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "secondary"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-badge",
+																		"props": {
+																			"tone": "secondary"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "tertiary"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-badge",
+																		"props": {
+																			"tone": "tertiary"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "error"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-badge",
+																		"props": {
+																			"tone": "error"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Avatar"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "A person's initials or photo. Small in lists, medium in headers, large on profiles."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "size"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "md"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-avatar",
+																		"props": {
+																			"size": "md"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "sm"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-avatar",
+																		"props": {
+																			"size": "sm"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "lg"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-avatar",
+																		"props": {
+																			"size": "lg"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Alert"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Inline messages tied to a page or form. Use a toast for transient feedback instead."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "tone"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "info"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-alert",
+																		"props": {
+																			"tone": "info"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "error"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-alert",
+																		"props": {
+																			"tone": "error"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Breadcrumb"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Shows where a page sits in the hierarchy. The last item is the current page."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "m3-breadcrumb"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Sidebar item"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Navigation row for app sidebars. Only one item is active at a time."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-nav-item",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "active"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-nav-item",
+																		"props": {
+																			"state": "active"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "icon"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "inbox"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-nav-item",
+																		"props": {
+																			"icon": "inbox"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "home"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-nav-item",
+																		"props": {
+																			"icon": "home"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "user"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-nav-item",
+																		"props": {
+																			"icon": "user"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "settings"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-nav-item",
+																		"props": {
+																			"icon": "settings"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Sidebar"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "App navigation built from Sidebar item instances."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "m3-sidebar"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Table"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Dense data with a header row. Right-align numbers and keep status as badges."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "m3-table"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "List item"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Rows in lists and pickers: avatar, two lines of text and a trailing affordance."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-list-item",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "selected"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-list-item",
+																		"props": {
+																			"state": "selected"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Progress"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Determinate progress for uploads and multi-step tasks."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "value"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "quarter"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-progress",
+																		"props": {
+																			"value": "quarter"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "half"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-progress",
+																		"props": {
+																			"value": "half"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "most"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-progress",
+																		"props": {
+																			"value": "most"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "full"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-progress",
+																		"props": {
+																			"value": "full"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Slider"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Pick a value on a continuous range, such as volume or opacity."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "value"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "quarter"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-slider",
+																		"props": {
+																			"value": "quarter"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "half"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-slider",
+																		"props": {
+																			"value": "half"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "most"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-slider",
+																		"props": {
+																			"value": "most"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "full"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-slider",
+																		"props": {
+																			"value": "full"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Tooltip"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "A short label for icon-only controls, shown on hover and focus."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "m3-tooltip"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Menu"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Contextual actions. Group related items and keep destructive actions last."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "m3-menu"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Toast"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Transient feedback after an action, with at most one action."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "m3-toast"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Card"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Content and actions about a single subject."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-on-surface-variant",
+														"text": "style"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "elevated"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-card",
+																		"props": {
+																			"style": "elevated"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "filled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-card",
+																		"props": {
+																			"style": "filled"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-on-surface-variant",
+																		"text": "outlined"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "m3-card",
+																		"props": {
+																			"style": "outlined"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-outline-variant pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Dialog"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-on-surface-variant",
+												"text": "Important prompts that block the app until answered."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "m3-dialog"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				],
+				"id": "material-docs"
+			}
+		}
+	]
+}

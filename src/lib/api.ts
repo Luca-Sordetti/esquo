@@ -97,6 +97,7 @@ export type DesignSystem = {
 	created: number;
 	tokens: Record<string, string>;
 	components: { name: string; width: number; node: unknown }[];
+	builtin?: boolean;
 };
 
 export type NodeInput = {
@@ -159,6 +160,7 @@ export const api = {
 	saveDesignSystem: (projectId: string, name: string) => invoke<DesignSystem>("save_design_system", { projectId, name }),
 	applyDesignSystem: (projectId: string, id: string) => invoke<EditReport>("apply_design_system", { projectId, id }),
 	deleteDesignSystem: (id: string) => invoke<void>("delete_design_system", { id }),
+	previewDesignSystem: (id: string) => invoke<string>("preview_design_system", { id }),
 	listChats: (projectId: string) => invoke<ChatSummary[]>("list_chats", { projectId }),
 	loadChat: <T>(projectId: string, id: string) => invoke<T>("load_chat", { projectId, id }),
 	saveChat: (projectId: string, chat: unknown) => invoke<void>("save_chat", { projectId, chat }),

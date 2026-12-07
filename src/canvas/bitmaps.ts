@@ -1,5 +1,5 @@
 import { build, contentSignature, isFixed, isResponsive, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH } from "@/canvas/frame";
-import { designCss } from "@/canvas/styles";
+import { designCss, shadowSheet } from "@/canvas/styles";
 import type { Snapshot } from "@/lib/store";
 
 type View = { x: number; y: number; zoom: number };
@@ -168,6 +168,25 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 	}
 
 	const width = entry.width;
+	if (!entry.fixed) {
+		const host = document.createElement("div");
+		host.style.cssText = `position:fixed;left:-100000px;top:0;width:${width}px;visibility:hidden;pointer-events:none`;
+		const shadow = host.attachShadow({ mode: "open" });
+		shadow.adoptedStyleSheets = [shadowSheet(css)];
+		const mount = document.createElement("div");
+		mount.id = "root";
+		mount.className = entry.dark ? "dark" : "";
+		mount.style.cssText = `container-type:inline-size;width:${width}px;--screen-h:${entry.mobile ? MOBILE_HEIGHT : 900}px;--screen-w:${width}px`;
+		mount.append(element.cloneNode(true));
+		shadow.append(mount);
+		document.body.append(host);
+		const measured = Math.ceil(mount.offsetHeight);
+		host.remove();
+		if (measured > 0) {
+			measuredHeights.set(entry.key, measured);
+			entry.height = entry.component ? measured : Math.max(root.frame.height, measured, entry.mobile ? MOBILE_HEIGHT : 0);
+		}
+	}
 	const height = entry.height;
 	const screenHeight = entry.mobile ? MOBILE_HEIGHT : entry.fixed ? root.frame.height : 900;
 	const xhtml = serializer.serializeToString(element);

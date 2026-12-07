@@ -16,7 +16,7 @@ import {
 import { ArrowUpIcon, ChevronDownIcon, PaletteIcon, PenToolIcon, PlusIcon, ScanIcon, SparklesIcon, Trash2Icon, XIcon } from "@/components/icons";
 import { applyBrand, BrandDialog, type BrandKit } from "@/canvas/brand";
 import { importFigma, pickFigmaFile } from "@/canvas/actions";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { importCodebase, newChat, type Part, send } from "@/agent/chat";
 import { AgentsPicker, ModelPicker } from "@/agent/composer";
 import { usePrompt } from "@/agent/prompt";
@@ -47,15 +47,7 @@ import { toast } from "@/components/ui/toast";
 import { useRetained } from "@/hooks/use-retained";
 import { api, type DesignSystem, errorMessage, type ProjectMeta } from "@/lib/api";
 import { DesignSystemPreview } from "@/components/design-system-preview";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuGroup,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { loadChat, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { language, t } from "@/lib/i18n";
@@ -131,6 +123,9 @@ export function HomePage() {
 	const [edit, setEdit] = useState<Edit | null>(null);
 	const [saving, setSaving] = useState(false);
 	const shown = useRetained(edit);
+	const [previewing, setPreviewing] = useState<DesignSystem | null>(null);
+	const previewed = useRetained(previewing);
+	const [previews, setPreviews] = useState<Record<string, string>>({});
 	const [kind, setKind] = useState<string | null>(null);
 	const [examplesOpen, setExamplesOpen] = useState(false);
 	const [exampleKind, setExampleKind] = useState(kinds[0].id);
@@ -182,6 +177,14 @@ export function HomePage() {
 			.then(setSystems)
 			.catch(() => setSystems([]));
 	}, [projects]);
+
+	function openPreview(item: DesignSystem) {
+		setPreviewing(item);
+		if (previews[item.id]) return;
+		api.previewDesignSystem(item.id)
+			.then((html) => setPreviews((current) => ({ ...current, [item.id]: html })))
+			.catch((error) => toast.add({ title: t("Could not preview the design system"), description: errorMessage(error), type: "error" }));
+	}
 
 	async function start(name: string, then: (project: ProjectMeta) => Promise<unknown>) {
 		setStarting(true);
@@ -629,47 +632,18 @@ export function HomePage() {
 								{systems.length > 0 && (
 									<div className="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
 										{systems.map((item) => {
-											const source = projects.find((project) => project.id === item.project);
 											const colors = Object.keys(item.tokens).filter((name) => name.startsWith("--color-")).length;
 											return (
-												<DropdownMenu key={item.id}>
-													<DropdownMenuTrigger render={<button type="button" className={card} />}>
-														<div className={thumbnail}>
-															<DesignSystemPreview system={item} className="aspect-16/10" />
-														</div>
-														<h3 className="mt-3 truncate px-1 text-[14px] font-medium">{item.name}</h3>
-														<p className="px-1 text-[12px] text-muted-foreground">
-															{t("{colors} colors · {components} components", { colors, components: item.components.length })}
-														</p>
-													</DropdownMenuTrigger>
-													<DropdownMenuContent align="start" className="w-56">
-														<DropdownMenuItem
-															disabled={starting}
-															onClick={() => start(item.name, (project) => api.applyDesignSystem(project.id, item.id))}
-														>
-															<PlusIcon />
-															{t("New project with it")}
-														</DropdownMenuItem>
-														{source && (
-															<DropdownMenuItem onClick={() => openProject(source)}>
-																<FolderOpenIcon />
-																{t("Open {name}", { name: source.name })}
-															</DropdownMenuItem>
-														)}
-														<DropdownMenuSeparator />
-														<DropdownMenuItem
-															variant="destructive"
-															onClick={() =>
-																api
-																	.deleteDesignSystem(item.id)
-																	.then(() => setSystems((current) => current.filter((other) => other.id !== item.id)))
-															}
-														>
-															<Trash2Icon />
-															{t("Delete")}
-														</DropdownMenuItem>
-													</DropdownMenuContent>
-												</DropdownMenu>
+												<button key={item.id} type="button" className={card} onClick={() => openPreview(item)}>
+													<div className={thumbnail}>
+														<DesignSystemPreview system={item} className="aspect-16/10" />
+													</div>
+													<h3 className="mt-3 truncate px-1 text-[14px] font-medium">{item.name}</h3>
+													<p className="px-1 text-[12px] text-muted-foreground">
+														{item.builtin && `${t("Built-in")} · `}
+														{t("{colors} colors · {components} components", { colors, components: item.components.length })}
+													</p>
+												</button>
 											);
 										})}
 									</div>
@@ -760,6 +734,68 @@ export function HomePage() {
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+			<Dialog open={previewing !== null} onOpenChange={(open) => !open && setPreviewing(null)}>
+				<DialogContent className="flex h-[85vh] flex-col gap-4 sm:max-w-5xl">
+					{previewed && (
+						<>
+							<DialogHeader>
+								<DialogTitle>{previewed.name}</DialogTitle>
+								<DialogDescription>
+									{previewed.builtin && `${t("Built-in")} · `}
+									{t("{colors} colors · {components} components", {
+										colors: Object.keys(previewed.tokens).filter((name) => name.startsWith("--color-")).length,
+										components: previewed.components.length,
+									})}
+								</DialogDescription>
+							</DialogHeader>
+							<SystemFrame html={previews[previewed.id]} />
+							<DialogFooter>
+								{!previewed.builtin && (
+									<Button
+										variant="ghost"
+										className="mr-auto text-destructive hover:text-destructive"
+										onClick={() =>
+											api
+												.deleteDesignSystem(previewed.id)
+												.then(() => {
+													setSystems((current) => current.filter((other) => other.id !== previewed.id));
+													setPreviewing(null);
+												})
+												.catch((error) => toast.add({ title: t("Could not delete"), description: errorMessage(error), type: "error" }))
+										}
+									>
+										<Trash2Icon />
+										{t("Delete")}
+									</Button>
+								)}
+								{projects.some((project) => project.id === previewed.project) && (
+									<Button
+										variant="outline"
+										onClick={() => {
+											const source = projects.find((project) => project.id === previewed.project);
+											setPreviewing(null);
+											if (source) openProject(source);
+										}}
+									>
+										<FolderOpenIcon />
+										{t("Open {name}", { name: projects.find((project) => project.id === previewed.project)?.name ?? "" })}
+									</Button>
+								)}
+								<Button
+									disabled={starting}
+									onClick={() =>
+										start(previewed.name, (project) => api.applyDesignSystem(project.id, previewed.id)).then(() => setPreviewing(null))
+									}
+								>
+									{starting ? <Spinner /> : <PlusIcon />}
+									{t("New project with it")}
+								</Button>
+							</DialogFooter>
+						</>
+					)}
+				</DialogContent>
+			</Dialog>
+
 			<Dialog open={examplesOpen} onOpenChange={setExamplesOpen}>
 				<DialogContent className="sm:max-w-2xl">
 					<DialogHeader>
@@ -805,6 +841,33 @@ export function HomePage() {
 				</DialogContent>
 			</Dialog>
 			<BrandDialog open={brandOpen} action={t("Use for new project")} onClose={() => setBrandOpen(false)} onUse={setBrand} />
+		</div>
+	);
+}
+
+function SystemFrame({ html }: { html: string | undefined }) {
+	const box = useRef<HTMLDivElement>(null);
+	const [scale, setScale] = useState(0);
+
+	useEffect(() => {
+		const element = box.current;
+		if (!element) return;
+		const observer = new ResizeObserver(() => setScale(element.clientWidth / 1440));
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
+
+	return (
+		<div ref={box} className="relative min-h-0 flex-1 overflow-hidden rounded-lg border bg-white">
+			{!html && <Spinner className="absolute inset-0 m-auto" />}
+			{html && scale > 0 && (
+				<iframe
+					title={t("Design system preview")}
+					srcDoc={html}
+					className="absolute top-0 left-0 origin-top-left"
+					style={{ width: 1440, height: `${100 / scale}%`, transform: `scale(${scale})` }}
+				/>
+			)}
 		</div>
 	);
 }

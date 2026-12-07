@@ -1,0 +1,5057 @@
+{
+	"id": "shadcn",
+	"name": "shadcn/ui",
+	"project": "",
+	"created": 0,
+	"tokens": {
+		"--color-background": "oklch(1 0 0)",
+		"dark:--color-background": "oklch(0.145 0 0)",
+		"--color-foreground": "oklch(0.145 0 0)",
+		"dark:--color-foreground": "oklch(0.985 0 0)",
+		"--color-card": "oklch(1 0 0)",
+		"dark:--color-card": "oklch(0.205 0 0)",
+		"--color-card-foreground": "oklch(0.145 0 0)",
+		"dark:--color-card-foreground": "oklch(0.985 0 0)",
+		"--color-popover": "oklch(1 0 0)",
+		"dark:--color-popover": "oklch(0.205 0 0)",
+		"--color-popover-foreground": "oklch(0.145 0 0)",
+		"dark:--color-popover-foreground": "oklch(0.985 0 0)",
+		"--color-primary": "oklch(0.205 0 0)",
+		"dark:--color-primary": "oklch(0.922 0 0)",
+		"--color-primary-foreground": "oklch(0.985 0 0)",
+		"dark:--color-primary-foreground": "oklch(0.205 0 0)",
+		"--color-secondary": "oklch(0.97 0 0)",
+		"dark:--color-secondary": "oklch(0.269 0 0)",
+		"--color-secondary-foreground": "oklch(0.205 0 0)",
+		"dark:--color-secondary-foreground": "oklch(0.985 0 0)",
+		"--color-muted": "oklch(0.97 0 0)",
+		"dark:--color-muted": "oklch(0.269 0 0)",
+		"--color-muted-foreground": "oklch(0.556 0 0)",
+		"dark:--color-muted-foreground": "oklch(0.708 0 0)",
+		"--color-accent": "oklch(0.97 0 0)",
+		"dark:--color-accent": "oklch(0.269 0 0)",
+		"--color-accent-foreground": "oklch(0.205 0 0)",
+		"dark:--color-accent-foreground": "oklch(0.985 0 0)",
+		"--color-destructive": "oklch(0.577 0.245 27.325)",
+		"dark:--color-destructive": "oklch(0.704 0.191 22.216)",
+		"--color-border": "oklch(0.922 0 0)",
+		"dark:--color-border": "oklch(1 0 0 / 10%)",
+		"--color-input": "oklch(0.922 0 0)",
+		"dark:--color-input": "oklch(1 0 0 / 15%)",
+		"--color-ring": "oklch(0.708 0 0)",
+		"dark:--color-ring": "oklch(0.556 0 0)",
+		"--font-sans": "'Geist', ui-sans-serif, system-ui, sans-serif",
+		"--font-mono": "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+		"google:Geist": "wght@100..900",
+		"google:Geist Mono": "wght@100..900",
+		"--radius-sm": "6px",
+		"--radius-md": "8px",
+		"--radius-lg": "10px",
+		"--radius-xl": "14px"
+	},
+	"components": [
+		{
+			"name": "Button",
+			"width": 120,
+			"height": 36,
+			"node": {
+				"tag": "button",
+				"class": "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 font-sans text-sm font-medium whitespace-nowrap text-primary-foreground shadow-xs transition-all outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[variant=secondary]:bg-secondary data-[variant=secondary]:text-secondary-foreground data-[variant=secondary]:hover:bg-secondary/80 data-[variant=outline]:border data-[variant=outline]:border-border data-[variant=outline]:bg-background data-[variant=outline]:text-foreground data-[variant=outline]:hover:bg-accent data-[variant=outline]:hover:text-accent-foreground dark:data-[variant=outline]:border-input dark:data-[variant=outline]:bg-input/30 dark:data-[variant=outline]:hover:bg-input/50 data-[variant=ghost]:bg-transparent data-[variant=ghost]:text-foreground data-[variant=ghost]:shadow-none data-[variant=ghost]:hover:bg-accent data-[variant=ghost]:hover:text-accent-foreground dark:data-[variant=ghost]:hover:bg-accent/50 data-[variant=destructive]:bg-destructive data-[variant=destructive]:text-white data-[variant=destructive]:hover:bg-destructive/90 dark:data-[variant=destructive]:bg-destructive/60 data-[variant=link]:bg-transparent data-[variant=link]:text-primary data-[variant=link]:underline-offset-4 data-[variant=link]:shadow-none data-[variant=link]:hover:underline data-[size=sm]:h-8 data-[size=sm]:gap-1.5 data-[size=sm]:px-3 data-[size=lg]:h-10 data-[size=lg]:px-6 data-[state=disabled]:pointer-events-none data-[state=disabled]:opacity-50",
+				"attrs": {
+					"type": "button"
+				},
+				"children": [
+					{
+						"tag": "span",
+						"id": "sh-button-label",
+						"text": "Button"
+					}
+				],
+				"id": "sh-button",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-button-label",
+						"default": "Button"
+					},
+					"variant": {
+						"type": "variant",
+						"options": [
+							"default",
+							"secondary",
+							"outline",
+							"ghost",
+							"destructive",
+							"link"
+						],
+						"default": "default"
+					},
+					"size": {
+						"type": "variant",
+						"options": [
+							"default",
+							"sm",
+							"lg"
+						],
+						"default": "default"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"disabled"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Badge",
+			"width": 120,
+			"height": 24,
+			"node": {
+				"tag": "span",
+				"class": "inline-flex w-fit shrink-0 items-center justify-center gap-1 rounded-md border border-transparent bg-primary px-2 py-0.5 font-sans text-xs font-medium whitespace-nowrap text-primary-foreground data-[variant=secondary]:bg-secondary data-[variant=secondary]:text-secondary-foreground data-[variant=destructive]:bg-destructive data-[variant=destructive]:text-white dark:data-[variant=destructive]:bg-destructive/60 data-[variant=outline]:border-border data-[variant=outline]:bg-transparent data-[variant=outline]:text-foreground",
+				"children": [
+					{
+						"tag": "span",
+						"id": "sh-badge-label",
+						"text": "Badge"
+					}
+				],
+				"id": "sh-badge",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-badge-label",
+						"default": "Badge"
+					},
+					"variant": {
+						"type": "variant",
+						"options": [
+							"default",
+							"secondary",
+							"destructive",
+							"outline"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Input",
+			"width": 320,
+			"height": 36,
+			"node": {
+				"tag": "input",
+				"class": "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 font-sans text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 data-[state=focus]:border-ring data-[state=focus]:ring-[3px] data-[state=focus]:ring-ring/50 data-[state=invalid]:border-destructive data-[state=invalid]:ring-[3px] data-[state=invalid]:ring-destructive/20 dark:data-[state=invalid]:ring-destructive/40 data-[state=disabled]:pointer-events-none data-[state=disabled]:opacity-50",
+				"attrs": {
+					"aria-label": "Email",
+					"placeholder": "Email",
+					"type": "email"
+				},
+				"id": "sh-input",
+				"props": {
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"focus",
+							"invalid",
+							"disabled"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Switch",
+			"width": 120,
+			"height": 25,
+			"node": {
+				"tag": "button",
+				"class": "inline-flex h-[1.15rem] w-8 shrink-0 items-center rounded-full border border-transparent bg-primary shadow-xs transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[checked=off]:bg-input dark:data-[checked=off]:bg-input/80",
+				"attrs": {
+					"aria-checked": "true",
+					"aria-label": "Airplane mode",
+					"role": "switch",
+					"type": "button"
+				},
+				"children": [
+					{
+						"tag": "span",
+						"class": "pointer-events-none block size-4 translate-x-[calc(100%-2px)] rounded-full bg-background ring-0 transition-transform dark:bg-primary-foreground in-data-[checked=off]:translate-x-0 dark:in-data-[checked=off]:bg-foreground",
+						"id": "sh-switch-thumb"
+					}
+				],
+				"id": "sh-switch",
+				"props": {
+					"checked": {
+						"type": "variant",
+						"options": [
+							"on",
+							"off"
+						],
+						"default": "on"
+					}
+				}
+			}
+		},
+		{
+			"name": "Tabs",
+			"width": 320,
+			"height": 36,
+			"node": {
+				"tag": "div",
+				"class": "inline-flex h-9 w-fit items-center justify-center rounded-lg bg-muted p-[3px] font-sans text-muted-foreground",
+				"attrs": {
+					"role": "tablist"
+				},
+				"children": [
+					{
+						"tag": "button",
+						"class": "inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground transition-[color,box-shadow] dark:text-muted-foreground in-data-[active=first]:bg-background in-data-[active=first]:shadow-sm dark:in-data-[active=first]:border-input dark:in-data-[active=first]:bg-input/30 dark:in-data-[active=first]:text-foreground",
+						"attrs": {
+							"role": "tab",
+							"type": "button"
+						},
+						"id": "sh-tabs-1",
+						"text": "Account"
+					},
+					{
+						"tag": "button",
+						"class": "inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground transition-[color,box-shadow] dark:text-muted-foreground in-data-[active=second]:bg-background in-data-[active=second]:shadow-sm dark:in-data-[active=second]:border-input dark:in-data-[active=second]:bg-input/30 dark:in-data-[active=second]:text-foreground",
+						"attrs": {
+							"role": "tab",
+							"type": "button"
+						},
+						"id": "sh-tabs-2",
+						"text": "Password"
+					},
+					{
+						"tag": "button",
+						"class": "inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground transition-[color,box-shadow] dark:text-muted-foreground in-data-[active=third]:bg-background in-data-[active=third]:shadow-sm dark:in-data-[active=third]:border-input dark:in-data-[active=third]:bg-input/30 dark:in-data-[active=third]:text-foreground",
+						"attrs": {
+							"role": "tab",
+							"type": "button"
+						},
+						"id": "sh-tabs-3",
+						"text": "Team"
+					}
+				],
+				"id": "sh-tabs",
+				"props": {
+					"active": {
+						"type": "variant",
+						"options": [
+							"first",
+							"second",
+							"third"
+						],
+						"default": "first"
+					},
+					"first": {
+						"type": "text",
+						"node": "sh-tabs-1",
+						"default": "Account"
+					},
+					"second": {
+						"type": "text",
+						"node": "sh-tabs-2",
+						"default": "Password"
+					},
+					"third": {
+						"type": "text",
+						"node": "sh-tabs-3",
+						"default": "Team"
+					}
+				}
+			}
+		},
+		{
+			"name": "Field",
+			"width": 320,
+			"height": 88,
+			"node": {
+				"tag": "div",
+				"class": "flex w-80 flex-col gap-2 font-sans",
+				"children": [
+					{
+						"tag": "label",
+						"class": "text-sm font-medium text-foreground in-data-[state=error]:text-destructive",
+						"attrs": {
+							"for": "sh-field-input"
+						},
+						"id": "sh-field-label",
+						"text": "Email"
+					},
+					{
+						"tag": "input",
+						"class": "w-full h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 in-data-[state=error]:border-destructive in-data-[state=error]:ring-[3px] in-data-[state=error]:ring-destructive/20 in-data-[state=disabled]:pointer-events-none in-data-[state=disabled]:opacity-50",
+						"attrs": {
+							"id": "sh-field-input",
+							"placeholder": "you@example.com",
+							"type": "email"
+						},
+						"id": "sh-field-input"
+					},
+					{
+						"tag": "p",
+						"class": "text-xs text-muted-foreground in-data-[state=error]:text-destructive",
+						"id": "sh-field-help",
+						"text": "We'll only use it for receipts."
+					}
+				],
+				"id": "sh-field",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-field-label",
+						"default": "Email"
+					},
+					"help": {
+						"type": "text",
+						"node": "sh-field-help",
+						"default": "We'll only use it for receipts."
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"error",
+							"disabled"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Textarea",
+			"width": 320,
+			"height": 124,
+			"node": {
+				"tag": "div",
+				"class": "flex w-80 flex-col gap-2 font-sans",
+				"children": [
+					{
+						"tag": "label",
+						"class": "text-sm font-medium text-foreground in-data-[state=error]:text-destructive",
+						"attrs": {
+							"for": "sh-textarea-input"
+						},
+						"id": "sh-textarea-label",
+						"text": "Message"
+					},
+					{
+						"tag": "textarea",
+						"class": "min-h-24 w-full resize-none rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 py-2 in-data-[state=error]:border-destructive in-data-[state=error]:ring-[3px] in-data-[state=error]:ring-destructive/20 in-data-[state=disabled]:opacity-50",
+						"attrs": {
+							"id": "sh-textarea-input",
+							"placeholder": "Tell us a little about your project"
+						},
+						"id": "sh-textarea-input"
+					}
+				],
+				"id": "sh-textarea",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-textarea-label",
+						"default": "Message"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"error",
+							"disabled"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Select",
+			"width": 256,
+			"height": 64,
+			"node": {
+				"tag": "div",
+				"class": "flex w-64 flex-col gap-2 font-sans",
+				"children": [
+					{
+						"tag": "span",
+						"class": "text-sm font-medium text-foreground",
+						"id": "sh-select-label",
+						"text": "Plan"
+					},
+					{
+						"tag": "button",
+						"class": "flex w-full items-center justify-between h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 hover:bg-accent hover:text-accent-foreground in-data-[state=open]:border-ring in-data-[state=open]:ring-[3px] in-data-[state=open]:ring-ring/50 in-data-[state=disabled]:opacity-50",
+						"attrs": {
+							"aria-expanded": "false",
+							"aria-haspopup": "listbox",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "span",
+								"id": "sh-select-value",
+								"text": "Pro"
+							},
+							{
+								"tag": "svg",
+								"class": "size-4 text-muted-foreground transition-transform duration-150 in-data-[state=open]:rotate-180",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "m6 9 6 6 6-6"
+										},
+										"id": "sh-select-chevron-0"
+									}
+								],
+								"id": "sh-select-chevron"
+							}
+						],
+						"id": "sh-select-trigger"
+					},
+					{
+						"tag": "div",
+						"class": "hidden flex-col rounded-md border border-border bg-popover text-popover-foreground shadow-md p-1 in-data-[state=open]:flex",
+						"attrs": {
+							"role": "listbox"
+						},
+						"children": [
+							{
+								"tag": "div",
+								"class": "flex h-8 items-center px-2 rounded-sm text-sm text-foreground hover:bg-accent hover:text-accent-foreground",
+								"attrs": {
+									"role": "option"
+								},
+								"id": "sh-select-opt-1",
+								"text": "Free"
+							},
+							{
+								"tag": "div",
+								"class": "flex h-8 items-center justify-between px-2 rounded-sm bg-accent text-accent-foreground text-sm",
+								"attrs": {
+									"aria-selected": "true",
+									"role": "option"
+								},
+								"children": [
+									{
+										"tag": "span",
+										"id": "sh-select-opt-2-label",
+										"text": "Pro"
+									},
+									{
+										"tag": "svg",
+										"class": "size-4",
+										"attrs": {
+											"aria-hidden": "true",
+											"fill": "none",
+											"stroke": "currentColor",
+											"stroke-linecap": "round",
+											"stroke-linejoin": "round",
+											"stroke-width": "2",
+											"viewBox": "0 0 24 24"
+										},
+										"children": [
+											{
+												"tag": "path",
+												"attrs": {
+													"d": "m5 12.5 4.5 4.5L19 7.5"
+												},
+												"id": "sh-select-check-0"
+											}
+										],
+										"id": "sh-select-check"
+									}
+								],
+								"id": "sh-select-opt-2"
+							},
+							{
+								"tag": "div",
+								"class": "flex h-8 items-center px-2 rounded-sm text-sm text-foreground hover:bg-accent hover:text-accent-foreground",
+								"attrs": {
+									"role": "option"
+								},
+								"id": "sh-select-opt-3",
+								"text": "Team"
+							}
+						],
+						"id": "sh-select-list"
+					}
+				],
+				"id": "sh-select",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-select-label",
+						"default": "Plan"
+					},
+					"value": {
+						"type": "text",
+						"node": "sh-select-value",
+						"default": "Pro"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"closed",
+							"open",
+							"disabled"
+						],
+						"default": "closed"
+					}
+				}
+			}
+		},
+		{
+			"name": "Checkbox",
+			"width": 160,
+			"height": 24,
+			"node": {
+				"tag": "label",
+				"class": "inline-flex cursor-pointer items-center gap-2 font-sans text-sm text-foreground data-[state=disabled]:pointer-events-none data-[state=disabled]:opacity-50",
+				"children": [
+					{
+						"tag": "span",
+						"class": "grid size-4 shrink-0 place-items-center rounded-[4px] border border-input text-primary-foreground transition-colors duration-150 in-data-[checked=on]:border-primary in-data-[checked=on]:bg-primary",
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-3 in-data-[checked=off]:hidden",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "3",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "m5 12.5 4.5 4.5L19 7.5"
+										},
+										"id": "sh-checkbox-icon-0"
+									}
+								],
+								"id": "sh-checkbox-icon"
+							}
+						],
+						"id": "sh-checkbox-box"
+					},
+					{
+						"tag": "span",
+						"id": "sh-checkbox-label",
+						"text": "Remember me"
+					}
+				],
+				"id": "sh-checkbox",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-checkbox-label",
+						"default": "Remember me"
+					},
+					"checked": {
+						"type": "variant",
+						"options": [
+							"on",
+							"off"
+						],
+						"default": "on"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"disabled"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Radio group",
+			"width": 200,
+			"height": 84,
+			"node": {
+				"tag": "div",
+				"class": "flex flex-col gap-3 font-sans text-sm text-foreground",
+				"attrs": {
+					"role": "radiogroup"
+				},
+				"children": [
+					{
+						"tag": "label",
+						"class": "inline-flex cursor-pointer items-center gap-2",
+						"children": [
+							{
+								"tag": "span",
+								"class": "grid size-4 shrink-0 place-items-center rounded-full border border-input transition-colors duration-150 in-data-[value=first]:border-primary",
+								"children": [
+									{
+										"tag": "span",
+										"class": "hidden size-2 rounded-full bg-primary in-data-[value=first]:block",
+										"id": "sh-radio-first-dot"
+									}
+								],
+								"id": "sh-radio-first-ring"
+							},
+							{
+								"tag": "span",
+								"id": "sh-radio-first-label",
+								"text": "Monthly"
+							}
+						],
+						"id": "sh-radio-first"
+					},
+					{
+						"tag": "label",
+						"class": "inline-flex cursor-pointer items-center gap-2",
+						"children": [
+							{
+								"tag": "span",
+								"class": "grid size-4 shrink-0 place-items-center rounded-full border border-input transition-colors duration-150 in-data-[value=second]:border-primary",
+								"children": [
+									{
+										"tag": "span",
+										"class": "hidden size-2 rounded-full bg-primary in-data-[value=second]:block",
+										"id": "sh-radio-second-dot"
+									}
+								],
+								"id": "sh-radio-second-ring"
+							},
+							{
+								"tag": "span",
+								"id": "sh-radio-second-label",
+								"text": "Yearly"
+							}
+						],
+						"id": "sh-radio-second"
+					},
+					{
+						"tag": "label",
+						"class": "inline-flex cursor-pointer items-center gap-2",
+						"children": [
+							{
+								"tag": "span",
+								"class": "grid size-4 shrink-0 place-items-center rounded-full border border-input transition-colors duration-150 in-data-[value=third]:border-primary",
+								"children": [
+									{
+										"tag": "span",
+										"class": "hidden size-2 rounded-full bg-primary in-data-[value=third]:block",
+										"id": "sh-radio-third-dot"
+									}
+								],
+								"id": "sh-radio-third-ring"
+							},
+							{
+								"tag": "span",
+								"id": "sh-radio-third-label",
+								"text": "Lifetime"
+							}
+						],
+						"id": "sh-radio-third"
+					}
+				],
+				"id": "sh-radio",
+				"props": {
+					"value": {
+						"type": "variant",
+						"options": [
+							"first",
+							"second",
+							"third"
+						],
+						"default": "first"
+					},
+					"first": {
+						"type": "text",
+						"node": "sh-radio-first-label",
+						"default": "Monthly"
+					},
+					"second": {
+						"type": "text",
+						"node": "sh-radio-second-label",
+						"default": "Yearly"
+					},
+					"third": {
+						"type": "text",
+						"node": "sh-radio-third-label",
+						"default": "Lifetime"
+					}
+				}
+			}
+		},
+		{
+			"name": "Avatar",
+			"width": 120,
+			"height": 40,
+			"node": {
+				"tag": "span",
+				"class": "grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground font-sans text-sm font-medium data-[size=sm]:size-8 data-[size=sm]:text-xs data-[size=lg]:size-14 data-[size=lg]:text-lg",
+				"children": [
+					{
+						"tag": "span",
+						"id": "sh-avatar-initials",
+						"text": "AM"
+					}
+				],
+				"id": "sh-avatar",
+				"props": {
+					"initials": {
+						"type": "text",
+						"node": "sh-avatar-initials",
+						"default": "AM"
+					},
+					"size": {
+						"type": "variant",
+						"options": [
+							"md",
+							"sm",
+							"lg"
+						],
+						"default": "md"
+					}
+				}
+			}
+		},
+		{
+			"name": "Alert",
+			"width": 420,
+			"height": 98,
+			"node": {
+				"tag": "div",
+				"class": "flex w-[420px] gap-3 rounded-lg border p-4 font-sans data-[tone=default]:border-border data-[tone=default]:bg-card data-[tone=default]:text-card-foreground data-[tone=destructive]:border-border data-[tone=destructive]:bg-card data-[tone=destructive]:text-destructive",
+				"attrs": {
+					"role": "alert"
+				},
+				"children": [
+					{
+						"tag": "svg",
+						"class": "mt-0.5 size-4 shrink-0 in-data-[tone=destructive]:hidden",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"
+								},
+								"id": "sh-alert-info-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 11v5M12 8h.01"
+								},
+								"id": "sh-alert-info-1"
+							}
+						],
+						"id": "sh-alert-info"
+					},
+					{
+						"tag": "svg",
+						"class": "mt-0.5 hidden size-4 shrink-0 in-data-[tone=destructive]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
+								},
+								"id": "sh-alert-danger-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 9v4M12 17h.01"
+								},
+								"id": "sh-alert-danger-1"
+							}
+						],
+						"id": "sh-alert-danger"
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-1",
+						"children": [
+							{
+								"tag": "p",
+								"class": "text-sm font-medium",
+								"id": "sh-alert-title",
+								"text": "Heads up"
+							},
+							{
+								"tag": "p",
+								"class": "text-sm opacity-80",
+								"id": "sh-alert-description",
+								"text": "Your trial ends in 3 days. Add a payment method to keep your projects."
+							}
+						],
+						"id": "sh-alert-body"
+					}
+				],
+				"id": "sh-alert",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "sh-alert-title",
+						"default": "Heads up"
+					},
+					"description": {
+						"type": "text",
+						"node": "sh-alert-description",
+						"default": "Your trial ends in 3 days. Add a payment method to keep your projects."
+					},
+					"tone": {
+						"type": "variant",
+						"options": [
+							"default",
+							"destructive"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Breadcrumb",
+			"width": 260,
+			"height": 20,
+			"node": {
+				"tag": "nav",
+				"class": "font-sans text-sm",
+				"attrs": {
+					"aria-label": "Breadcrumb"
+				},
+				"children": [
+					{
+						"tag": "ol",
+						"class": "flex items-center gap-1.5 text-muted-foreground",
+						"children": [
+							{
+								"tag": "li",
+								"children": [
+									{
+										"tag": "a",
+										"class": "transition-colors hover:text-foreground",
+										"attrs": {
+											"href": "#"
+										},
+										"id": "sh-breadcrumb-1",
+										"text": "Home"
+									}
+								],
+								"id": "sh-breadcrumb-item-1"
+							},
+							{
+								"tag": "li",
+								"attrs": {
+									"aria-hidden": "true"
+								},
+								"children": [
+									{
+										"tag": "svg",
+										"class": "size-3.5",
+										"attrs": {
+											"aria-hidden": "true",
+											"fill": "none",
+											"stroke": "currentColor",
+											"stroke-linecap": "round",
+											"stroke-linejoin": "round",
+											"stroke-width": "1.8",
+											"viewBox": "0 0 24 24"
+										},
+										"children": [
+											{
+												"tag": "path",
+												"attrs": {
+													"d": "m9 6 6 6-6 6"
+												},
+												"id": "sh-breadcrumb-chevron-1-0"
+											}
+										],
+										"id": "sh-breadcrumb-chevron-1"
+									}
+								],
+								"id": "sh-breadcrumb-sep-1"
+							},
+							{
+								"tag": "li",
+								"children": [
+									{
+										"tag": "a",
+										"class": "transition-colors hover:text-foreground",
+										"attrs": {
+											"href": "#"
+										},
+										"id": "sh-breadcrumb-2",
+										"text": "Projects"
+									}
+								],
+								"id": "sh-breadcrumb-item-2"
+							},
+							{
+								"tag": "li",
+								"attrs": {
+									"aria-hidden": "true"
+								},
+								"children": [
+									{
+										"tag": "svg",
+										"class": "size-3.5",
+										"attrs": {
+											"aria-hidden": "true",
+											"fill": "none",
+											"stroke": "currentColor",
+											"stroke-linecap": "round",
+											"stroke-linejoin": "round",
+											"stroke-width": "1.8",
+											"viewBox": "0 0 24 24"
+										},
+										"children": [
+											{
+												"tag": "path",
+												"attrs": {
+													"d": "m9 6 6 6-6 6"
+												},
+												"id": "sh-breadcrumb-chevron-2-0"
+											}
+										],
+										"id": "sh-breadcrumb-chevron-2"
+									}
+								],
+								"id": "sh-breadcrumb-sep-2"
+							},
+							{
+								"tag": "li",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-medium text-foreground",
+										"attrs": {
+											"aria-current": "page"
+										},
+										"id": "sh-breadcrumb-3",
+										"text": "Website redesign"
+									}
+								],
+								"id": "sh-breadcrumb-item-3"
+							}
+						],
+						"id": "sh-breadcrumb-list"
+					}
+				],
+				"id": "sh-breadcrumb",
+				"props": {
+					"first": {
+						"type": "text",
+						"node": "sh-breadcrumb-1",
+						"default": "Home"
+					},
+					"second": {
+						"type": "text",
+						"node": "sh-breadcrumb-2",
+						"default": "Projects"
+					},
+					"current": {
+						"type": "text",
+						"node": "sh-breadcrumb-3",
+						"default": "Website redesign"
+					}
+				}
+			}
+		},
+		{
+			"name": "Sidebar item",
+			"width": 240,
+			"height": 36,
+			"node": {
+				"tag": "a",
+				"class": "flex h-9 w-60 items-center gap-2.5 rounded-sm px-2.5 font-sans text-sm text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:font-medium",
+				"attrs": {
+					"href": "#"
+				},
+				"children": [
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=inbox]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M22 12h-6l-2 3h-4l-2-3H2"
+								},
+								"id": "sh-nav-item-inbox-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"
+								},
+								"id": "sh-nav-item-inbox-1"
+							}
+						],
+						"id": "sh-nav-item-inbox"
+					},
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=home]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
+								},
+								"id": "sh-nav-item-home-0"
+							}
+						],
+						"id": "sh-nav-item-home"
+					},
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=user]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+								},
+								"id": "sh-nav-item-user-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M4 21a8 8 0 0 1 16 0"
+								},
+								"id": "sh-nav-item-user-1"
+							}
+						],
+						"id": "sh-nav-item-user"
+					},
+					{
+						"tag": "svg",
+						"class": "hidden size-4 shrink-0 in-data-[icon=settings]:block",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+								},
+								"id": "sh-nav-item-settings-0"
+							},
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+								},
+								"id": "sh-nav-item-settings-1"
+							}
+						],
+						"id": "sh-nav-item-settings"
+					},
+					{
+						"tag": "span",
+						"class": "flex-1",
+						"id": "sh-nav-item-label",
+						"text": "Inbox"
+					},
+					{
+						"tag": "span",
+						"class": "text-xs tabular-nums",
+						"id": "sh-nav-item-count",
+						"text": "12"
+					}
+				],
+				"id": "sh-nav-item",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-nav-item-label",
+						"default": "Inbox"
+					},
+					"count": {
+						"type": "text",
+						"node": "sh-nav-item-count",
+						"default": "12"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"active"
+						],
+						"default": "default"
+					},
+					"icon": {
+						"type": "variant",
+						"options": [
+							"inbox",
+							"home",
+							"user",
+							"settings"
+						],
+						"default": "inbox"
+					}
+				}
+			}
+		},
+		{
+			"name": "Sidebar",
+			"width": 256,
+			"height": 208,
+			"node": {
+				"tag": "aside",
+				"class": "flex w-64 flex-col gap-1 border-r border-border bg-background p-3 font-sans",
+				"children": [
+					{
+						"tag": "p",
+						"class": "px-2.5 pb-2 text-xs font-medium text-muted-foreground",
+						"id": "sh-sidebar-title",
+						"text": "Workspace"
+					},
+					{
+						"tag": "instance",
+						"id": "sh-sidebar-inbox",
+						"component": "sh-nav-item",
+						"props": {
+							"label": "Inbox",
+							"count": "12",
+							"state": "active",
+							"icon": "inbox"
+						}
+					},
+					{
+						"tag": "instance",
+						"id": "sh-sidebar-projects",
+						"component": "sh-nav-item",
+						"props": {
+							"label": "Projects",
+							"count": "8",
+							"state": "default",
+							"icon": "home"
+						}
+					},
+					{
+						"tag": "instance",
+						"id": "sh-sidebar-team",
+						"component": "sh-nav-item",
+						"props": {
+							"label": "Team",
+							"count": "4",
+							"state": "default",
+							"icon": "user"
+						}
+					},
+					{
+						"tag": "instance",
+						"id": "sh-sidebar-settings",
+						"component": "sh-nav-item",
+						"props": {
+							"label": "Settings",
+							"count": "",
+							"state": "default",
+							"icon": "settings"
+						}
+					}
+				],
+				"id": "sh-sidebar"
+			}
+		},
+		{
+			"name": "Table",
+			"width": 640,
+			"height": 183,
+			"node": {
+				"tag": "div",
+				"class": "w-[640px] overflow-hidden rounded-lg border border-border font-sans text-sm text-foreground",
+				"children": [
+					{
+						"tag": "table",
+						"class": "w-full border-collapse text-left",
+						"children": [
+							{
+								"tag": "thead",
+								"class": "bg-muted/50",
+								"children": [
+									{
+										"tag": "tr",
+										"children": [
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 font-medium text-muted-foreground",
+												"id": "sh-table-h-name",
+												"text": "Customer"
+											},
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 font-medium text-muted-foreground",
+												"id": "sh-table-h-email",
+												"text": "Email"
+											},
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 font-medium text-muted-foreground",
+												"id": "sh-table-h-status",
+												"text": "Status"
+											},
+											{
+												"tag": "th",
+												"class": "px-4 py-2.5 text-right font-medium text-muted-foreground",
+												"id": "sh-table-h-amount",
+												"text": "Amount"
+											}
+										],
+										"id": "sh-table-head-row"
+									}
+								],
+								"id": "sh-table-head"
+							},
+							{
+								"tag": "tbody",
+								"children": [
+									{
+										"tag": "tr",
+										"class": "border-t border-border transition-colors hover:bg-accent hover:text-accent-foreground",
+										"children": [
+											{
+												"tag": "td",
+												"class": "px-4 py-3 font-medium",
+												"id": "sh-table-r1-name",
+												"text": "Ava Martin"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-muted-foreground",
+												"id": "sh-table-r1-email",
+												"text": "ava@northwind.co"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3",
+												"children": [
+													{
+														"tag": "instance",
+														"id": "sh-table-r1-status",
+														"component": "sh-badge",
+														"props": {
+															"label": "Paid",
+															"variant": "secondary"
+														}
+													}
+												],
+												"id": "sh-table-r1-status-cell"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-right tabular-nums",
+												"id": "sh-table-r1-amount",
+												"text": "$1,240.00"
+											}
+										],
+										"id": "sh-table-r1"
+									},
+									{
+										"tag": "tr",
+										"class": "border-t border-border transition-colors hover:bg-accent hover:text-accent-foreground",
+										"children": [
+											{
+												"tag": "td",
+												"class": "px-4 py-3 font-medium",
+												"id": "sh-table-r2-name",
+												"text": "Liam Chen"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-muted-foreground",
+												"id": "sh-table-r2-email",
+												"text": "liam@acme.io"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3",
+												"children": [
+													{
+														"tag": "instance",
+														"id": "sh-table-r2-status",
+														"component": "sh-badge",
+														"props": {
+															"label": "Paid",
+															"variant": "secondary"
+														}
+													}
+												],
+												"id": "sh-table-r2-status-cell"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-right tabular-nums",
+												"id": "sh-table-r2-amount",
+												"text": "$860.00"
+											}
+										],
+										"id": "sh-table-r2"
+									},
+									{
+										"tag": "tr",
+										"class": "border-t border-border transition-colors hover:bg-accent hover:text-accent-foreground",
+										"children": [
+											{
+												"tag": "td",
+												"class": "px-4 py-3 font-medium",
+												"id": "sh-table-r3-name",
+												"text": "Noah Roux"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-muted-foreground",
+												"id": "sh-table-r3-email",
+												"text": "noah@studio.fr"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3",
+												"children": [
+													{
+														"tag": "instance",
+														"id": "sh-table-r3-status",
+														"component": "sh-badge",
+														"props": {
+															"label": "Pending",
+															"variant": "outline"
+														}
+													}
+												],
+												"id": "sh-table-r3-status-cell"
+											},
+											{
+												"tag": "td",
+												"class": "px-4 py-3 text-right tabular-nums",
+												"id": "sh-table-r3-amount",
+												"text": "$312.50"
+											}
+										],
+										"id": "sh-table-r3"
+									}
+								],
+								"id": "sh-table-body"
+							}
+						],
+						"id": "sh-table-el"
+					}
+				],
+				"id": "sh-table"
+			}
+		},
+		{
+			"name": "List item",
+			"width": 360,
+			"height": 60,
+			"node": {
+				"tag": "a",
+				"class": "flex w-[360px] items-center gap-3 rounded-sm p-2.5 font-sans transition-colors duration-150 hover:bg-accent hover:text-accent-foreground data-[state=selected]:bg-accent data-[state=selected]:text-accent-foreground",
+				"attrs": {
+					"href": "#"
+				},
+				"children": [
+					{
+						"tag": "instance",
+						"id": "sh-list-item-avatar",
+						"component": "sh-avatar",
+						"props": {
+							"initials": "AM"
+						}
+					},
+					{
+						"tag": "div",
+						"class": "flex min-w-0 flex-1 flex-col",
+						"children": [
+							{
+								"tag": "span",
+								"class": "truncate text-sm font-medium text-foreground",
+								"id": "sh-list-item-title",
+								"text": "Ava Martin"
+							},
+							{
+								"tag": "span",
+								"class": "truncate text-xs text-muted-foreground",
+								"id": "sh-list-item-subtitle",
+								"text": "Product designer · Paris"
+							}
+						],
+						"id": "sh-list-item-text"
+					},
+					{
+						"tag": "svg",
+						"class": "size-4 shrink-0 text-muted-foreground",
+						"attrs": {
+							"aria-hidden": "true",
+							"fill": "none",
+							"stroke": "currentColor",
+							"stroke-linecap": "round",
+							"stroke-linejoin": "round",
+							"stroke-width": "1.8",
+							"viewBox": "0 0 24 24"
+						},
+						"children": [
+							{
+								"tag": "path",
+								"attrs": {
+									"d": "m9 6 6 6-6 6"
+								},
+								"id": "sh-list-item-chevron-0"
+							}
+						],
+						"id": "sh-list-item-chevron"
+					}
+				],
+				"id": "sh-list-item",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "sh-list-item-title",
+						"default": "Ava Martin"
+					},
+					"subtitle": {
+						"type": "text",
+						"node": "sh-list-item-subtitle",
+						"default": "Product designer · Paris"
+					},
+					"state": {
+						"type": "variant",
+						"options": [
+							"default",
+							"selected"
+						],
+						"default": "default"
+					}
+				}
+			}
+		},
+		{
+			"name": "Progress",
+			"width": 256,
+			"height": 36,
+			"node": {
+				"tag": "div",
+				"class": "flex w-64 flex-col gap-2 font-sans text-sm",
+				"attrs": {
+					"role": "progressbar",
+					"aria-valuemax": "100",
+					"aria-valuemin": "0"
+				},
+				"children": [
+					{
+						"tag": "div",
+						"class": "flex justify-between",
+						"children": [
+							{
+								"tag": "span",
+								"class": "text-foreground",
+								"id": "sh-progress-label",
+								"text": "Uploading assets"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-muted-foreground in-data-[value=quarter]:inline",
+								"id": "sh-progress-quarter",
+								"text": "25%"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-muted-foreground in-data-[value=half]:inline",
+								"id": "sh-progress-half",
+								"text": "50%"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-muted-foreground in-data-[value=most]:inline",
+								"id": "sh-progress-most",
+								"text": "75%"
+							},
+							{
+								"tag": "span",
+								"class": "hidden tabular-nums text-muted-foreground in-data-[value=full]:inline",
+								"id": "sh-progress-full",
+								"text": "100%"
+							}
+						],
+						"id": "sh-progress-row"
+					},
+					{
+						"tag": "div",
+						"class": "h-2 overflow-hidden rounded-full bg-primary/20",
+						"children": [
+							{
+								"tag": "div",
+								"class": "h-full rounded-full bg-primary transition-[width] duration-300 ease-out in-data-[value=quarter]:w-1/4 in-data-[value=half]:w-1/2 in-data-[value=most]:w-3/4 in-data-[value=full]:w-full",
+								"id": "sh-progress-bar"
+							}
+						],
+						"id": "sh-progress-track"
+					}
+				],
+				"id": "sh-progress",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-progress-label",
+						"default": "Uploading assets"
+					},
+					"value": {
+						"type": "variant",
+						"options": [
+							"quarter",
+							"half",
+							"most",
+							"full"
+						],
+						"default": "half"
+					}
+				}
+			}
+		},
+		{
+			"name": "Slider",
+			"width": 256,
+			"height": 20,
+			"node": {
+				"tag": "div",
+				"class": "relative flex h-5 w-64 items-center",
+				"attrs": {
+					"aria-label": "Volume",
+					"role": "slider",
+					"aria-valuemax": "100",
+					"aria-valuemin": "0"
+				},
+				"children": [
+					{
+						"tag": "div",
+						"class": "h-1.5 w-full overflow-hidden rounded-full bg-primary/20",
+						"children": [
+							{
+								"tag": "div",
+								"class": "h-full bg-primary in-data-[value=quarter]:w-1/4 in-data-[value=half]:w-1/2 in-data-[value=most]:w-3/4 in-data-[value=full]:w-full",
+								"id": "sh-slider-range"
+							}
+						],
+						"id": "sh-slider-track"
+					},
+					{
+						"tag": "span",
+						"class": "absolute size-4 -translate-x-1/2 rounded-full border-2 border-primary bg-background shadow-sm in-data-[value=quarter]:left-1/4 in-data-[value=half]:left-1/2 in-data-[value=most]:left-3/4 in-data-[value=full]:left-full",
+						"id": "sh-slider-thumb"
+					}
+				],
+				"id": "sh-slider",
+				"props": {
+					"value": {
+						"type": "variant",
+						"options": [
+							"quarter",
+							"half",
+							"most",
+							"full"
+						],
+						"default": "half"
+					}
+				}
+			}
+		},
+		{
+			"name": "Tooltip",
+			"width": 160,
+			"height": 28,
+			"node": {
+				"tag": "div",
+				"class": "inline-flex rounded-md bg-primary text-primary-foreground px-2.5 py-1.5 font-sans text-xs font-medium whitespace-nowrap",
+				"attrs": {
+					"role": "tooltip"
+				},
+				"children": [
+					{
+						"tag": "span",
+						"id": "sh-tooltip-label",
+						"text": "Add to library"
+					}
+				],
+				"id": "sh-tooltip",
+				"props": {
+					"label": {
+						"type": "text",
+						"node": "sh-tooltip-label",
+						"default": "Add to library"
+					}
+				}
+			}
+		},
+		{
+			"name": "Menu",
+			"width": 224,
+			"height": 175,
+			"node": {
+				"tag": "div",
+				"class": "flex w-56 flex-col rounded-md border border-border bg-popover text-popover-foreground shadow-md p-1 font-sans text-foreground",
+				"attrs": {
+					"role": "menu"
+				},
+				"children": [
+					{
+						"tag": "p",
+						"class": "px-2 py-1.5 text-xs font-medium text-muted-foreground",
+						"id": "sh-menu-label",
+						"text": "My account"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+										},
+										"id": "sh-menu-profile-icon-0"
+									},
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M4 21a8 8 0 0 1 16 0"
+										},
+										"id": "sh-menu-profile-icon-1"
+									}
+								],
+								"id": "sh-menu-profile-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "sh-menu-profile-label",
+								"text": "Profile"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs text-muted-foreground",
+								"id": "sh-menu-profile-kbd",
+								"text": "⇧⌘P"
+							}
+						],
+						"id": "sh-menu-profile"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+										},
+										"id": "sh-menu-settings-icon-0"
+									},
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+										},
+										"id": "sh-menu-settings-icon-1"
+									}
+								],
+								"id": "sh-menu-settings-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "sh-menu-settings-label",
+								"text": "Settings"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs text-muted-foreground",
+								"id": "sh-menu-settings-kbd",
+								"text": "⌘,"
+							}
+						],
+						"id": "sh-menu-settings"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M12 5v14M5 12h14"
+										},
+										"id": "sh-menu-new-icon-0"
+									}
+								],
+								"id": "sh-menu-new-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "sh-menu-new-label",
+								"text": "New team"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs text-muted-foreground",
+								"id": "sh-menu-new-kbd",
+								"text": "⌘T"
+							}
+						],
+						"id": "sh-menu-new"
+					},
+					{
+						"tag": "div",
+						"class": "-mx-1 my-1 h-px bg-border",
+						"attrs": {
+							"role": "separator"
+						},
+						"id": "sh-menu-separator"
+					},
+					{
+						"tag": "button",
+						"class": "flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground text-destructive",
+						"attrs": {
+							"role": "menuitem",
+							"type": "button"
+						},
+						"children": [
+							{
+								"tag": "svg",
+								"class": "size-4 shrink-0 opacity-70",
+								"attrs": {
+									"aria-hidden": "true",
+									"fill": "none",
+									"stroke": "currentColor",
+									"stroke-linecap": "round",
+									"stroke-linejoin": "round",
+									"stroke-width": "1.8",
+									"viewBox": "0 0 24 24"
+								},
+								"children": [
+									{
+										"tag": "path",
+										"attrs": {
+											"d": "M18 6 6 18M6 6l12 12"
+										},
+										"id": "sh-menu-logout-icon-0"
+									}
+								],
+								"id": "sh-menu-logout-icon"
+							},
+							{
+								"tag": "span",
+								"class": "flex-1",
+								"id": "sh-menu-logout-label",
+								"text": "Log out"
+							},
+							{
+								"tag": "kbd",
+								"class": "text-xs text-muted-foreground",
+								"id": "sh-menu-logout-kbd",
+								"text": "⇧⌘Q"
+							}
+						],
+						"id": "sh-menu-logout"
+					}
+				],
+				"id": "sh-menu"
+			}
+		},
+		{
+			"name": "Toast",
+			"width": 356,
+			"height": 76,
+			"node": {
+				"tag": "div",
+				"class": "flex w-[356px] items-center gap-4 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg p-4 font-sans",
+				"attrs": {
+					"role": "status"
+				},
+				"children": [
+					{
+						"tag": "div",
+						"class": "flex flex-1 flex-col gap-0.5",
+						"children": [
+							{
+								"tag": "p",
+								"class": "text-sm font-medium",
+								"id": "sh-toast-title",
+								"text": "Event created"
+							},
+							{
+								"tag": "p",
+								"class": "text-sm opacity-75",
+								"id": "sh-toast-description",
+								"text": "Sunday, December 3 at 9:00 AM"
+							}
+						],
+						"id": "sh-toast-text"
+					},
+					{
+						"tag": "button",
+						"class": "inline-flex h-8 shrink-0 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90",
+						"attrs": {
+							"type": "button"
+						},
+						"id": "sh-toast-action",
+						"text": "Undo"
+					}
+				],
+				"id": "sh-toast",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "sh-toast-title",
+						"default": "Event created"
+					},
+					"description": {
+						"type": "text",
+						"node": "sh-toast-description",
+						"default": "Sunday, December 3 at 9:00 AM"
+					}
+				}
+			}
+		},
+		{
+			"name": "Card",
+			"width": 350,
+			"height": 234,
+			"node": {
+				"tag": "div",
+				"class": "flex w-[350px] flex-col gap-6 rounded-xl border border-border bg-card py-6 font-sans text-card-foreground shadow-sm",
+				"children": [
+					{
+						"tag": "div",
+						"class": "grid gap-1.5 px-6",
+						"children": [
+							{
+								"tag": "div",
+								"class": "leading-none font-semibold",
+								"id": "sh-card-title",
+								"text": "Create project"
+							},
+							{
+								"tag": "div",
+								"class": "text-sm text-muted-foreground",
+								"id": "sh-card-description",
+								"text": "Deploy your new project in one click."
+							}
+						],
+						"id": "sh-card-header"
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-2 px-6",
+						"children": [
+							{
+								"tag": "label",
+								"class": "text-sm leading-none font-medium",
+								"id": "sh-card-label",
+								"text": "Name"
+							},
+							{
+								"tag": "instance",
+								"id": "sh-card-input",
+								"component": "sh-input"
+							}
+						],
+						"id": "sh-card-content"
+					},
+					{
+						"tag": "div",
+						"class": "flex items-center justify-between px-6",
+						"children": [
+							{
+								"tag": "instance",
+								"id": "sh-card-cancel",
+								"component": "sh-button",
+								"props": {
+									"label": "Cancel",
+									"variant": "outline"
+								}
+							},
+							{
+								"tag": "instance",
+								"id": "sh-card-deploy",
+								"component": "sh-button",
+								"props": {
+									"label": "Deploy"
+								}
+							}
+						],
+						"id": "sh-card-footer"
+					}
+				],
+				"id": "sh-card",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "sh-card-title",
+						"default": "Create project"
+					},
+					"description": {
+						"type": "text",
+						"node": "sh-card-description",
+						"default": "Deploy your new project in one click."
+					}
+				}
+			}
+		},
+		{
+			"name": "Dialog",
+			"width": 512,
+			"height": 168,
+			"node": {
+				"tag": "section",
+				"class": "grid w-[512px] gap-4 rounded-lg border border-border bg-background p-6 font-sans text-foreground shadow-lg",
+				"attrs": {
+					"aria-labelledby": "sh-dialog-title",
+					"aria-modal": "true",
+					"role": "dialog"
+				},
+				"children": [
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-2 text-left",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-lg leading-none font-semibold",
+								"id": "sh-dialog-title",
+								"text": "Are you absolutely sure?"
+							},
+							{
+								"tag": "p",
+								"class": "text-sm text-muted-foreground",
+								"id": "sh-dialog-description",
+								"text": "This action cannot be undone. This will permanently delete your account."
+							}
+						],
+						"id": "sh-dialog-header"
+					},
+					{
+						"tag": "div",
+						"class": "flex justify-end gap-2",
+						"children": [
+							{
+								"tag": "instance",
+								"id": "sh-dialog-cancel",
+								"component": "sh-button",
+								"props": {
+									"label": "Cancel",
+									"variant": "outline"
+								}
+							},
+							{
+								"tag": "instance",
+								"id": "sh-dialog-confirm",
+								"component": "sh-button",
+								"props": {
+									"label": "Continue"
+								}
+							}
+						],
+						"id": "sh-dialog-footer"
+					}
+				],
+				"id": "sh-dialog",
+				"props": {
+					"title": {
+						"type": "text",
+						"node": "sh-dialog-title",
+						"default": "Are you absolutely sure?"
+					},
+					"description": {
+						"type": "text",
+						"node": "sh-dialog-description",
+						"default": "This action cannot be undone. This will permanently delete your account."
+					}
+				}
+			}
+		}
+	],
+	"sections": [
+		{
+			"name": "Design system",
+			"width": 1440,
+			"node": {
+				"tag": "section",
+				"class": "flex w-[1440px] flex-col gap-20 p-16 bg-background text-foreground font-sans",
+				"children": [
+					{
+						"tag": "header",
+						"class": "flex max-w-3xl flex-col gap-3",
+						"children": [
+							{
+								"tag": "span",
+								"class": "text-xs font-medium text-muted-foreground",
+								"text": "Design system"
+							},
+							{
+								"tag": "h1",
+								"class": "text-5xl font-semibold tracking-tight",
+								"text": "shadcn/ui"
+							},
+							{
+								"tag": "p",
+								"class": "text-lg text-muted-foreground",
+								"text": "Neutral, accessible components with quiet borders, one primary color and generous focus rings."
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-6",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-2xl font-semibold",
+								"text": "Colors"
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-6 gap-x-6 gap-y-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-background"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "background"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(1 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-foreground"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "foreground"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.145 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-card"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "card"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(1 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-card-foreground"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "card-foreground"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.145 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-popover"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "popover"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(1 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-popover-foreground"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "popover-foreground"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.145 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-primary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "primary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.205 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-primary-foreground"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "primary-foreground"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.985 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-secondary"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "secondary"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.97 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-secondary-foreground"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "secondary-foreground"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.205 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-muted"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "muted"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.97 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-muted-foreground"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "muted-foreground"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.556 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-accent"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "accent"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.97 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-accent-foreground"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "accent-foreground"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.205 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-destructive"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "destructive"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.577 0.245 27.325)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-border"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "border"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.922 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-input"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "input"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.922 0 0)"
+													}
+												]
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "h-16 rounded-lg border border-border bg-ring"
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col",
+												"children": [
+													{
+														"tag": "span",
+														"class": "text-sm font-medium",
+														"text": "ring"
+													},
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "oklch(0.708 0 0)"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-2",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "pb-4 text-2xl font-semibold",
+								"text": "Typography"
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "h1 · 36 / extrabold"
+									},
+									{
+										"tag": "span",
+										"class": "text-4xl font-extrabold tracking-tight",
+										"text": "Taxing Laughter: The Joke Tax Chronicles"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "h2 · 30 / semibold"
+									},
+									{
+										"tag": "span",
+										"class": "text-3xl font-semibold tracking-tight",
+										"text": "The People of the Kingdom"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "h3 · 24 / semibold"
+									},
+									{
+										"tag": "span",
+										"class": "text-2xl font-semibold tracking-tight",
+										"text": "The Joke Tax"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "h4 · 20 / semibold"
+									},
+									{
+										"tag": "span",
+										"class": "text-xl font-semibold tracking-tight",
+										"text": "People stopped telling jokes"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "p · 16 / regular"
+									},
+									{
+										"tag": "span",
+										"class": "text-base leading-7",
+										"text": "The king, seeing how much happier his subjects were, realized the error of his ways and repealed the joke tax."
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "small · 14 / medium"
+									},
+									{
+										"tag": "span",
+										"class": "text-sm font-medium",
+										"text": "Email address"
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "muted · 14"
+									},
+									{
+										"tag": "span",
+										"class": "text-sm text-muted-foreground",
+										"text": "Enter your email address."
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[200px_1fr] items-baseline gap-8 border-t border-border py-4",
+								"children": [
+									{
+										"tag": "span",
+										"class": "font-mono text-xs text-muted-foreground",
+										"text": "code · Geist Mono 14"
+									},
+									{
+										"tag": "span",
+										"class": "font-mono text-sm",
+										"text": "npx shadcn@latest add button"
+									}
+								]
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-6",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-2xl font-semibold",
+								"text": "Radius"
+							},
+							{
+								"tag": "div",
+								"class": "flex flex-wrap gap-10",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-sm border-2 border-border bg-muted"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "sm"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-muted-foreground",
+												"text": "6px"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-md border-2 border-border bg-muted"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "md"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-muted-foreground",
+												"text": "8px"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-lg border-2 border-border bg-muted"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "lg"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-muted-foreground",
+												"text": "10px"
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-2",
+										"children": [
+											{
+												"tag": "div",
+												"class": "size-20 rounded-xl border-2 border-border bg-muted"
+											},
+											{
+												"tag": "span",
+												"class": "text-sm font-medium",
+												"text": "xl"
+											},
+											{
+												"tag": "span",
+												"class": "font-mono text-xs text-muted-foreground",
+												"text": "14px"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"tag": "div",
+						"class": "flex flex-col gap-10",
+						"children": [
+							{
+								"tag": "h2",
+								"class": "text-2xl font-semibold",
+								"text": "Components"
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Button"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Actions. One default button per view; secondary, outline and ghost for the rest."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "variant"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"variant": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "secondary"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"variant": "secondary"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "outline"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"variant": "outline"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "ghost"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"variant": "ghost"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "destructive"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"variant": "destructive"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "link"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"variant": "link"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "size"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"size": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "sm"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"size": "sm"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "lg"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"size": "lg"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-button",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Badge"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Short labels for status and counts."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "variant"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-badge",
+																		"props": {
+																			"variant": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "secondary"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-badge",
+																		"props": {
+																			"variant": "secondary"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "destructive"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-badge",
+																		"props": {
+																			"variant": "destructive"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "outline"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-badge",
+																		"props": {
+																			"variant": "outline"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Input"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Single-line text entry. Pair with a label."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2 w-[320px]",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-input",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2 w-[320px]",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "focus"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-input",
+																		"props": {
+																			"state": "focus"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2 w-[320px]",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "invalid"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-input",
+																		"props": {
+																			"state": "invalid"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2 w-[320px]",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-input",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Switch"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Settings that apply immediately."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "checked"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "on"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-switch",
+																		"props": {
+																			"checked": "on"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "off"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-switch",
+																		"props": {
+																			"checked": "off"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Tabs"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Switch between views of the same context."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "active"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "first"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-tabs",
+																		"props": {
+																			"active": "first"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "second"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-tabs",
+																		"props": {
+																			"active": "second"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "third"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-tabs",
+																		"props": {
+																			"active": "third"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Field"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Label, input and help text. Error swaps the border and help color; keep the label visible."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-field",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "error"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-field",
+																		"props": {
+																			"state": "error"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-field",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Textarea"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Multi-line input for messages and notes, with the same states as Field."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-textarea",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "error"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-textarea",
+																		"props": {
+																			"state": "error"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-textarea",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Select"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Pick one option from a short list. The open state shows the listbox in place."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "closed"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-select",
+																		"props": {
+																			"state": "closed"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "open"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-select",
+																		"props": {
+																			"state": "open"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-select",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Checkbox"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Independent on/off choices in forms and lists. Always pair the box with a label."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "checked"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "on"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-checkbox",
+																		"props": {
+																			"checked": "on"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "off"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-checkbox",
+																		"props": {
+																			"checked": "off"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-checkbox",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "disabled"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-checkbox",
+																		"props": {
+																			"state": "disabled"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Radio group"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "One choice among a few visible options. Use Select past five options."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "value"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "first"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-radio",
+																		"props": {
+																			"value": "first"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "second"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-radio",
+																		"props": {
+																			"value": "second"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "third"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-radio",
+																		"props": {
+																			"value": "third"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Avatar"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "A person's initials or photo. Small in lists, medium in headers, large on profiles."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "size"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "md"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-avatar",
+																		"props": {
+																			"size": "md"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "sm"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-avatar",
+																		"props": {
+																			"size": "sm"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "lg"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-avatar",
+																		"props": {
+																			"size": "lg"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Alert"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Inline messages tied to a page or form. Use a toast for transient feedback instead."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "tone"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-alert",
+																		"props": {
+																			"tone": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "destructive"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-alert",
+																		"props": {
+																			"tone": "destructive"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Breadcrumb"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Shows where a page sits in the hierarchy. The last item is the current page."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-breadcrumb"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Sidebar item"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Navigation row for app sidebars. Only one item is active at a time."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-nav-item",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "active"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-nav-item",
+																		"props": {
+																			"state": "active"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											},
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "icon"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "inbox"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-nav-item",
+																		"props": {
+																			"icon": "inbox"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "home"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-nav-item",
+																		"props": {
+																			"icon": "home"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "user"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-nav-item",
+																		"props": {
+																			"icon": "user"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "settings"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-nav-item",
+																		"props": {
+																			"icon": "settings"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Sidebar"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "App navigation built from Sidebar item instances."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-sidebar"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Table"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Dense data with a header row. Right-align numbers and keep status as badges."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-table"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "List item"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Rows in lists and pickers: avatar, two lines of text and a trailing affordance."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "state"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "default"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-list-item",
+																		"props": {
+																			"state": "default"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "selected"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-list-item",
+																		"props": {
+																			"state": "selected"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Progress"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Determinate progress for uploads and multi-step tasks."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "value"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "quarter"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-progress",
+																		"props": {
+																			"value": "quarter"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "half"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-progress",
+																		"props": {
+																			"value": "half"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "most"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-progress",
+																		"props": {
+																			"value": "most"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "full"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-progress",
+																		"props": {
+																			"value": "full"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Slider"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Pick a value on a continuous range, such as volume or opacity."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex flex-col gap-3",
+												"children": [
+													{
+														"tag": "span",
+														"class": "font-mono text-xs text-muted-foreground",
+														"text": "value"
+													},
+													{
+														"tag": "div",
+														"class": "flex flex-wrap items-start gap-6",
+														"children": [
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "quarter"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-slider",
+																		"props": {
+																			"value": "quarter"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "half"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-slider",
+																		"props": {
+																			"value": "half"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "most"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-slider",
+																		"props": {
+																			"value": "most"
+																		}
+																	}
+																]
+															},
+															{
+																"tag": "div",
+																"class": "flex flex-col items-start gap-2",
+																"children": [
+																	{
+																		"tag": "span",
+																		"class": "text-xs font-medium text-muted-foreground",
+																		"text": "full"
+																	},
+																	{
+																		"tag": "instance",
+																		"component": "sh-slider",
+																		"props": {
+																			"value": "full"
+																		}
+																	}
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Tooltip"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "A short label for icon-only controls, shown on hover and focus."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-tooltip"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Menu"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Contextual actions. Group related items and keep destructive actions last."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-menu"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Toast"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Transient feedback after an action, with at most one action."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-toast"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Card"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Groups related content and actions."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-card"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"tag": "div",
+								"class": "grid grid-cols-[260px_1fr] gap-12 border-t border-border pt-8",
+								"children": [
+									{
+										"tag": "div",
+										"class": "flex flex-col gap-1.5",
+										"children": [
+											{
+												"tag": "h3",
+												"class": "text-base font-semibold",
+												"text": "Dialog"
+											},
+											{
+												"tag": "p",
+												"class": "text-sm text-muted-foreground",
+												"text": "Interrupts to confirm or collect input. Keep it short."
+											}
+										]
+									},
+									{
+										"tag": "div",
+										"class": "flex min-w-0 flex-col gap-6",
+										"children": [
+											{
+												"tag": "div",
+												"class": "flex",
+												"children": [
+													{
+														"tag": "instance",
+														"component": "sh-dialog"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				],
+				"id": "shadcn-docs"
+			}
+		}
+	]
+}
