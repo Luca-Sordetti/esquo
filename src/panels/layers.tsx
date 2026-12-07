@@ -408,6 +408,35 @@ function FontPicker({ trigger, onPick }: { trigger: ReactElement; onPick: (font:
 	);
 }
 
+function calculate(input: string) {
+	const units = new Set(input.match(/[a-z%]+/gi) ?? []);
+	const [unit = ""] = units;
+	if (units.size > 1 || !/^[\d.\s+\-*/()a-z%]+$/i.test(input) || !/[\d)]\s*[a-z%]*\s*[+\-*/]/i.test(input)) return input;
+	if (unit && !/^(px|rem|em|%|ms|s|deg|vh|vw)$/.test(unit)) return input;
+	const tokens = input.replace(/[a-z%]+/gi, "").match(/\d*\.?\d+|[+\-*/()]/g) ?? [];
+	let index = 0;
+	const factor = (): number => {
+		const token = tokens[index++];
+		if (token === "-") return -factor();
+		if (token !== "(") return Number(token);
+		const value = sum();
+		return tokens[index++] === ")" ? value : Number.NaN;
+	};
+	const product = (): number => {
+		let value = factor();
+		while (tokens[index] === "*" || tokens[index] === "/") value = tokens[index++] === "*" ? value * factor() : value / factor();
+		return value;
+	};
+	const sum = (): number => {
+		let value = product();
+		while (tokens[index] === "+" || tokens[index] === "-") value = tokens[index++] === "+" ? value + product() : value - product();
+		return value;
+	};
+	const result = sum();
+	if (index !== tokens.length || !Number.isFinite(result)) return input;
+	return `${Math.round(result * 1000) / 1000}${unit}`;
+}
+
 function TokenRow({ name, value, dark }: { name: string; value: string; dark?: string }) {
 	const color = name.startsWith("--color-");
 	const font = /^--font-(?!weight)/.test(name);
@@ -473,7 +502,11 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 					key={value}
 					defaultValue={value}
 					aria-label={name}
-					onBlur={(event) => event.target.value.trim() && set(event.target.value.trim())}
+					onBlur={(event) => {
+						const next = calculate(event.target.value.trim());
+						event.target.value = next || value;
+						if (next) set(next);
+					}}
 					onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
 					className="min-w-0 flex-1 bg-transparent font-mono text-xs text-muted-foreground outline-none focus:text-foreground"
 				/>
