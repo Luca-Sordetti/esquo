@@ -4,4 +4,5 @@ src-tauri/target
 src-tauri/gen
 .DS_Store
 Esquo.esquo
-roadmap.mddist-demo
+docs/roadmap.md
+dist-demo
