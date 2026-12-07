@@ -912,7 +912,7 @@ export const Frame = memo(function Frame({
 					onLoad={handleLoad}
 					scrolling="no"
 					className={cn("absolute top-0 left-0 block", !component && !background && "bg-white")}
-					style={{ width, height, background: background || undefined }}
+					style={{ width, height }}
 				/>
 				{!painted && <TileContent id={id} mobile={mobile} width={width} thumb={thumbWidth(width, zoom)} />}
 				<LayoutGrid id={id} kind={root.kind} width={width} />
