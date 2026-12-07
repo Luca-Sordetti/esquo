@@ -7,7 +7,8 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "tsc && vite build",
-		"tauri": "tauri"
+		"tauri": "tauri",
+		"build:demo": "vite build --config demo/vite.config.ts"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.9.0",
