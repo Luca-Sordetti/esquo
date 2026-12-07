@@ -53,7 +53,7 @@ import { cn } from "@/lib/utils";
 
 type View = { x: number; y: number; zoom: number };
 
-const views = new Map<string, View>();
+export const views = new Map<string, View>();
 
 export const visions = {
 	none: { label: "Normal vision", filter: undefined },
