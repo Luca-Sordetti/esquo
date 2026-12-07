@@ -48,7 +48,10 @@ pub fn state(dir: &Path) -> Option<ShareState> {
     crate::read_json::<Share>(&dir.join("share.json"))
         .filter(|share| !share.url.is_empty())
         .map(|share| ShareState {
-            url: share.url,
+            url: match share.url.find("/s/") {
+                Some(start) => format!("{}{}", service(), &share.url[start..]),
+                None => share.url,
+            },
             live: share.live,
         })
 }

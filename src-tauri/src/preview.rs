@@ -139,7 +139,7 @@ nav button:hover{color:var(--fg)}nav button[aria-current=true]{background:var(--
 .frame{position:absolute;display:block;color:inherit;text-decoration:none}
 .frame span{position:absolute;left:0;bottom:100%;padding-bottom:6px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:0 100%}
 .frame:hover span{color:var(--accent)}
-.frame iframe{display:block;width:100%;height:100%;border:0;background:#fff;pointer-events:none;box-shadow:0 0 0 1px var(--line)}
+.frame iframe{display:block;width:100%;height:100%;border:0;background:#fff;pointer-events:none}
 .frame:hover iframe{box-shadow:0 0 0 2px var(--accent)}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}"#;
 
@@ -210,6 +210,20 @@ function show(page) {
 		preview.tabIndex = -1;
 		preview.title = frame.name;
 		preview.setAttribute("scrolling", "no");
+		preview.addEventListener("load", () => {
+			const doc = preview.contentDocument;
+			const screen = doc?.getElementById("screen");
+			if (!screen) return;
+			const match = () => {
+				const design = screen.firstElementChild;
+				const color = design ? doc.defaultView.getComputedStyle(design).backgroundColor : "";
+				if (!color || color === "rgba(0, 0, 0, 0)") return;
+				preview.style.background = color;
+				screen.style.background = color;
+			};
+			match();
+			new doc.defaultView.MutationObserver(match).observe(doc.head, { childList: true, subtree: true, characterData: true });
+		});
 		link.append(label, preview);
 		world.append(link);
 		labels.push({ label, width: frame.width });

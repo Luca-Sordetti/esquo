@@ -19,6 +19,7 @@ import { LearnSettings } from "@/settings/learn";
 import { ProvidersSettings } from "@/settings/providers";
 import { SettingsSection } from "@/settings/section";
 import { SkillsSettings } from "@/settings/skills";
+import { version } from "../../package.json";
 
 const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ filled?: boolean }> }[] = [
 	{ id: "general", label: "General", icon: SlidersHorizontalIcon },
@@ -200,6 +201,7 @@ export function SettingsDialog() {
 				<nav className="flex flex-col gap-0.5 border-r px-4 pt-8">
 					<div className="flex items-center gap-2 px-3 pb-4">
 						<span className="text-[22px] font-semibold tracking-tight">Settings</span>
+						<Badge variant="secondary">v{version}</Badge>
 						{import.meta.env.DEV && <Badge variant="secondary">DEV</Badge>}
 					</div>
 					{tabs.map((item) => (
