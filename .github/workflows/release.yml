@@ -1,8 +1,11 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, e.g. v0.4.1
+        required: true
 
 jobs:
   build:
@@ -21,6 +24,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
 
       - uses: actions/setup-node@v4
         with:
@@ -54,8 +59,8 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Esquo ${{ github.ref_name }}
+          tagName: ${{ inputs.tag }}
+          releaseName: Esquo ${{ inputs.tag }}
           releaseDraft: true
           args: ${{ matrix.args }}
 
@@ -65,6 +70,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - run: gh release edit "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
