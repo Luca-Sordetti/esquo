@@ -244,6 +244,24 @@ export function CommandPalette() {
 					icon: <SparklesIcon />,
 					run: () => editImage("extend", aspect),
 				});
+			const fillTarget = count === 1 && !state.part ? snapshot.nodes.get(selection[0]) : undefined;
+			const shaded = Boolean(fillTarget?.attrs["data-shader"]);
+			add(fillTarget && !["instance", "svg", "img"].includes(fillTarget.tag), {
+				group: selected,
+				label: shaded ? t("Remove shader") : t("Add shader fill"),
+				icon: <SparklesIcon />,
+				run: () =>
+					fillTarget &&
+					api
+						.applyOps(project.id, [
+							{
+								op: "update",
+								id: fillTarget.id,
+								attrs: shaded ? { "data-shader": null, "data-shader-props": null } : { "data-shader": "mesh-gradient" },
+							},
+						])
+						.catch((error) => toast.add({ title: t("Could not add the shader"), description: errorMessage(error), type: "error" })),
+			});
 			add(count > 0, { group: selected, label: t("Delete"), icon: <Trash2Icon />, shortcut: "⌫", run: deleteSelection });
 
 			add(true, { group: t("Project"), label: t("Preview in browser"), icon: <PlayIcon />, run: previewScreen });

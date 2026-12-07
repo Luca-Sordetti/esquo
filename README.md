@@ -42,6 +42,7 @@ The app finds them on your login shell `PATH`. Settings › Providers shows whic
 - Redlines: hold ⌥ and hover to measure distances and sizes between elements.
 - Layout grids on any frame (⌃G): 12 columns on desktop, 4 on mobile.
 - Ask the agent for a dark theme in one click: dark token values, raw colors replaced by tokens, every screen checked in dark mode.
+- Animated shader fills on any layer (mesh and grain gradients, noise, waves, god rays and more) with presets and live controls in the Inspect panel.
 - Image actions on a selected image: remove the background, generate variations, extend it to a new aspect ratio or vectorize it into editable SVG paths (offline).
 - Command palette (⌘K): every action, skill, frame, page and project in one search.
 - Vision simulation: view the canvas with protanopia, deuteranopia, tritanopia, achromatopsia, blurred vision or low contrast.

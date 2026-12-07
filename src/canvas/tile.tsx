@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { build, contentSignature, isFixed, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH, startMove } from "@/canvas/frame";
+import { freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
 import { designCss, shadowSheet, useDesignCss } from "@/canvas/styles";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/lib/store";
@@ -18,7 +19,7 @@ function base() {
 	if (baseSheet) return baseSheet;
 	baseSheet = new CSSStyleSheet();
 	baseSheet.replaceSync(
-		`:host{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none}#root{container-type:inline-size;width:100%}#root[data-screen]{display:flex;flex-direction:column;min-height:var(--screen-h)}#root[data-screen]>*{flex:1 0 auto}textarea,[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}`,
+		`:host{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none}#root{container-type:inline-size;width:100%}#root[data-screen]{display:flex;flex-direction:column;min-height:var(--screen-h)}#root[data-screen]>*{flex:1 0 auto}textarea,[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}${SHADER_STYLE}`,
 	);
 	return baseSheet;
 }
@@ -96,6 +97,7 @@ export const TileContent = memo(function TileContent({
 			thumb,
 		});
 		element.replaceChildren(...(design ? [design] : []));
+		void freezeShaders(element);
 	}, [signature, thumb, path, id]);
 
 	return <div ref={ref} style={{ width }} className="absolute inset-y-0 left-0" />;

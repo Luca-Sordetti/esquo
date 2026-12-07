@@ -9,11 +9,13 @@
 		"build": "tsc && vite build",
 		"tauri": "tauri",
 		"build:demo": "vite build --config demo/vite.config.ts",
-		"sync:demo": "node demo/sync.mjs"
+		"sync:demo": "node demo/sync.mjs",
+		"build:shaders": "rolldown src/canvas/shader-page.ts -f iife -m -o src-tauri/src/shaders.js"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.9.0",
 		"@fontsource-variable/inter": "^5.3.0",
+		"@paper-design/shaders": "0.0.84",
 		"@tailwindcss/browser": "4.3.5",
 		"@tailwindcss/vite": "^4.3.5",
 		"@tauri-apps/api": "~2.12.0",

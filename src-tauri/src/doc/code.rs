@@ -38,6 +38,29 @@ const JSX_ATTRS: [(&str, &str); 14] = [
     ("contenteditable", "contentEditable"),
 ];
 
+const SHADERS: [&str; 20] = [
+    "mesh-gradient",
+    "static-mesh-gradient",
+    "static-radial-gradient",
+    "grain-gradient",
+    "smoke-ring",
+    "neuro-noise",
+    "dot-orbit",
+    "dot-grid",
+    "simplex-noise",
+    "metaballs",
+    "perlin-noise",
+    "voronoi",
+    "waves",
+    "warp",
+    "god-rays",
+    "spiral",
+    "swirl",
+    "dithering",
+    "pulsing-border",
+    "color-panels",
+];
+
 fn pascal(name: &str) -> String {
     let words: String = name
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -88,6 +111,7 @@ struct Writer<'a, T: ReadTxn> {
     names: HashMap<String, String>,
     used: Vec<String>,
     dark: Option<String>,
+    shaders: Vec<String>,
 }
 
 impl<T: ReadTxn> Writer<'_, T> {
@@ -179,6 +203,46 @@ impl<T: ReadTxn> Writer<'_, T> {
         }
         let style = Document::object(&map, self.txn, "style");
         let jsx = self.format == Format::React;
+        let shader = attrs
+            .get("data-shader")
+            .and_then(Value::as_str)
+            .filter(|name| SHADERS.contains(name))
+            .map(pascal);
+        if let Some(name) = &shader
+            && !self.shaders.contains(name)
+        {
+            self.shaders.push(name.clone());
+        }
+        let shader = shader.filter(|_| jsx).map(|name| {
+            let props = attrs
+                .get("data-shader-props")
+                .and_then(Value::as_str)
+                .and_then(|json| serde_json::from_str::<JsonMap<String, Value>>(json).ok())
+                .unwrap_or_default();
+            let props: String = props
+                .iter()
+                .map(|(key, value)| match value {
+                    Value::String(text) => format!(" {key}={}", jsx_string(text)),
+                    other => format!(" {key}={{{other}}}"),
+                })
+                .collect();
+            format!(
+                "{indent}  <{name} className=\"pointer-events-none absolute inset-0 -z-10 rounded-[inherit]\"{props} />\n"
+            )
+        });
+        if shader.is_some() {
+            attrs.remove("data-shader");
+            attrs.remove("data-shader-props");
+            let positioned = class
+                .split_whitespace()
+                .any(|name| ["relative", "absolute", "fixed", "sticky"].contains(&name));
+            class = format!(
+                "{class} isolate{}",
+                if positioned { "" } else { " relative" }
+            )
+            .trim()
+            .to_string();
+        }
         out.push_str(&format!("{indent}<{tag}"));
         if !class.is_empty() {
             match jsx {
@@ -256,11 +320,14 @@ impl<T: ReadTxn> Writer<'_, T> {
             false => escape(&text),
         });
         let children = Document::children(&map, self.txn);
-        match (&text, children.is_empty()) {
+        match (&text, children.is_empty() && shader.is_none()) {
             (Some(text), true) => out.push_str(&format!(">{text}</{tag}>\n")),
             (None, true) => out.push_str(&format!("></{tag}>\n")),
             _ => {
                 out.push_str(">\n");
+                if let Some(shader) = &shader {
+                    out.push_str(shader);
+                }
                 if let Some(text) = &text {
                     out.push_str(&format!("{indent}  {text}\n"));
                 }
@@ -275,17 +342,30 @@ impl<T: ReadTxn> Writer<'_, T> {
     fn file(&mut self, id: &str, name: &str) -> File {
         let mut markup = String::new();
         let first = self.used.len();
+        let shaders = std::mem::take(&mut self.shaders);
         self.node(id, 2, None, &mut markup);
+        let used_shaders = std::mem::replace(&mut self.shaders, shaders);
+        for name in &used_shaders {
+            if !self.shaders.contains(name) {
+                self.shaders.push(name.clone());
+            }
+        }
         let imports: Vec<String> = self.used[first..]
             .iter()
             .map(|component| self.names[component].clone())
             .collect();
         match self.format {
             Format::React => {
-                let imports: String = imports
+                let mut imports: String = imports
                     .iter()
                     .map(|name| format!("import {{ {name} }} from \"./{name}\";\n"))
                     .collect();
+                if !used_shaders.is_empty() {
+                    imports = format!(
+                        "import {{ {} }} from \"@paper-design/shaders-react\";\n{imports}",
+                        used_shaders.join(", ")
+                    );
+                }
                 let gap = if imports.is_empty() { "" } else { "\n" };
                 File {
                     path: format!("{name}.tsx"),
@@ -296,15 +376,16 @@ impl<T: ReadTxn> Writer<'_, T> {
                 }
             }
             Format::Vue => {
-                let script = match imports.is_empty() {
+                let mut lines: String = imports
+                    .iter()
+                    .map(|name| format!("import {name} from \"./{name}.vue\";\n"))
+                    .collect();
+                if !used_shaders.is_empty() {
+                    lines = format!("import \"./shaders.js\";\n{lines}");
+                }
+                let script = match lines.is_empty() {
                     true => String::new(),
-                    false => format!(
-                        "<script setup lang=\"ts\">\n{}</script>\n\n",
-                        imports
-                            .iter()
-                            .map(|name| format!("import {name} from \"./{name}.vue\";\n"))
-                            .collect::<String>()
-                    ),
+                    false => format!("<script setup lang=\"ts\">\n{lines}</script>\n\n"),
                 };
                 let markup: String = markup
                     .lines()
@@ -336,6 +417,7 @@ impl Document {
             names: HashMap::new(),
             used: Vec::new(),
             dark: self.is_dark(&txn, root).then(|| root.to_string()),
+            shaders: Vec::new(),
         };
         let name = writer.name(root);
         let mut files = vec![writer.file(root, &name)];
@@ -356,14 +438,32 @@ impl Document {
                 &Document::string(&self.require(&txn, root)?, &txn, "name").unwrap_or_default(),
             );
             files[0].content = format!(
-                "<!doctype html>\n<html lang=\"en\"{}>\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>{title}</title>\n  <script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n  <style type=\"text/tailwindcss\">\n    {theme}\n  </style>\n</head>\n<body>\n{body}</body>\n</html>\n",
+                "<!doctype html>\n<html lang=\"en\"{}>\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>{title}</title>\n  <script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>{}\n  <style type=\"text/tailwindcss\">\n    {theme}\n  </style>\n</head>\n<body>\n{body}{}</body>\n</html>\n",
                 if self.is_dark(&txn, root) {
                     " class=\"dark\""
                 } else {
                     ""
+                },
+                match !writer.shaders.is_empty() && split {
+                    true => "\n  <script src=\"shaders.js\" defer></script>",
+                    false => "",
+                },
+                match !writer.shaders.is_empty() && !split {
+                    true => format!(
+                        "<script>\n{}\n</script>\n",
+                        crate::preview::SHADERS.replace("</script", "<\\/script")
+                    ),
+                    false => String::new(),
                 }
             );
-        } else if split {
+        }
+        if !writer.shaders.is_empty() && split && format != Format::React {
+            files.push(File {
+                path: "shaders.js".to_string(),
+                content: crate::preview::SHADERS.to_string(),
+            });
+        }
+        if split && format != Format::Html {
             files.push(File {
                 path: "theme.css".to_string(),
                 content: match theme.contains("@import \"tailwindcss\"") {

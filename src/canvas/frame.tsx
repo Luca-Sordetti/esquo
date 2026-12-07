@@ -15,6 +15,7 @@ import { Truncated } from "@/components/truncated";
 import { audit } from "@/canvas/audit";
 import { consistency } from "@/canvas/consistency";
 import { toVector } from "@/canvas/vector";
+import { attachShaders, freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -47,7 +48,7 @@ export function canvasWidth(node: { kind?: string; frame?: { width: number } } |
 	return (node?.frame?.width ?? 0) + (isResponsive(node) ? MOBILE_GAP + MOBILE_WIDTH : 0);
 }
 
-const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-commenting],[data-commenting] *{cursor:crosshair!important}[data-selected]{outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:calc(var(--selection,2px) * -1)}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}</style><style id="design"></style></head><body><div id="root"></div></body></html>`;
+const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-commenting],[data-commenting] *{cursor:crosshair!important}[data-selection-box]{position:fixed;pointer-events:none;z-index:2147483647;box-shadow:inset 0 0 0 var(--selection,2px) #3b82f6}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}${SHADER_STYLE}</style><style id="design"></style></head><body><div id="root"></div></body></html>`;
 
 type Context = {
 	snapshot: Snapshot;
@@ -352,6 +353,7 @@ export async function capture(
 			if (elements.length > 600) lines.push(`… ${elements.length - 600} more elements: call get_computed on a deeper id`);
 			return lines.join("\n");
 		}
+		const frozen = await freezeShaders(target, pixelRatio);
 		const inlined = new Map<string, Promise<string | null>>();
 		const inline = (src: string) => {
 			if (src.startsWith("data:")) return Promise.resolve(null);
@@ -458,7 +460,7 @@ export async function capture(
 		const first = draw();
 		let previous = first;
 		let stable = 0;
-		for (let attempt = 0; inlined.size > 0 && attempt < 50 && stable < 2; attempt++) {
+		for (let attempt = 0; (inlined.size > 0 || frozen > 0) && attempt < 50 && stable < 2; attempt++) {
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			const current = draw();
 			stable = current !== first && current === previous ? stable + 1 : 0;
@@ -481,7 +483,7 @@ export async function renderHtml(html: string, width: number, height: number) {
 	});
 	await previous;
 	const frame = document.createElement("iframe");
-	frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}</style></head><body>${html}</body></html>`;
+	frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}${SHADER_STYLE}</style></head><body>${html}</body></html>`;
 	Object.assign(frame.style, { position: "fixed", left: "-100000px", top: "0", width: `${width}px`, height: `${height}px`, border: "0" });
 	const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
 	document.body.append(frame);
@@ -495,6 +497,7 @@ export async function renderHtml(html: string, width: number, height: number) {
 			new Promise((resolve) => setTimeout(resolve, 5000)),
 		]);
 		await doc.fonts.ready;
+		await freezeShaders(target);
 		const image = new Image();
 		image.src = await toSvg(target, { width, height, imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" });
 		await image.decode();
@@ -632,6 +635,13 @@ export const Frame = memo(function Frame({
 	const signature = `${content.text}#${markKey}`;
 
 	useEffect(() => {
+		const frame = ref.current;
+		const doc = frame?.contentDocument;
+		if (!ready || !frame || !doc) return;
+		return attachShaders(doc, frame);
+	}, [ready]);
+
+	useEffect(() => {
 		const doc = ref.current?.contentDocument;
 		const mount = doc?.getElementById("root");
 		if (!ready || !doc || !mount || typing.current || css === null) return;
@@ -639,12 +649,32 @@ export const Frame = memo(function Frame({
 		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", versions: assetVersions, svg: false, depth: 0 });
 		mount.replaceChildren(...(element ? [element] : []));
 		syncBackground();
+		const boxes = [...doc.querySelectorAll<HTMLElement>("[data-selected]")].map((target) => {
+			const box = doc.createElement("div");
+			box.setAttribute("data-selection-box", "");
+			doc.body.append(box);
+			return { target, box };
+		});
+		const place = () => {
+			for (const { target, box } of boxes) {
+				const rect = target.getBoundingClientRect();
+				Object.assign(box.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+			}
+		};
+		place();
+		const observer = new ResizeObserver(place);
+		if (boxes.length > 0) observer.observe(mount);
+		for (const { target } of boxes) observer.observe(target);
 		const frame = requestAnimationFrame(() => {
 			paintedFrames.add(frameKey);
 			setPainted(true);
 			notifyPainted.current?.();
 		});
-		return () => cancelAnimationFrame(frame);
+		return () => {
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+			for (const { box } of boxes) box.remove();
+		};
 	}, [ready, signature, id, dataDir, project?.path, css === null]);
 
 	function handleLoad() {

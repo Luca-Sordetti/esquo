@@ -11,6 +11,7 @@ import { editImage, IMAGE_ASPECTS, imageTarget, vectorizeImage } from "@/canvas/
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DesignSystemTab, PagesTab } from "@/panels/layers";
 import { FillControls } from "@/panels/fill";
+import { ShaderControls } from "@/panels/shader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -257,15 +258,21 @@ function Inspector() {
 		...Object.fromEntries(screens.map((screen) => [screen.id, screen.name])),
 	};
 
-	const setLink = (value: string) => {
-		const target = value === "none" ? null : value;
-		if (!part) return apply({ op: "update", id: node.id, attrs: { "data-link": target } });
+	const setAttrs = (attrs: Record<string, string | null>) => {
+		if (!part) return apply({ op: "update", id: node.id, attrs });
 		const overrides = instance.overrides ?? {};
 		return apply({
 			op: "update",
 			id: instance.id,
-			overrides: { ...overrides, [part]: { ...overrides[part], attrs: { ...overrides[part]?.attrs, "data-link": target } } },
+			overrides: { ...overrides, [part]: { ...overrides[part], attrs: { ...overrides[part]?.attrs, ...attrs } } },
 		});
+	};
+	const setLink = (value: string) => setAttrs({ "data-link": value === "none" ? null : value });
+	const frameElement = () => {
+		let root = selected;
+		while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
+		const doc = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${root}"]`)?.contentDocument;
+		return doc?.querySelector<HTMLElement>(`[data-id="${selected}"][data-node="${part ?? selected}"]`) ?? null;
 	};
 
 	const setProp = (name: string, value: unknown) => apply({ op: "update", id: instance.id, props: { ...values, [name]: value } });
@@ -426,16 +433,13 @@ function Inspector() {
 					</Field>
 				)}
 			</FieldGroup>
-			{node.tag !== "instance" && (
-				<FillControls
-					className={className}
-					onChange={(value) => change("class", value)}
-					element={() => {
-						let root = selected;
-						while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
-						const doc = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${root}"]`)?.contentDocument;
-						return doc?.querySelector<HTMLElement>(`[data-id="${selected}"][data-node="${part ?? selected}"]`) ?? null;
-					}}
+			{node.tag !== "instance" && <FillControls className={className} onChange={(value) => change("class", value)} element={frameElement} />}
+			{node.tag !== "instance" && node.tag !== "svg" && node.tag !== "img" && (
+				<ShaderControls
+					name={(patch?.attrs?.["data-shader"] ?? node.attrs["data-shader"] ?? null) as string | null}
+					json={(patch?.attrs?.["data-shader-props"] ?? node.attrs["data-shader-props"] ?? null) as string | null}
+					element={frameElement}
+					onChange={setAttrs}
 				/>
 			)}
 			{node.tag !== "instance" && <ComputedStyles id={selected} part={part} className={className} onChange={(value) => change("class", value)} />}

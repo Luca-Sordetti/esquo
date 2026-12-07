@@ -6,9 +6,9 @@ Features we decided to build, and ideas we rejected for now. Move an item to Don
 
 Every item keeps the app simple: no new panel or setting when an existing surface can host it, sensible defaults, and controls shown only where and when they apply.
 
-- **Shaders**: animated WebGL fills and effects on any layer, with an export story for PNG, video and code; needs a design pass first.
-
 ## Done
+
+- **Shaders**: animated WebGL fills from Paper Shaders (Apache-2.0) on any layer: a preset gallery and per-shader controls in Inspect › Shader, a `shaders` agent skill, live on the canvas, frozen to stills in tiles and every capture (PNG, PDF, `view_frame`), animated in Preview, on the phone and in shares, and exported as `@paper-design/shaders-react` components (React) or with a bundled runtime (HTML, Vue). Video exports show them still; animated shaders in video and shader effects (filters on images) come later.
 
 - **Localized UI**: the interface and the macOS menu follow the computer's language (French or English, English otherwise), with a Language override in Settings › General. Errors from the core stay in English.
 - **Vectorize a bitmap**: Vectorize (canvas menu › Image, Inspect tab, command palette) traces the selected image into an inline SVG of editable paths with VTracer in the core, offline and with no account; best on logos, icons and flat illustrations.

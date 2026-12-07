@@ -172,11 +172,18 @@ pub async fn publish(project: &Project) -> Result<String> {
         .collect();
     versions.insert("index", overview_version.to_string());
     let versions = serde_json::to_vec(&versions)?;
-    let mut files = vec![(
-        "tailwind.js".to_string(),
-        "text/javascript",
-        preview::TAILWIND.as_bytes().to_vec(),
-    )];
+    let mut files = vec![
+        (
+            "tailwind.js".to_string(),
+            "text/javascript",
+            preview::TAILWIND.as_bytes().to_vec(),
+        ),
+        (
+            "shaders.js".to_string(),
+            "text/javascript",
+            preview::SHADERS.as_bytes().to_vec(),
+        ),
+    ];
     for (id, html, _) in &pages {
         files.push((id.clone(), "text/html", html.clone().into_bytes()));
     }

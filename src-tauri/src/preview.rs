@@ -14,6 +14,8 @@ use crate::doc::store::Projects;
 pub const TAILWIND: &str =
     include_str!("../../node_modules/@tailwindcss/browser/dist/index.global.js");
 
+pub const SHADERS: &str = include_str!("shaders.js");
+
 const SEQUENCE: &str = r#"if (sequence.slide) {
 	const fit = () => document.documentElement.style.setProperty("--fit", Math.min(innerWidth / sequence.width, innerHeight / sequence.height));
 	fit();
@@ -424,7 +426,7 @@ fn render_page(
         (false, false) => String::new(),
     };
     let page = format!(
-        "<!doctype html><html{}><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><script src=\"tailwind.js\"></script><style type=\"text/tailwindcss\">{}</style><style>body{{margin:0}}#screen{{display:flex;flex-direction:column;min-height:100vh;background:#fff}}#screen>*{{flex:1 0 auto}}{layout}[data-link]{{cursor:pointer}}</style></head><body><div id=\"screen\">{html}</div>",
+        "<!doctype html><html{}><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><script src=\"tailwind.js\"></script><script src=\"shaders.js\" defer></script><style type=\"text/tailwindcss\">{}</style><style>body{{margin:0}}#screen{{display:flex;flex-direction:column;min-height:100vh;background:#fff}}#screen>*{{flex:1 0 auto}}{layout}[data-link]{{cursor:pointer}}</style></head><body><div id=\"screen\">{html}</div>",
         if rendered.dark { " class=\"dark\"" } else { "" },
         escape(&rendered.name),
         rendered.theme,
@@ -618,6 +620,12 @@ fn route(app: &AppHandle, target: &str) -> (&'static str, &'static str, bool, Ve
             "text/javascript",
             true,
             TAILWIND.as_bytes().to_vec(),
+        ),
+        [file] if file == "shaders.js" => (
+            "200 OK",
+            "text/javascript",
+            true,
+            SHADERS.as_bytes().to_vec(),
         ),
         [assets, file @ ..] if assets == "assets" && !file.is_empty() => {
             let Ok(dir) = project.dir.join("assets").canonicalize() else {
