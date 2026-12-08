@@ -85,7 +85,7 @@ export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page
 						owner = snapshot.nodes.get(owner)!.parent;
 					const root = owner ? snapshot.nodes.get(owner)?.frame : undefined;
 					if (!root || pageOf(snapshot, owner) !== page) continue;
-					const iframe = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${owner}"]`);
+					const frameEl = document.querySelector<HTMLElement>(`[data-frame="${CSS.escape(owner)}"]`);
 					if (id === owner) {
 						next.push({
 							key: `${peer}:${id}`,
@@ -93,7 +93,7 @@ export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page
 							x: root.x,
 							y: root.y,
 							width: root.width,
-							height: iframe?.offsetHeight ?? root.height,
+							height: frameEl?.offsetHeight ?? root.height,
 						});
 						continue;
 					}

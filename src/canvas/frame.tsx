@@ -2,19 +2,19 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { toSvg } from "html-to-image";
 import { BookmarkPlusIcon } from "@/components/icons";
 import { MoonIcon, SunIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
-import { canvasWidth, isFixed, isResponsive, measuredHeights, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH } from "@/canvas/geometry";
+import { canvasWidth, isFixed, isResponsive, localBounds, measuredHeights, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH } from "@/canvas/geometry";
 import { useComments } from "@/canvas/comments";
 import { LayoutGrid } from "@/canvas/grid";
-import { canvasCss, designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
+import { designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
 import { TileContent } from "@/canvas/tile";
 import { audit } from "@/canvas/audit";
 import { consistency } from "@/canvas/consistency";
 import { toVector } from "@/canvas/vector";
-import { attachShaders, freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
+import { freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
 import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, pageOf, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -248,7 +248,7 @@ function sides(top: string, right: string, bottom: string, left: string) {
 
 export function computedRows(element: HTMLElement) {
 	const style = getComputedStyle(element);
-	const rect = element.getBoundingClientRect();
+	const rect = localBounds(element);
 	const families = style.fontFamily.split(",").map((family) => family.trim().replace(/^["']|["']$/g, ""));
 	const typography: Row[] = [
 		{ label: "Font", value: families[0] ?? "", title: style.fontFamily },
@@ -567,47 +567,37 @@ export async function renderHtml(html: string, width: number, height: number) {
 
 export const Frame = memo(function Frame({
 	id,
-	zoom,
-	onWheel,
-	onPan,
-	onMenu,
+	hideTitle,
 	interactive,
 	onActivate,
 	mobile = false,
 }: {
 	id: string;
-	zoom: number;
+	hideTitle: boolean;
 	interactive: boolean;
 	onActivate: (id: string) => void;
 	mobile?: boolean;
-	onWheel: (input: WheelInput) => void;
-	onPan: (input: PanInput) => void;
-	onMenu: (point: { x: number; y: number }) => void;
 }) {
-	const ref = useRef<HTMLIFrameElement>(null);
-	const [ready, setReady] = useState<Document | null>(null);
-	const [painted, setPainted] = useState<Document | null>(null);
-	const showEditor = interactive && painted !== null && painted === ref.current?.contentDocument;
+	const boxRef = useRef<HTMLDivElement>(null);
 	const project = useStore((state) => state.project);
 	const frameKey = `${id}:${mobile ? "m" : "d"}`;
 	const [contentHeight, setContentHeight] = useState(() => measuredHeights(project?.id ?? "").get(frameKey) ?? 0);
-	const [background, setBackground] = useState("");
+	const previewBgRef = useRef("");
+	const applyPreviewBackground = useCallback((color: string) => {
+		previewBgRef.current = color;
+		const box = boxRef.current;
+		if (!box) return;
+		box.style.background = color;
+		box.style.clipPath = color ? "" : "inset(min(1%, var(--canvas-pixel, 1px) / var(--zoom)))";
+		box.classList.toggle("bg-white", !color);
+	}, []);
 	const snapshot = useStore((state) => state.snapshot);
 	const assetVersions = useStore((state) => state.assetVersions);
 	const select = useStore((state) => state.select);
 	const setSignalDraft = useStore((state) => state.setSignalDraft);
-	const wheel = useRef(onWheel);
-	wheel.current = onWheel;
-	const pan = useRef(onPan);
-	pan.current = onPan;
-	const menu = useRef(onMenu);
-	menu.current = onMenu;
 	const activation = useRef(onActivate);
 	activation.current = onActivate;
-	const previewClick = useRef<{ owner: string; node: string | null; at: number; x: number; y: number } | null>(null);
-	const pendingEdit = useRef<{ owner: string; node: string } | null>(null);
 	const typing = useRef(false);
-	const origin = useRef({ left: 0, top: 0 });
 	const root = snapshot.nodes.get(id);
 	const cursor = useStore((state) => Object.values(state.cursors).find((item) => item.root === id));
 	const agent = cursor && agentColors[cursor.slot % agentColors.length];
@@ -625,142 +615,15 @@ export const Frame = memo(function Frame({
 	});
 	const hasSelection = markKey !== "#";
 
-	useEffect(() => {
-		if (!interactive) {
-			setReady(null);
-			setPainted(null);
-			pendingEdit.current = null;
-			typing.current = false;
-		}
-	}, [interactive]);
-
-	useLayoutEffect(() => {
-		const mount = ready?.getElementById("root");
-		if (!interactive || !mount) return;
-		const observer = new ResizeObserver(() => {
-			const measured = mount.offsetHeight;
-			if (measured > 0) setContentHeight(measured);
-		});
-		observer.observe(mount);
-		return () => observer.disconnect();
-	}, [ready, interactive]);
-
-	useLayoutEffect(() => {
-		ready?.documentElement.toggleAttribute("data-commenting", commenting);
-	}, [ready, commenting]);
-
-	useLayoutEffect(() => {
-		if (hasSelection) ready?.documentElement.style.setProperty("--selection", `${2 / zoom}px`);
-	}, [ready, zoom, hasSelection]);
-
-	const syncBackground = () => {
-		const frame = ref.current;
-		const design = root?.kind === "component" ? null : frame?.contentDocument?.getElementById("root")?.firstElementChild;
-		const color = design ? (frame?.contentWindow?.getComputedStyle(design).backgroundColor ?? "") : "";
-		const next = color === "rgba(0, 0, 0, 0)" ? "" : color;
-		setBackground((current) => (current === next ? current : next));
-	};
-
-	useLayoutEffect(() => {
-		const html = ref.current?.contentDocument?.documentElement;
-		if (!ready || !html || !root?.frame) return;
-		let screenHeight = isFixed(root) ? root.frame.height : 900;
-		if (mobile) screenHeight = MOBILE_HEIGHT;
-		html.style.setProperty("--screen-h", `${screenHeight}px`);
-		html.toggleAttribute("data-screen", isFixed(root));
-		html.classList.toggle("dark", root.mode === "dark");
-		html.style.setProperty("--screen-w", `${mobile ? MOBILE_WIDTH : root.frame.width}px`);
-	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height, root?.mode]);
-
 	useDesignCss((state) => state.version);
 	const css = designCss(snapshot);
-
-	useLayoutEffect(() => {
-		const design = ref.current?.contentDocument?.getElementById("design");
-		if (ready && design && css !== null) {
-			const next = canvasCss(css);
-			if (design.textContent !== next) design.textContent = next;
-		}
-	}, [ready, css]);
-
 	const signature = content.text;
 
 	useLayoutEffect(() => {
-		const frame = ref.current;
-		const doc = frame?.contentDocument;
-		if (!ready || !frame || !doc) return;
-		return attachShaders(doc, frame);
-	}, [ready]);
-
-	useLayoutEffect(() => {
-		const doc = ref.current?.contentDocument;
-		const mount = doc?.getElementById("root");
-		if (!ready || !doc || !mount || typing.current || css === null) return;
-		const element = build(doc, id, {
-			snapshot,
-			selected: null,
-			selection: [],
-			part: null,
-			assets: project?.path ?? "",
-			versions: assetVersions,
-			svg: false,
-			depth: 0,
-		});
-		if (element) {
-			const loaded = new Map<string, HTMLImageElement[]>();
-			for (const image of mount.querySelectorAll("img")) {
-				if (!image.complete || image.naturalWidth === 0) continue;
-				const same = loaded.get(image.src);
-				if (same) same.push(image);
-				else loaded.set(image.src, [image]);
-			}
-			for (const image of element.querySelectorAll("img")) {
-				image.loading = "eager";
-				const kept = loaded.get(image.src)?.pop();
-				if (!kept) continue;
-				for (const name of kept.getAttributeNames()) if (!image.hasAttribute(name)) kept.removeAttribute(name);
-				for (const name of image.getAttributeNames()) {
-					const value = image.getAttribute(name) ?? "";
-					if (kept.getAttribute(name) !== value) kept.setAttribute(name, value);
-				}
-				image.replaceWith(kept);
-			}
-		}
-		mount.replaceChildren(...(element ? [element] : []));
-		syncBackground();
-		let cancelled = false;
-		let paintFrame = 0;
-		const reveal = () => {
-			if (cancelled) return;
-			paintFrame = requestAnimationFrame(() => {
-				setPainted(doc);
-				const edit = pendingEdit.current;
-				if (edit) {
-					pendingEdit.current = null;
-					requestAnimationFrame(() =>
-						doc
-							.querySelector(`[data-id="${CSS.escape(edit.owner)}"][data-node="${CSS.escape(edit.node)}"]`)
-							?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
-					);
-				}
-			});
-		};
-		if (painted !== doc) {
-			const images = Array.from(doc.images).filter((image) => image.hasAttribute("src"));
-			const decoded = Promise.all(images.map((image) => image.decode().catch(() => undefined)));
-			decoded.then(reveal);
-			var fallback = window.setTimeout(reveal, 500);
-		}
-		return () => {
-			cancelled = true;
-			cancelAnimationFrame(paintFrame);
-			clearTimeout(fallback);
-		};
-	}, [ready, signature, id, project?.path, css === null]);
-
-	useLayoutEffect(() => {
-		const mount = ready?.getElementById("root");
-		if (!mount || !ready || !hasSelection) return;
+		const box = boxRef.current;
+		const shadow = box?.querySelector<HTMLElement>("[data-frame-preview]")?.shadowRoot;
+		const mount = shadow?.getElementById("root");
+		if (!box || !mount || !hasSelection) return;
 		const { selection, selected, part } = useStore.getState();
 		const boxes = selection.flatMap((owner) => {
 			if (!content.ids.has(owner)) return [];
@@ -770,15 +633,17 @@ export const Frame = memo(function Frame({
 			const target = mount.querySelector(selector);
 			if (!target || (target === mount.firstElementChild && owner === id)) return [];
 			target.setAttribute("data-selected", "");
-			const box = ready.createElement("div");
-			box.setAttribute("data-selection-box", "");
-			ready.body.append(box);
-			return [{ target, box }];
+			const overlay = document.createElement("div");
+			overlay.setAttribute("data-selection-box", "");
+			overlay.className = "pointer-events-none absolute z-20";
+			overlay.style.boxShadow = "inset 0 0 0 calc(2px / var(--zoom)) #3b82f6";
+			box.append(overlay);
+			return [{ target, overlay }];
 		});
 		const place = () => {
-			for (const { target, box } of boxes) {
-				const rect = target.getBoundingClientRect();
-				Object.assign(box.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+			for (const { target, overlay } of boxes) {
+				const rect = localBounds(target);
+				Object.assign(overlay.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
 			}
 		};
 		if (boxes.length > 0) place();
@@ -787,167 +652,12 @@ export const Frame = memo(function Frame({
 		for (const { target } of boxes) observer.observe(target);
 		return () => {
 			observer.disconnect();
-			for (const { target, box } of boxes) {
+			for (const { target, overlay } of boxes) {
 				target.removeAttribute("data-selected");
-				box.remove();
+				overlay.remove();
 			}
 		};
-	}, [ready, signature, markKey, id, css === null]);
-
-	function handleLoad() {
-		const frame = ref.current;
-		const doc = frame?.contentDocument;
-		const view = frame?.contentWindow as (Window & typeof globalThis) | null;
-		if (!frame || !doc || !view) return;
-		const toParent = (event: MouseEvent) => {
-			const rect = frame.getBoundingClientRect();
-			const scale = rect.width / frame.offsetWidth;
-			return { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
-		};
-		doc.addEventListener("click", (event) => {
-			const previous = previewClick.current;
-			if (
-				previous &&
-				performance.now() - previous.at < 450 &&
-				previous.node === (event.target as Element).closest("[data-node]")?.getAttribute("data-node")
-			) {
-				previewClick.current = null;
-				(event.target as Element).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-			}
-			event.preventDefault();
-			const target = (event.target as Element).closest("[data-id]");
-			const owner = target?.getAttribute("data-id") ?? id;
-			if (useComments.getState().active) {
-				const rect = (target ?? doc.querySelector(`[data-id="${id}"]`))?.getBoundingClientRect();
-				useComments.setState({
-					draft: { root: id, node: owner, mobile, dx: event.clientX - (rect?.left ?? 0), dy: event.clientY - (rect?.top ?? 0) },
-					open: null,
-				});
-				return;
-			}
-			const node = target?.getAttribute("data-node");
-			select(owner, node && node !== owner ? node : null, event.shiftKey || event.metaKey);
-		});
-		doc.addEventListener("contextmenu", (event) => {
-			event.preventDefault();
-			if (typing.current) return;
-			const target = (event.target as Element).closest("[data-id]");
-			const owner = target?.getAttribute("data-id") ?? id;
-			if (!useStore.getState().selection.includes(owner)) select(owner);
-			menu.current(toParent(event));
-		});
-		doc.addEventListener("pointerdown", (event) => {
-			if (event.target instanceof view.HTMLImageElement && cropDrag(event, event.target)) return;
-			if (event.button !== 1) return;
-			event.preventDefault();
-			pan.current({ phase: "start", ...toParent(event) });
-		});
-		doc.addEventListener("pointermove", (event) => {
-			if (event.buttons & 4) pan.current({ phase: "move", ...toParent(event) });
-		});
-		doc.addEventListener("pointerup", (event) => {
-			if (event.button === 1) pan.current({ phase: "end", ...toParent(event) });
-		});
-		doc.addEventListener("auxclick", (event) => event.preventDefault());
-		doc.addEventListener("submit", (event) => event.preventDefault());
-		doc.addEventListener("dblclick", (event) => {
-			if (useComments.getState().active) return;
-			const target = (event.target as Element).closest<HTMLElement>("[data-node]");
-			const node = target?.getAttribute("data-node");
-			const owner = target?.getAttribute("data-id");
-			if (target?.tagName === "IMG") return startCrop();
-			if (!target || !node || !owner || target.childElementCount > 0 || !target.textContent) return;
-			const original = target.textContent;
-			let cancelled = false;
-			typing.current = true;
-			target.contentEditable = "plaintext-only";
-			target.focus();
-			doc.getSelection()?.selectAllChildren(target);
-			const keydown = (key: KeyboardEvent) => {
-				if (key.key !== "Escape" && (key.key !== "Enter" || key.shiftKey)) return;
-				key.preventDefault();
-				cancelled = key.key === "Escape";
-				target.blur();
-			};
-			target.addEventListener("keydown", keydown);
-			target.addEventListener(
-				"blur",
-				async () => {
-					target.removeEventListener("keydown", keydown);
-					target.removeAttribute("contenteditable");
-					doc.getSelection()?.removeAllRanges();
-					typing.current = false;
-					const text = target.textContent ?? "";
-					if (cancelled || text === original) {
-						target.textContent = original;
-						return;
-					}
-					const { project, snapshot } = useStore.getState();
-					if (!project) return;
-					const instance = snapshot.nodes.get(owner);
-					const overrides = instance?.overrides ?? {};
-					const definition = (snapshot.nodes.get(instance?.component ?? "")?.props ?? {}) as Record<string, PropDef>;
-					const bound = Object.keys(definition).find((name) => definition[name].type === "text" && definition[name].node === node);
-					let op: Op = { op: "update", id: owner, overrides: { ...overrides, [node]: { ...overrides[node], text } } };
-					if (owner === node) op = { op: "update", id: node, text };
-					else if (bound) op = { op: "update", id: owner, props: { ...instance?.props, [bound]: text } };
-					const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
-					for (const failed of report.failed) toast.add({ title: t("Could not edit the text"), description: failed.error, type: "error" });
-					if (report.failed.length > 0) target.textContent = original;
-				},
-				{ once: true },
-			);
-		});
-		doc.addEventListener("pointermove", (event) => {
-			if (pointer.toClient) {
-				pointer.client = pointer.toClient(origin.current.left + event.clientX, origin.current.top + event.clientY);
-				return;
-			}
-			const rect = frame.getBoundingClientRect();
-			const scale = rect.width / frame.offsetWidth;
-			pointer.client = { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
-		});
-		doc.addEventListener(
-			"wheel",
-			(event) => {
-				event.preventDefault();
-				const client = pointer.toClient
-					? pointer.toClient(origin.current.left + event.clientX, origin.current.top + event.clientY)
-					: (() => {
-							const rect = frame.getBoundingClientRect();
-							const scale = rect.width / frame.offsetWidth;
-							return { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
-						})();
-				wheel.current({
-					deltaX: event.deltaX,
-					deltaY: event.deltaY,
-					zoom: event.ctrlKey || event.metaKey,
-					pinch: event.ctrlKey,
-					clientX: client.x,
-					clientY: client.y,
-				});
-			},
-			{ passive: false },
-		);
-		for (const type of ["keydown", "keyup"] as const) {
-			doc.addEventListener(type, (event) => {
-				if (typing.current) return;
-				if (event.target instanceof view.Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
-				const forwarded = new KeyboardEvent(type, {
-					key: event.key,
-					code: event.code,
-					metaKey: event.metaKey,
-					ctrlKey: event.ctrlKey,
-					shiftKey: event.shiftKey,
-					altKey: event.altKey,
-					cancelable: true,
-				});
-				window.dispatchEvent(forwarded);
-				if (forwarded.defaultPrevented) event.preventDefault();
-			});
-		}
-		setReady(doc);
-	}
+	}, [signature, markKey, id, css === null]);
 
 	let shown = isFixed(root) ? (root?.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
 	if (mobile) shown = Math.max(contentHeight, MOBILE_HEIGHT);
@@ -971,11 +681,9 @@ export const Frame = memo(function Frame({
 	if (mobile) height = shown;
 	const width = mobile ? MOBILE_WIDTH : frame.width;
 	const ringColor = agent?.css ?? (picked ? "var(--primary)" : undefined);
-	const paintSize = "calc(100% - min(2%, 2 * var(--canvas-pixel, 1px) / var(--zoom)))";
+	const edgeInset = "min(1%, var(--canvas-pixel, 1px) / var(--zoom))";
 	const left = frame.x + (mobile ? frame.width + MOBILE_GAP : 0) + (shift?.x ?? 0);
 	const top = frame.y + (shift?.y ?? 0);
-	origin.current.left = left;
-	origin.current.top = top;
 
 	async function saveReference() {
 		if (!project) return;
@@ -988,6 +696,68 @@ export const Frame = memo(function Frame({
 		}
 	}
 
+	function handleDoubleClick(event: React.MouseEvent<HTMLDivElement>) {
+		if (useComments.getState().active) return;
+		const target = event.nativeEvent.composedPath().find((el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute("data-node"));
+		const node = target?.getAttribute("data-node");
+		const owner = target?.getAttribute("data-id");
+		if (target?.tagName === "IMG") return startCrop();
+		if (!target || !node || !owner || target.childElementCount > 0 || !target.textContent) return;
+		const original = target.textContent;
+		let cancelled = false;
+		typing.current = true;
+		const scale = (boxRef.current?.getBoundingClientRect().width ?? width) / width || 1;
+		target.style.setProperty("--selection", `${2 / scale}px`);
+		target.contentEditable = "plaintext-only";
+		target.focus();
+		const shadow = target.getRootNode();
+		const sel =
+			(shadow instanceof ShadowRoot ? (shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.() : null) ??
+			document.getSelection();
+		if (sel) {
+			const range = document.createRange();
+			range.selectNodeContents(target);
+			sel.removeAllRanges();
+			sel.addRange(range);
+		}
+		const keydown = (key: KeyboardEvent) => {
+			if (key.key !== "Escape" && (key.key !== "Enter" || key.shiftKey)) return;
+			key.preventDefault();
+			key.stopPropagation();
+			cancelled = key.key === "Escape";
+			target.blur();
+		};
+		target.addEventListener("keydown", keydown);
+		target.addEventListener(
+			"blur",
+			async () => {
+				target.removeEventListener("keydown", keydown);
+				target.removeAttribute("contenteditable");
+				target.style.removeProperty("--selection");
+				sel?.removeAllRanges();
+				typing.current = false;
+				const text = target.textContent ?? "";
+				if (cancelled || text === original) {
+					target.textContent = original;
+					return;
+				}
+				const { project, snapshot } = useStore.getState();
+				if (!project) return;
+				const instance = snapshot.nodes.get(owner);
+				const overrides = instance?.overrides ?? {};
+				const definition = (snapshot.nodes.get(instance?.component ?? "")?.props ?? {}) as Record<string, PropDef>;
+				const bound = Object.keys(definition).find((name) => definition[name].type === "text" && definition[name].node === node);
+				let op: Op = { op: "update", id: owner, overrides: { ...overrides, [node]: { ...overrides[node], text } } };
+				if (owner === node) op = { op: "update", id: node, text };
+				else if (bound) op = { op: "update", id: owner, props: { ...instance?.props, [bound]: text } };
+				const report = await api.applyOps(project.id, [op]).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+				for (const failed of report.failed) toast.add({ title: t("Could not edit the text"), description: failed.error, type: "error" });
+				if (report.failed.length > 0) target.textContent = original;
+			},
+			{ once: true },
+		);
+	}
+
 	return (
 		<div
 			data-frame={mobile ? undefined : id}
@@ -996,13 +766,16 @@ export const Frame = memo(function Frame({
 			style={{ left, top, width, height, boxShadow: ringColor ? `0 0 0 calc(2px / var(--zoom)) ${ringColor}` : undefined }}
 		>
 			<div
-				className={cn("absolute bottom-full left-0 flex min-h-6 origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "hidden")}
+				className={cn(
+					"absolute bottom-full left-0 flex min-h-6 origin-bottom-left items-center gap-1 pb-1 [contain:layout_style]",
+					hideTitle && !cursor && "hidden",
+				)}
 				style={{ transform: "scale(calc(1 / var(--zoom)))", width: `calc(${width}px * var(--zoom))` }}
 			>
 				<button
 					type="button"
 					title={mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
-					onPointerDown={(event) => startMove(event, id, zoom)}
+					onPointerDown={(event) => startMove(event, id, 1)}
 					className={cn("cursor-grab truncate text-xs text-muted-foreground hover:text-foreground active:cursor-grabbing", picked && "text-primary")}
 				>
 					{mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
@@ -1048,8 +821,13 @@ export const Frame = memo(function Frame({
 				</div>
 			</div>
 			<div
+				ref={boxRef}
+				onPointerDown={(event) => {
+					const target = event.nativeEvent.composedPath()[0];
+					if (target instanceof HTMLImageElement && cropDrag(event.nativeEvent, target)) event.stopPropagation();
+				}}
 				onClick={(event) => {
-					if (showEditor) return;
+					if (typing.current) return;
 					const target = event.nativeEvent.composedPath().find((el): el is Element => el instanceof Element && el.hasAttribute("data-id"));
 					const owner = target?.getAttribute("data-id") ?? id,
 						node = target?.getAttribute("data-node") ?? owner;
@@ -1062,54 +840,44 @@ export const Frame = memo(function Frame({
 							open: null,
 						});
 					} else {
-						const last = previewClick.current;
-						if (last?.node === node && performance.now() - last.at < 450) pendingEdit.current = { owner, node };
-						previewClick.current = { owner, node, at: performance.now(), x: event.clientX, y: event.clientY };
 						select(owner, node === owner ? null : node, event.shiftKey || event.metaKey);
 					}
 					activation.current(id);
 				}}
+				onDoubleClick={handleDoubleClick}
+				onAuxClick={(event) => event.preventDefault()}
+				onSubmit={(event) => event.preventDefault()}
 				onContextMenu={(event) => {
-					if (showEditor) return;
+					if (typing.current) return;
 					const target = event.nativeEvent.composedPath().find((el): el is Element => el instanceof Element && el.hasAttribute("data-id"));
 					const owner = target?.getAttribute("data-id") ?? id;
 					if (!useStore.getState().selection.includes(owner)) select(owner);
 					activation.current(id);
 				}}
-				className={cn("relative overflow-clip", !component && !background && "bg-white")}
+				className={cn("relative isolate overflow-clip [transform:translateZ(0)]", !component && !previewBgRef.current && "bg-white")}
 				style={{
 					width,
 					height,
-					background: background || undefined,
-					mask: component ? undefined : `linear-gradient(black, black) center / ${paintSize} ${paintSize} no-repeat`,
+					background: component ? undefined : previewBgRef.current || undefined,
+					clipPath: component || previewBgRef.current ? undefined : `inset(${edgeInset})`,
 				}}
 			>
-				{interactive && (
-					<iframe
-						ref={ref}
-						title={root.name ?? id}
-						data-root={mobile ? undefined : id}
-						srcDoc={srcDoc}
-						onLoad={handleLoad}
-						scrolling="no"
-						className={cn("absolute top-0 left-0 block", !component && !background && "bg-white", !showEditor && "invisible")}
-						style={{ width, height }}
-					/>
-				)}
-				{!showEditor && (
-					<TileContent
-						id={id}
-						mobile={mobile}
-						width={width}
-						rootHeight={frame.height}
-						kind={root.kind}
-						dark={root.mode === "dark"}
-						signature={signature}
-						css={css}
-						path={project?.path ?? ""}
-						onHeight={setContentHeight}
-					/>
-				)}
+				<TileContent
+					id={id}
+					mobile={mobile}
+					width={width}
+					rootHeight={frame.height}
+					kind={root.kind}
+					dark={root.mode === "dark"}
+					signature={signature}
+					css={css}
+					path={project?.path ?? ""}
+					commenting={commenting}
+					interactive={interactive}
+					typing={typing}
+					onHeight={setContentHeight}
+					onBackground={component ? undefined : applyPreviewBackground}
+				/>
 				<LayoutGrid id={id} kind={root.kind} width={width} />
 			</div>
 		</div>

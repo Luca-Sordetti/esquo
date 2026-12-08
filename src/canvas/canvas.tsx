@@ -168,8 +168,10 @@ export function Canvas() {
 	const gridRef = useRef<HTMLDivElement>(null);
 	const boardsRef = useRef<HTMLDivElement>(null);
 	const percent = useRef<HTMLSpanElement>(null);
-	const [detailZoom, setDetailZoom] = useState(view.current.zoom);
+	const [hideTitles, setHideTitles] = useState(view.current.zoom < 0.15);
 	const settling = useRef(0);
+	const interactingRef = useRef(false);
+	const boardsCountRef = useRef(0);
 	const canvasRect = useRef({ left: 0, top: 0, width: 0, height: 0 });
 	const [mounted, setMounted] = useState<string[]>([]);
 	const [active, setActive] = useState("");
@@ -367,8 +369,10 @@ export function Canvas() {
 	const primary = selection.at(-1);
 	let editing = primary;
 	while (editing && snapshot.nodes.get(editing)?.parent) editing = snapshot.nodes.get(editing)?.parent;
+	boardsCountRef.current = boards.length;
 	const lastQuery = useRef<View | null>(null);
 	const lastPaint = useRef({ zoom: NaN, percent: -1 });
+	const rasterZoomRef = useRef(view.current.zoom);
 	const mountFrame = useRef(0);
 	const mountedRef = useRef<string[]>([]);
 	refresh.current = () => {
@@ -395,33 +399,56 @@ export function Canvas() {
 			ids.splice(0, ids.length, ...[...html].sort((a, b) => order.get(a)! - order.get(b)!));
 		}
 		const old = mountedRef.current;
-		const keep = new Set(old),
-			visible = new Set(index.query(camera, width, height));
-		const missing = ids.filter((id) => !keep.has(id)).sort((a, b) => Number(visible.has(b)) - Number(visible.has(a)));
-		for (const id of missing.slice(0, 2)) keep.add(id);
+		const keep = new Set(old);
+		const desired = new Set(ids);
+		const retained: string[] = [];
+		const candidates = old.filter((id) => rootSet.has(id) && !photoIds.has(id) && !desired.has(id));
+		if (candidates.length > 0) {
+			const budget = Math.max(0, 32 - ids.length);
+			if (interactingRef.current && budget > 0) {
+				retained.push(...candidates.slice(0, budget));
+			} else if (budget > 0) {
+				const loose = new Set(htmlGeometry.query(camera, width, height, 0.85));
+				for (const id of candidates) {
+					if (loose.has(id) && retained.length < budget) retained.push(id);
+				}
+			}
+		}
+		const missing = ids.filter((id) => !keep.has(id));
+		if (missing.length > 0) {
+			const visible = new Set(index.query(camera, width, height));
+			missing.sort((a, b) => Number(visible.has(b)) - Number(visible.has(a)));
+			const batch = interactingRef.current ? 1 : 2;
+			for (const id of missing.slice(0, batch)) keep.add(id);
+			if (missing.length > batch && !mountFrame.current)
+				mountFrame.current = requestAnimationFrame(() => {
+					mountFrame.current = 0;
+					refresh.current();
+				});
+		}
 		if (editing) keep.add(editing);
 		if (active) keep.add(active);
-		if (missing.length > 2 && !mountFrame.current)
-			mountFrame.current = requestAnimationFrame(() => {
-				mountFrame.current = 0;
-				refresh.current();
-			});
-		const next = ids.filter((id) => keep.has(id));
+		const target = retained.length > 0 ? [...ids, ...retained].sort((a, b) => order.get(a)! - order.get(b)!) : ids;
+		const next = target.filter((id) => keep.has(id));
 		if (old.length === next.length && next.every((id, i) => old[i] === id)) return;
 		mountedRef.current = next;
 		setMounted(next);
 	};
 	function paint(next: View) {
 		const transform = `translate(${next.x}px, ${next.y}px) scale(${next.zoom})`;
-		for (const el of [world.current, boardsRef.current])
-			if (el) {
-				el.style.transform = transform;
-				if (lastPaint.current.zoom !== next.zoom) el.style.setProperty("--zoom", String(next.zoom));
-			}
+		const zoomChanged = lastPaint.current.zoom !== next.zoom;
+		if (world.current) {
+			world.current.style.transform = transform;
+			if (zoomChanged) world.current.style.setProperty("--zoom", String(next.zoom));
+		}
+		if (boardsCountRef.current > 0 && boardsRef.current) {
+			boardsRef.current.style.transform = transform;
+			if (zoomChanged) boardsRef.current.style.setProperty("--zoom", String(next.zoom));
+		}
 		const grid = gridRef.current;
 		if (grid) {
 			const spacing = 24 * next.zoom * 4 ** Math.max(0, Math.ceil(Math.log(0.5 / next.zoom) / Math.log(4)));
-			if (lastPaint.current.zoom !== next.zoom) grid.style.backgroundSize = `${spacing}px ${spacing}px`;
+			if (zoomChanged) grid.style.backgroundSize = `${spacing}px ${spacing}px`;
 			grid.style.transform = `translate(${(((next.x + 128) % spacing) + spacing) % spacing}px,${(((next.y + 128) % spacing) + spacing) % spacing}px)`;
 		}
 		const pct = Math.round(next.zoom * 100);
@@ -430,6 +457,13 @@ export function Canvas() {
 		spriteLayer.paint(next);
 	}
 	function setView(next: View) {
+		if (world.current) {
+			const ratio = next.zoom / (rasterZoomRef.current || next.zoom);
+			const fresh = !interactingRef.current || ratio > 1.15 || ratio < 0.5;
+			const want = fresh ? "" : "transform";
+			if (fresh) rasterZoomRef.current = next.zoom;
+			if (world.current.style.willChange !== want) world.current.style.willChange = want;
+		}
 		view.current = next;
 		views.set(projectId, next);
 		paint(next);
@@ -446,10 +480,13 @@ export function Canvas() {
 		}
 		clearTimeout(settling.current);
 		settling.current = window.setTimeout(() => {
+			interactingRef.current = false;
+			rasterZoomRef.current = view.current.zoom;
+			if (world.current && world.current.style.willChange) world.current.style.willChange = "";
 			spriteLayer.setInteracting(false);
-			setDetailZoom(view.current.zoom);
+			setHideTitles(view.current.zoom < 0.15);
 			refresh.current();
-		}, 100);
+		}, 180);
 	}
 	function queueView(next: View) {
 		navigation.current++;
@@ -460,6 +497,7 @@ export function Canvas() {
 			const queued = pending.current;
 			pending.current = null;
 			if (queued) {
+				interactingRef.current = true;
 				spriteLayer.setInteracting(true);
 				setView(queued);
 			}
@@ -504,6 +542,12 @@ export function Canvas() {
 			stopHtml?.();
 		};
 	}, [geometry, htmlGeometry, editing, active]);
+	useLayoutEffect(() => {
+		if (boards.length === 0 || !boardsRef.current) return;
+		const { x, y, zoom } = view.current;
+		boardsRef.current.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+		boardsRef.current.style.setProperty("--zoom", String(zoom));
+	}, [boards.length]);
 	useLayoutEffect(() => spriteLayer.scene({ ids: photos, snapshot, path: project?.path ?? "", versions: assets }), [photos, snapshot, project?.path, assets]);
 	useLayoutEffect(() => spriteLayer.mask(new Set(mounted)), [mounted]);
 	useLayoutEffect(() => spriteLayer.select(selection), [selection]);
@@ -546,15 +590,7 @@ export function Canvas() {
 
 	const wheel = useRef(handleWheel);
 	wheel.current = handleWheel;
-	const pan = useRef(handlePan);
-	pan.current = handlePan;
 	const [frameEvents] = useState(() => ({
-		onWheel: (input: WheelInput) => {
-			setMenu((current) => (current.open ? { ...current, open: false } : current));
-			wheel.current(input);
-		},
-		onPan: (input: PanInput) => pan.current(input),
-		onMenu: (point: { x: number; y: number }) => setMenu({ open: true, ...point }),
 		onActivate: setActive,
 	}));
 
@@ -594,7 +630,10 @@ export function Canvas() {
 	}, []);
 
 	useEffect(() => {
-		const typing = (event: KeyboardEvent) => event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
+		const typing = (event: KeyboardEvent) => {
+			const origin = event.composedPath()[0];
+			return origin instanceof Element && origin.closest("input, textarea, [contenteditable]");
+		};
 		const down = (event: KeyboardEvent) => {
 			if (event.code === "KeyG" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !typing(event)) {
 				event.preventDefault();
@@ -804,7 +843,7 @@ export function Canvas() {
 				}}
 			/>
 			<div className="pointer-events-none absolute inset-0 isolate z-0" style={{ filter: visions[vision].filter }}>
-				<div ref={boardsRef} className="absolute top-0 left-0 origin-top-left">
+				<div ref={boardsRef} className={cn("absolute top-0 left-0 origin-top-left", boards.length > 0 ? "[transform:translateZ(0)]" : "hidden")}>
 					{boards.map((board) => (
 						<div
 							key={`${board.x}:${board.y}`}
@@ -826,19 +865,22 @@ export function Canvas() {
 						</div>
 					))}
 				</div>
-				<canvas ref={spriteCanvasRef} className="absolute inset-0 size-full" />
+				<canvas ref={spriteCanvasRef} className={cn("absolute inset-0 size-full", photos.length === 0 && "hidden")} />
 
 				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left">
 					<div className="pointer-events-auto">
 						<div data-frames>
-							{mounted.map((id) => (
-								<Fragment key={id}>
-									<Frame id={id} zoom={detailZoom} interactive={id === editing || id === active} {...frameEvents} />
-									{isResponsive(snapshot.nodes.get(id)) && (
-										<Frame mobile id={id} zoom={detailZoom} interactive={id === editing || id === active} {...frameEvents} />
-									)}
-								</Fragment>
-							))}
+							{mounted.map((id) => {
+								const interactive = id === editing || id === active;
+								return (
+									<Fragment key={id}>
+										<Frame id={id} hideTitle={hideTitles} interactive={interactive} {...frameEvents} />
+										{isResponsive(snapshot.nodes.get(id)) && (
+											<Frame mobile id={id} hideTitle={hideTitles} interactive={interactive} {...frameEvents} />
+										)}
+									</Fragment>
+								);
+							})}
 						</div>
 						{ghost?.map((box, index) => (
 							<div

@@ -27,8 +27,14 @@ document.addEventListener("focusout", () =>
 	}),
 );
 
+function deepActive() {
+	let active = document.activeElement;
+	while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+	return active;
+}
+
 listen<boolean>("menu-undo", ({ payload: redo }) => {
-	const active = document.activeElement;
+	const active = deepActive();
 	const frame = active instanceof HTMLIFrameElement ? active.contentDocument : null;
 	const focused = frame?.activeElement ?? active;
 	if (focused?.closest("input, textarea, select, [contenteditable=true], [contenteditable=plaintext-only]")) {
@@ -40,7 +46,7 @@ listen<boolean>("menu-undo", ({ payload: redo }) => {
 });
 
 listen<"cut" | "copy" | "paste">("menu-edit", async ({ payload: action }) => {
-	const active = document.activeElement;
+	const active = deepActive();
 	const frame = active instanceof HTMLIFrameElement ? active.contentDocument : null;
 	const focused = frame?.activeElement ?? active;
 	const selection = (frame ?? document).getSelection();

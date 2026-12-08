@@ -354,10 +354,13 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 	useEffect(() => {
 		let fallback = 0;
 		const listener = (event: KeyboardEvent) => {
-			const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
+			const origin = event.composedPath()[0];
+			const typing = origin instanceof Element && origin.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
 			if (typing) return;
 			if (event.key === "Delete" || event.key === "Backspace") {
-				const editing = document.activeElement?.closest("input, textarea, select, [contenteditable]");
+				let focused = document.activeElement;
+				while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+				const editing = focused?.closest("input, textarea, select, [contenteditable]");
 				if (editing || event.metaKey || event.ctrlKey || event.altKey || useStore.getState().selection.length === 0) return;
 				event.preventDefault();
 				deleteSelection();
@@ -388,7 +391,8 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 			api.undo(project.id, event.shiftKey);
 		};
 		const paste = (event: ClipboardEvent) => {
-			const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
+			const origin = event.composedPath()[0];
+			const typing = origin instanceof Element && origin.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]");
 			if (typing) return;
 			clearTimeout(fallback);
 			event.preventDefault();

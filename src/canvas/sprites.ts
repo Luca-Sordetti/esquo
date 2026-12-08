@@ -462,6 +462,13 @@ function draw() {
 	const { canvas, scene, view } = state;
 	const context = canvas?.getContext("2d");
 	if (!canvas || !context) return;
+	if (!scene || state.items.length === 0) {
+		if (canvas.width || canvas.height) {
+			canvas.width = 0;
+			canvas.height = 0;
+		}
+		return;
+	}
 	const ratio = devicePixelRatio;
 	const cssWidth = state.size.width || canvas.clientWidth;
 	const cssHeight = state.size.height || canvas.clientHeight;
@@ -474,7 +481,6 @@ function draw() {
 	}
 	context.setTransform(1, 0, 0, 1, 0, 0);
 	context.clearRect(0, 0, canvas.width, canvas.height);
-	if (!scene || state.items.length === 0) return;
 	const started = performance.now();
 	const deadline = started + CHUNK_BUDGET;
 	const scale = view.zoom * ratio;

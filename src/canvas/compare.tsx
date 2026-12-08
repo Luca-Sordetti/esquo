@@ -29,7 +29,8 @@ export function CompareDialog({ comparison, onClose }: { comparison: Comparison 
 	}, [comparison]);
 
 	const width = node?.frame?.width ?? 1440;
-	const rendered = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${shown?.root}"]`)?.offsetHeight ?? node?.frame?.height ?? 900;
+	const rendered =
+		(shown?.root ? document.querySelector<HTMLElement>(`[data-frame="${CSS.escape(shown.root)}"]`)?.offsetHeight : undefined) ?? node?.frame?.height ?? 900;
 	const height = Math.max(rendered * 1.5, rendered + 800);
 	const columns = mode === "side" ? 2 : 1;
 	const scale = paneWidth > 0 ? Math.min(1, (paneWidth - (columns - 1) * 12) / columns / width) : 0;

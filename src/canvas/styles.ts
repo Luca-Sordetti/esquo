@@ -109,6 +109,12 @@ export function canvasCss(css: string) {
 			return `transition-property: ${kept.length > 0 ? kept.join(", ") : "none"}`;
 		})
 		.replace(/will-change\s*:\s*[^;}]+/g, "will-change: auto");
+	canvasCssResult += `
+@layer base {
+	:where(.overflow-hidden, .overflow-clip) :where(.overflow-hidden, .overflow-clip):where([class*="rounded"][class*="bg-"]) {
+		will-change: opacity;
+	}
+}`;
 	return canvasCssResult;
 }
 

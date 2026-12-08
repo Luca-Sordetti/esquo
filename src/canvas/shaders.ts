@@ -543,11 +543,13 @@ function copy() {
 	loop = requestAnimationFrame(copy);
 }
 
-export function attachShaders(doc: Document, frame: HTMLIFrameElement) {
+export function attachShaders(root: Document | ShadowRoot, frame: Element) {
 	let visible = true;
 	const own = new Map<HTMLElement, Live>();
+	const target = root instanceof ShadowRoot ? (root.getElementById("root") ?? root) : root.body;
+	const owner = root instanceof ShadowRoot ? document : root;
 	const sync = () => {
-		const found = new Set(doc.querySelectorAll<HTMLElement>("[data-shader]"));
+		const found = new Set(root.querySelectorAll<HTMLElement>("[data-shader]"));
 		const stale: Live[] = [];
 		for (const [element, live] of own) {
 			const shader = found.has(element) ? readShader(element.getAttribute("data-shader"), element.getAttribute("data-shader-props")) : null;
@@ -571,7 +573,7 @@ export function attachShaders(doc: Document, frame: HTMLIFrameElement) {
 			if (!shader) continue;
 			const reused = stale.findIndex((live) => live.key === shader.key);
 			const live: Live =
-				reused >= 0 ? stale.splice(reused, 1)[0] : { element, key: shader.key, mirror: doc.createElement("canvas"), shader, visible: () => visible };
+				reused >= 0 ? stale.splice(reused, 1)[0] : { element, key: shader.key, mirror: owner.createElement("canvas"), shader, visible: () => visible };
 			live.element = element;
 			live.mirror.setAttribute("data-shader-fill", "");
 			live.mirror.setAttribute("aria-hidden", "true");
@@ -597,7 +599,7 @@ export function attachShaders(doc: Document, frame: HTMLIFrameElement) {
 		)
 			sync();
 	});
-	observer.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-shader", "data-shader-props"] });
+	observer.observe(target, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-shader", "data-shader-props"] });
 	const intersection = new IntersectionObserver(([entry]) => {
 		visible = entry?.isIntersecting ?? true;
 		rebalance();

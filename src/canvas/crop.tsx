@@ -14,10 +14,16 @@ export const useCrop = create<{ target: Target | null }>(() => ({ target: null }
 const FIT = /^object-(contain|cover|fill|none|scale-down)$/;
 const POSITION = /^object-(center|top|bottom|left|right)(-(top|bottom|left|right))?$|^object-\[.+\]$/;
 
-function frames(root: string) {
-	return [...document.querySelectorAll<HTMLIFrameElement>(`[data-frame="${root}"] iframe, [data-mobile="${root}"] iframe`)].flatMap((frame) =>
-		frame.contentDocument ? [frame.contentDocument] : [],
-	);
+function frames(root: string): (Document | ShadowRoot)[] {
+	const escaped = CSS.escape(root);
+	return [
+		...document.querySelectorAll<HTMLElement>(
+			`[data-frame="${escaped}"] [data-frame-preview], [data-mobile="${escaped}"] [data-frame-preview], [data-frame="${escaped}"] iframe, [data-mobile="${escaped}"] iframe`,
+		),
+	].flatMap((frame) => {
+		const content = frame.shadowRoot ?? (frame instanceof HTMLIFrameElement ? frame.contentDocument : null);
+		return content ? [content] : [];
+	});
 }
 
 function classesOf(target: Target, snapshot = useStore.getState().snapshot) {
@@ -53,8 +59,12 @@ export function startCrop() {
 	const target = croppable();
 	if (!target) return;
 	for (const doc of frames(target.root)) {
-		const style = doc.getElementById("crop") ?? doc.head.appendChild(doc.createElement("style"));
-		style.id = "crop";
+		let style = doc.getElementById("crop");
+		if (!style) {
+			style = (doc instanceof ShadowRoot ? document : doc).createElement("style");
+			style.id = "crop";
+			(doc instanceof ShadowRoot ? doc : doc.head).appendChild(style);
+		}
 		style.textContent = `[data-id="${target.owner}"][data-node="${target.node}"]{cursor:move!important;outline:var(--selection,2px) dashed #3b82f6;outline-offset:calc(var(--selection,2px) * -1)}`;
 	}
 	useCrop.setState({ target });
@@ -78,6 +88,8 @@ export function cropDrag(event: PointerEvent, image: HTMLImageElement) {
 	if (!contain) image.style.objectFit = "cover";
 	const width = image.clientWidth;
 	const height = image.clientHeight;
+	const rect = image.getBoundingClientRect();
+	const viewScale = width > 0 && rect.width > 0 ? rect.width / width : 1;
 	const natural = { width: image.naturalWidth || width, height: image.naturalHeight || height };
 	const scale = contain ? Math.min(width / natural.width, height / natural.height) : Math.max(width / natural.width, height / natural.height);
 	const spare = { x: natural.width * scale - width, y: natural.height * scale - height };
@@ -91,8 +103,8 @@ export function cropDrag(event: PointerEvent, image: HTMLImageElement) {
 	const clamp = (value: number) => Math.round(Math.min(100, Math.max(0, value)));
 	const move = (next: PointerEvent) => {
 		position = {
-			x: spare.x === 0 ? position.x : clamp((startX ?? 50) - ((next.clientX - start.x) / spare.x) * 100),
-			y: spare.y === 0 ? position.y : clamp((startY ?? 50) - ((next.clientY - start.y) / spare.y) * 100),
+			x: spare.x === 0 ? position.x : clamp((startX ?? 50) - ((next.clientX - start.x) / viewScale / spare.x) * 100),
+			y: spare.y === 0 ? position.y : clamp((startY ?? 50) - ((next.clientY - start.y) / viewScale / spare.y) * 100),
 		};
 		image.style.objectPosition = `${position.x}% ${position.y}%`;
 	};

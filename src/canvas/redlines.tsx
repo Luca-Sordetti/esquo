@@ -74,7 +74,8 @@ export const Redlines = memo(function Redlines() {
 
 		const keydown = (event: KeyboardEvent) => {
 			if (event.key !== "Alt" || active) return;
-			const focused = document.activeElement;
+			let focused = document.activeElement;
+			while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
 			if (focused instanceof HTMLElement && focused.closest("input, textarea, select, [contenteditable]")) return;
 			active = true;
 			for (const frame of layer.querySelectorAll("iframe")) {
