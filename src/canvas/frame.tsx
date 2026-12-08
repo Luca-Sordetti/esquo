@@ -1,3 +1,4 @@
+import { LinkBadge } from "@/canvas/link";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { toSvg } from "html-to-image";
 import { BookmarkPlusIcon } from "@/components/icons";
@@ -919,6 +920,7 @@ export const Frame = memo(function Frame({
 				>
 					{mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
 				</button>
+				{!mobile && <LinkBadge id={id} />}
 				{cursor && agent && (
 					<span
 						className="flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.65rem] font-medium"

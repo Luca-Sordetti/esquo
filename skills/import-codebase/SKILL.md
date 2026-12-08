@@ -44,4 +44,4 @@ The whole import happens in this one turn, however many screens it has. Work thr
 
 ## 5. Check
 
-After each screen, `view_frame` it and compare with what the code renders: layout, spacing, colors, copy. Fix differences before moving on. Your only text reply comes at the very end: a short list of the pages and screens imported and anything skipped (and why).
+After each screen, `view_frame` it and compare with what the code renders: layout, spacing, colors, copy. Fix differences before moving on. Then call `link_screen` with the screen id and the source files it comes from (the route page, its layout and the components it renders), so Esquo can show when the design and the code drift apart. Your only text reply comes at the very end: a short list of the pages and screens imported and anything skipped (and why).

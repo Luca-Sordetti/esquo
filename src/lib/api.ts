@@ -9,6 +9,17 @@ export type ShareState = { url: string; live: boolean };
 
 export type CollabState = { invite: string; link: string; status: "connecting" | "online" | "offline" | "removed"; owner: boolean };
 
+export type LinkFile = { path: string; state: "modified" | "added" | "deleted" };
+export type LinkDrift = {
+	root: string;
+	design: boolean;
+	files: LinkFile[];
+	sources: string[];
+	nodes?: { changed: string[]; added: string[]; removed: number } | null;
+};
+export type LinkDiff = { before: string | null; after: string | null; saved: boolean };
+export type LinkStatus = { path: string; exists: boolean; empty: boolean; linked: number; drifted: LinkDrift[]; unlinked: string[] };
+
 export type ProjectMeta = { id: string; name: string; created: number; updated: number; icon: string | null; path: string };
 
 export type SkillHit = { id: string; source: string; skillId: string; name: string; installs: number };
@@ -74,6 +85,7 @@ export type TurnRequest = {
 	codebase?: string | null;
 	page?: string | null;
 	lead?: number | null;
+	sync?: boolean;
 };
 
 export type AgentEvent =
@@ -241,6 +253,10 @@ export const api = {
 	},
 	exportCode: (projectId: string, root: string, format: "react" | "vue" | "html", folder: string | null) =>
 		invoke<{ dir: string | null; files: { path: string; content: string }[] }>("export_code", { projectId, root, format, folder }),
+	linkStatus: (projectId: string) => invoke<LinkStatus | null>("link_status", { projectId }),
+	linkCodebase: (projectId: string, path: string | null) => invoke<void>("link_codebase", { projectId, path }),
+	linkMark: (projectId: string, roots: string[]) => invoke<void>("link_mark", { projectId, roots }),
+	linkDiff: (projectId: string, root: string, path: string) => invoke<LinkDiff>("link_diff", { projectId, root, path }),
 	listComments: <T>(projectId: string) => invoke<T[]>("list_comments", { projectId }),
 	saveComments: (projectId: string, comments: unknown[]) => invoke<void>("save_comments", { projectId, comments }),
 	createCheckpoint: (projectId: string, id: string, label: string) => invoke<void>("create_checkpoint", { projectId, id, label }),

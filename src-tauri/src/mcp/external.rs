@@ -135,6 +135,7 @@ pub async fn call(app: &AppHandle, name: &str, args: Value) -> Value {
             codebase: None,
             page: None,
             lead: None,
+            sync: false,
             placed: Arc::new(Mutex::new(HashMap::new())),
             stream: None,
             events: Channel::new(|_| Ok(())),

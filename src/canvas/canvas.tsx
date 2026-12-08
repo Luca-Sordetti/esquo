@@ -1,3 +1,4 @@
+import { SyncDialog, SyncPill } from "@/canvas/link";
 import { frameContent, localBounds } from "@/canvas/geometry";
 import { DownloadIcon, EyeIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
 import {
@@ -1226,6 +1227,8 @@ export function Canvas() {
 			</DropdownMenu>
 
 			<CommentBar />
+			<SyncPill />
+			<SyncDialog />
 			<AccessibilityPanel />
 			<CompareDialog comparison={comparison} onClose={() => setComparison(null)} />
 			<TranslateDialog roots={translating} onClose={() => setTranslating(null)} />

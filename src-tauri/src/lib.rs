@@ -7,6 +7,7 @@ pub mod doc;
 pub mod fig;
 mod git;
 pub mod image;
+pub mod link;
 pub mod mcp;
 pub mod memory;
 pub mod pptx;
@@ -1460,6 +1461,51 @@ fn export_code(
 }
 
 #[tauri::command(async)]
+fn link_status(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+) -> CommandResult<Option<Value>> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    Ok(link::status(&project.dir, &project.document))
+}
+
+#[tauri::command(async)]
+fn link_codebase(
+    paths: State<Paths>,
+    project_id: String,
+    path: Option<PathBuf>,
+) -> CommandResult<()> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    match path {
+        Some(path) => link::connect(&dir, path.canonicalize().map_err(fail)?).map_err(fail),
+        None => link::disconnect(&dir).map_err(fail),
+    }
+}
+
+#[tauri::command(async)]
+fn link_diff(
+    paths: State<Paths>,
+    project_id: String,
+    root: String,
+    path: String,
+) -> CommandResult<Value> {
+    let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
+    link::diff(&dir, &root, &path).map_err(fail)
+}
+
+#[tauri::command(async)]
+fn link_mark(
+    paths: State<Paths>,
+    projects: State<Projects>,
+    project_id: String,
+    roots: Vec<String>,
+) -> CommandResult<()> {
+    let project = projects.get(&paths.data, &project_id).map_err(fail)?;
+    link::mark(&project.dir, &project.document, &roots).map_err(fail)
+}
+
+#[tauri::command(async)]
 fn list_comments(paths: State<Paths>, project_id: String) -> CommandResult<Value> {
     let dir = Projects::dir(&paths.data, &project_id).map_err(fail)?;
     Ok(read_json(&dir.join("comments.json")).unwrap_or_else(|| json!([])))
@@ -1991,6 +2037,10 @@ pub fn run() {
             undo,
             export_code,
             list_comments,
+            link_status,
+            link_diff,
+            link_codebase,
+            link_mark,
             save_comments,
             create_checkpoint,
             list_checkpoints,

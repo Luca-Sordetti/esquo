@@ -1,4 +1,4 @@
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { linkFolder } from "@/canvas/link";
 import {
 	AccessibilityIcon,
 	CopyPlusIcon,
@@ -12,7 +12,7 @@ import {
 	RulerIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type Chip, importCodebase, isRunning } from "@/agent/chat";
+import { type Chip, isRunning } from "@/agent/chat";
 import { mainPrompt } from "@/agent/prompt";
 import { checkAccessibility, checkConsistency } from "@/canvas/accessibility";
 import {
@@ -336,12 +336,9 @@ export function CommandPalette() {
 			add(true, { group: t("Project"), label: t("Redo"), icon: <Redo2Icon />, shortcut: "⇧⌘Z", run: () => api.undo(project.id, true) });
 			add(!running, {
 				group: t("Project"),
-				label: t("Import from codebase…"),
+				label: t("Link codebase…"),
 				icon: <FolderCodeIcon />,
-				run: async () => {
-					const folder = await openDialog({ directory: true, title: t("Choose the project folder to import") });
-					if (typeof folder === "string") importCodebase(folder);
-				},
+				run: linkFolder,
 			});
 			add(true, {
 				group: t("Project"),

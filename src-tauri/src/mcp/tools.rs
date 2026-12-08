@@ -204,6 +204,26 @@ pub fn definitions() -> Value {
             "annotations": { "readOnlyHint": true }
         },
         {
+            "name": "link_screen",
+            "description": "Record which source files of the linked codebase a screen root comes from (its route page, layout and the components it renders). Call it after each screen you build or sync from the codebase, once view_frame confirms it matches; it saves the current state of both sides as in sync.",
+            "inputSchema": { "type": "object", "properties": {
+                "id": { "type": "string", "description": "A screen root id" },
+                "files": { "type": "array", "items": { "type": "string" }, "description": "Source files relative to the codebase root" }
+            }, "required": ["id", "files"] }
+        },
+        {
+            "name": "write_code",
+            "description": "Change a file of the linked codebase. Only available in a sync chat, for screens the user chose to sync from design to code. Send `edits` (each `old` must appear exactly once) to change an existing file, or `content` to create or replace a whole file. Keep the project's own conventions, components and styling approach.",
+            "inputSchema": { "type": "object", "properties": {
+                "path": { "type": "string", "description": "Relative to the codebase root" },
+                "edits": { "type": "array", "items": { "type": "object", "properties": {
+                    "old": { "type": "string" },
+                    "new": { "type": "string" }
+                }, "required": ["old", "new"] } },
+                "content": { "type": "string", "description": "The whole file, for a new file or a full rewrite" }
+            }, "required": ["path"] }
+        },
+        {
             "name": "view_frame",
             "description": "Screenshot of a root as the user sees it on the canvas, followed by the accessibility issues found in it (contrast, alt text, names, labels, heading order, tap targets). Use it to check your work before you finish.",
             "inputSchema": { "type": "object", "properties": {
@@ -443,6 +463,56 @@ async fn run(app: &AppHandle, turn: &TurnContext, name: &str, args: &Value) -> R
                 )?,
             };
             Ok(vec![text(output)])
+        }
+        "link_screen" => {
+            let root = turn.codebase.as_deref().ok_or_else(|| {
+                anyhow!("No codebase is linked to this chat; use Import › From codebase")
+            })?;
+            let files: Vec<String> = args["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|file| file.as_str().map(String::from))
+                .collect();
+            let project = project()?;
+            let id = required(args, "id")?;
+            crate::link::record(&project.dir, root, &project.document, id, &files)?;
+            let _ = app.emit("link-changed", json!({ "project": turn.project_id }));
+            Ok(vec![text(format!(
+                "Linked `{id}` to {} files",
+                files.len()
+            ))])
+        }
+        "write_code" => {
+            let root = turn
+                .codebase
+                .as_deref()
+                .filter(|_| turn.sync)
+                .ok_or_else(|| anyhow!("The codebase is read-only here; only a sync started from the Sync review can write code"))?;
+            let edits: Vec<(String, String)> = args["edits"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|edit| {
+                    (
+                        edit["old"].as_str().unwrap_or_default().to_string(),
+                        edit["new"].as_str().unwrap_or_default().to_string(),
+                    )
+                })
+                .collect();
+            let content = args["content"].as_str();
+            if content.is_none() && edits.is_empty() {
+                bail!("Send `edits` or `content`");
+            }
+            if edits.iter().any(|(old, _)| old.is_empty()) {
+                bail!("Every edit needs a non-empty `old`");
+            }
+            Ok(vec![text(crate::codebase::write(
+                root,
+                required(args, "path")?,
+                content,
+                &edits,
+            )?)])
         }
         "comments" => {
             let path = Projects::dir(&paths.data, &turn.project_id)?.join("comments.json");

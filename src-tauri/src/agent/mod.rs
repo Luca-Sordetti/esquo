@@ -73,6 +73,8 @@ pub struct TurnRequest {
     pub page: Option<String>,
     #[serde(default)]
     pub lead: Option<usize>,
+    #[serde(default)]
+    pub sync: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -155,7 +157,8 @@ pub fn tool_detail(name: &str, input: &Value) -> String {
             .unwrap_or_default(),
         "get_document" | "export" | "read_memory" | "view_reference" => text("id"),
         "comments" => text("action"),
-        "codebase_tree" | "read_code" => text("path"),
+        "codebase_tree" | "read_code" | "write_code" => text("path"),
+        "link_screen" => text("id"),
         "WebFetch" => text("url"),
         "WebSearch" => text("query"),
         _ => String::new(),
@@ -169,6 +172,7 @@ pub struct TurnContext {
     pub codebase: Option<PathBuf>,
     pub page: Option<String>,
     pub lead: Option<usize>,
+    pub sync: bool,
     pub placed: Arc<Mutex<HashMap<String, String>>>,
     pub stream: Option<Arc<stream::Stream>>,
     pub events: Channel<AgentEvent>,
@@ -495,6 +499,7 @@ fn system_prompt(
     disabled: &[String],
     project_id: &str,
     codebase: Option<&Path>,
+    sync: bool,
 ) -> String {
     let skills = skills::index(paths, disabled);
     let taste = memory::index(paths, Some(project_id));
@@ -511,8 +516,13 @@ fn system_prompt(
         "{SYSTEM_PROMPT}\n\nSkills (read_skill before that kind of work):\n{skills}\n\nTaste memory (what this user likes everywhere; read_memory for details):\n{taste}\n\nReferences (style screenshots the user saved; view_reference to see them):\n{references}{}",
         match codebase {
             Some(path) => format!(
-                "\n\nAttached codebase: {} (read-only). Explore it with codebase_tree and read_code; paths are relative to its root.",
-                path.display()
+                "\n\nLinked codebase: {} ({}). Explore it with codebase_tree and read_code; paths are relative to its root. After you build or update a screen from it and check it with view_frame, call link_screen with the source files it comes from, so Esquo can tell when design and code drift apart.",
+                path.display(),
+                match sync {
+                    true =>
+                        "writable in this sync chat through write_code, only for screens the user asked to sync to code",
+                    false => "read-only",
+                }
             ),
             None => String::new(),
         }
@@ -700,6 +710,7 @@ impl Agent {
                 codebase: codebase.clone(),
                 page: request.page.clone(),
                 lead: request.lead.filter(|count| *count > 1),
+                sync: request.sync && codebase.is_some(),
                 placed: Arc::default(),
                 stream: (request.provider == Provider::Claude && request.learn.is_none())
                     .then(Arc::default),
@@ -863,6 +874,7 @@ impl Agent {
                         &disabled,
                         &request.project_id,
                         codebase.as_deref(),
+                        request.sync,
                     ) + &match servers.is_empty() {
                         true => String::new(),
                         false => format!(

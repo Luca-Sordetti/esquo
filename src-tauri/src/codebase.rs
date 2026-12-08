@@ -30,7 +30,7 @@ const IGNORED: &[&str] = &[
 const MAX_LINES: usize = 900;
 const CHUNK: usize = 60_000;
 
-fn resolve(root: &Path, relative: &str) -> Result<PathBuf> {
+pub fn resolve(root: &Path, relative: &str) -> Result<PathBuf> {
     let path = root.join(relative.trim_start_matches('/')).canonicalize()?;
     match path.starts_with(root) {
         true => Ok(path),
@@ -104,4 +104,46 @@ pub fn read(root: &Path, relative: &str, offset: usize) -> Result<String> {
         ));
     }
     Ok(chunk)
+}
+
+pub fn write(
+    root: &Path,
+    relative: &str,
+    content: Option<&str>,
+    edits: &[(String, String)],
+) -> Result<String> {
+    let relative = relative.trim_start_matches('/');
+    let path = Path::new(relative);
+    if relative.is_empty()
+        || path
+            .components()
+            .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        bail!("`{relative}` must be a plain path inside the codebase");
+    }
+    let parent = root.join(path.parent().unwrap_or(Path::new("")));
+    std::fs::create_dir_all(&parent)?;
+    if !parent.canonicalize()?.starts_with(root) {
+        bail!("`{relative}` is outside the linked codebase");
+    }
+    let target = root.join(path);
+    let text = match content {
+        Some(content) => content.to_string(),
+        None => {
+            let mut text = std::fs::read_to_string(&target)
+                .map_err(|_| anyhow!("`{relative}` does not exist; send `content` to create it"))?;
+            for (old, new) in edits {
+                match text.matches(old.as_str()).count() {
+                    1 => text = text.replacen(old.as_str(), new, 1),
+                    0 => bail!("`{old}` was not found in `{relative}`; read the file again"),
+                    count => {
+                        bail!("`{old}` appears {count} times in `{relative}`; include more context")
+                    }
+                }
+            }
+            text
+        }
+    };
+    std::fs::write(&target, text)?;
+    Ok(format!("Wrote `{relative}`"))
 }

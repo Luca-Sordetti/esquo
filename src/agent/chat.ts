@@ -37,6 +37,7 @@ export type Chat = {
 	resume: Record<string, string>;
 	turns: Turn[];
 	codebase?: string;
+	sync?: boolean;
 };
 
 export const agentColors = [
@@ -186,6 +187,7 @@ async function runAgent(
 				attachments,
 				learn: null,
 				codebase: chat.codebase ?? null,
+				sync: chat.sync ?? false,
 				page,
 				lead: onDelegate ? chat.agents.count : null,
 			},
@@ -316,15 +318,19 @@ export function stop() {
 	}
 }
 
-export async function importCodebase(folder: string) {
-	if (isRunning(useStore.getState().chat)) return;
+export async function importCodebase(folder: string, missing = false) {
+	const { chat, project } = useStore.getState();
+	if (!project || isRunning(chat)) return;
+	await api.linkCodebase(project.id, folder);
 	const name = folder.split("/").filter(Boolean).pop() ?? folder;
 	useStore.setState((state) => ({ chat: { ...newChat(state.chat), codebase: folder } }));
 	await send(
 		[
 			{
 				type: "text",
-				text: `Import the design of the ${name} codebase: reproduce every page faithfully as screens, organised in pages by area, with its shared components. Read the import-codebase skill first, then build every planned screen in this single turn.`,
+				text: missing
+					? `Import the pages of the ${name} codebase that are not on the canvas yet, with their shared components, and call link_screen for every screen that matches a route, including the ones already on the canvas. Read the import-codebase skill first, then build every missing screen in this single turn.`
+					: `Import the design of the ${name} codebase: reproduce every page faithfully as screens, organised in pages by area, with its shared components. Read the import-codebase skill first, then build every planned screen in this single turn.`,
 			},
 		],
 		{ solo: true },

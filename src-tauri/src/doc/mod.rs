@@ -219,6 +219,18 @@ impl State {
             .collect();
         serde_json::to_string(&nodes).ok()
     }
+
+    pub fn signatures(&self, root: &str) -> Vec<(String, String)> {
+        self.subtree(root)
+            .into_iter()
+            .filter_map(|id| {
+                let mut node = self.nodes.get(&id)?.clone();
+                node.remove("frame");
+                node.remove("page");
+                Some((id, serde_json::to_string(&node).ok()?))
+            })
+            .collect()
+    }
 }
 
 pub struct Document {

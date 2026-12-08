@@ -1,6 +1,5 @@
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { FolderCodeIcon, GlobeIcon, PaletteIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
+import { GlobeIcon, PaletteIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
 import { LogOutIcon } from "lucide-react";
 import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, SmartphoneIcon, Undo2Icon } from "@/components/icons";
 import { PhoneDialog, viewOnPhone } from "@/canvas/phone";
@@ -8,7 +7,7 @@ import { ProjectBrandDialog, useBrandDialog } from "@/canvas/brand";
 import { AgentPanel } from "@/agent/agent-panel";
 import { Rail } from "@/components/rail";
 import { cn } from "@/lib/utils";
-import { importCodebase, isRunning } from "@/agent/chat";
+import { isRunning } from "@/agent/chat";
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
@@ -44,6 +43,7 @@ import { PeerAvatars, useCollab } from "@/canvas/collab";
 import { useStore } from "@/lib/store";
 import { croppable, endCrop, startCrop, useCrop } from "@/canvas/crop";
 import { FloatingInspector, SidePanel } from "@/panels/side-panel";
+import { linkFolder, useLinkWatch } from "@/canvas/link";
 import { t } from "@/lib/i18n";
 
 const collabLabels: Record<CollabState["status"], string> = {
@@ -251,17 +251,13 @@ function DesignTitleBar({
 			leadingClassName={cn("transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none", chat ? "w-104" : "w-50")}
 			projectMenu={
 				<>
-					<DropdownMenuItem
-						disabled={running}
-						onClick={async () => {
-							const folder = await openDialog({ directory: true, title: t("Choose the project folder to import") });
-							if (typeof folder === "string") importCodebase(folder);
-						}}
-					>
-						<FolderCodeIcon />
+					<DropdownMenuItem disabled={running} onClick={linkFolder}>
+						<LinkIcon />
 						<div className="flex flex-col">
-							<span>{t("Import from codebase…")}</span>
-							<span className="text-xs text-muted-foreground">{t("Rebuild every page from its source code")}</span>
+							<span>{t("Link codebase…")}</span>
+							<span className="text-xs text-muted-foreground">
+								{t("Import screens from code or write code from screens, and keep both in sync")}
+							</span>
 						</div>
 					</DropdownMenuItem>
 					<DropdownMenuItem
@@ -337,6 +333,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 	const blank = useStore((state) => state.snapshot.roots.length === 0);
 	const wide = chat && blank;
 	useUrlImports();
+	useLinkWatch(project.id);
 
 	useEffect(() => {
 		designPanes.current = { setChat, setPanel };
