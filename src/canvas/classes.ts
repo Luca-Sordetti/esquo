@@ -43,13 +43,30 @@ function classList(className: string) {
 	return className.split(/\s+/).filter(Boolean);
 }
 
-export function baseClass(className: string, test: (name: string) => boolean) {
-	return classList(className).find((name) => isBase(name) && test(name));
+export function baseClass(className: string, test: (name: string) => boolean, variant = "") {
+	return classList(className)
+		.find((name) => name.startsWith(variant) && isBase(name.slice(variant.length)) && test(name.slice(variant.length)))
+		?.slice(variant.length);
 }
 
-export function setClasses(className: string, test: (name: string) => boolean, add: (string | false | null | undefined)[]) {
-	const kept = classList(className).filter((name) => !isBase(name) || !test(name));
-	return [...kept, ...add.filter((item): item is string => Boolean(item))].join(" ");
+export function setClasses(className: string, test: (name: string) => boolean, add: (string | false | null | undefined)[], variant = "") {
+	const kept = classList(className).filter((name) => !name.startsWith(variant) || !isBase(name.slice(variant.length)) || !test(name.slice(variant.length)));
+	return [...kept, ...add.filter((item): item is string => Boolean(item)).map((item) => variant + item)].join(" ");
+}
+
+export function activeVariant(className: string, test: (name: string) => boolean, width: number, tokens: Tokens) {
+	const points: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280, "2xl": 1536, ...tokenScale(tokens, "--breakpoint-") };
+	let variant = "";
+	let reached = -1;
+	for (const name of classList(className)) {
+		const split = name.indexOf(":");
+		const prefix = name.slice(0, split);
+		const at = points[prefix];
+		if (split < 0 || at === undefined || at > width || at <= reached || !isBase(name.slice(split + 1)) || !test(name.slice(split + 1))) continue;
+		variant = `${prefix}:`;
+		reached = at;
+	}
+	return variant;
 }
 
 function px(value: string) {
@@ -93,7 +110,7 @@ function scaled(prefix: string, value: number, scale: Record<string, number>) {
 
 export function radiusClass(value: number, tokens: Tokens) {
 	if (value >= 9999) return "rounded-full";
-	if (value === 0) return null;
+	if (value === 0) return "rounded-none";
 	return scaled("rounded", value, { ...RADIUS, ...tokenScale(tokens, "--radius-") });
 }
 
@@ -114,7 +131,7 @@ export const groups = {
 	opacity: (name: string) => /^opacity-/.test(name),
 	radius: (name: string) => /^rounded(-|$)/.test(name),
 	overflow: (name: string) => /^overflow(-[xy])?-(hidden|clip|visible|auto|scroll)$/.test(name),
-	borderWidth: (name: string) => /^border(-\d+|-\[\d[^\]]*\])?$/.test(name),
+	borderWidth: (name: string) => /^border(-[xytrblse])?(-\d+|-\[\d[^\]]*\])?$/.test(name),
 	align: (name: string) => /^text-(left|center|right|justify|start|end)$/.test(name),
 	weight: (name: string) => /^font-/.test(name) && name.slice(5) in WEIGHTS,
 	leading: (name: string) => /^leading-/.test(name),
@@ -141,8 +158,8 @@ export function colorTest(prefix: string, tokens: Tokens) {
 	};
 }
 
-export function colorName(className: string, prefix: string, tokens: Tokens) {
-	const found = baseClass(className, colorTest(prefix, tokens));
+export function colorName(className: string, prefix: string, tokens: Tokens, variant = "") {
+	const found = baseClass(className, colorTest(prefix, tokens), variant);
 	return found ? found.slice(prefix.length + 1) : null;
 }
 

@@ -1,5 +1,4 @@
 import * as Y from "yjs";
-import { views } from "@/canvas/canvas";
 import { toast } from "@/components/ui/toast";
 import { chat } from "../chat";
 import type { ModelOption, ProjectMeta, Provider, ProviderStatus, Settings } from "@/lib/api";
@@ -87,7 +86,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
 			.flatMap((root) => (nodes.get(root)?.get("frame") as { x: number; y: number } | undefined) ?? []);
 		const start = frames.sort((a, b) => a.y - b.y || a.x - b.x)[0];
 		const zoom = 0.64;
-		if (start) views.set(id as string, { zoom, x: 80 - start.x * zoom, y: 100 - start.y * zoom });
+		if (start) (await import("@/canvas/canvas")).views.set(id as string, { zoom, x: 80 - start.x * zoom, y: 100 - start.y * zoom });
 		return state;
 	},
 	list_chats: () => [{ id: chat.id, title: chat.title, updated: chat.updated }],

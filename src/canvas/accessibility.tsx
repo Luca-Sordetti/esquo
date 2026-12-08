@@ -76,7 +76,7 @@ async function fix() {
 		parts.push({ type: "text", text: ` ${issue.message}` });
 	});
 	useAudit.setState({ root: null, issues: [] });
-	await send(parts);
+	await send(parts, { solo: true });
 }
 
 export function AccessibilityPanel() {

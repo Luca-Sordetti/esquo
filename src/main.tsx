@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { gesture } from "@/canvas/drag";
 import { copyFrames, deleteSelection, pasteClipboard } from "@/canvas/actions";
 import { copyElements } from "@/canvas/commands";
 import { ErrorBoundary, reportError } from "@/components/error-boundary";
@@ -35,6 +36,7 @@ function deepActive() {
 }
 
 listen<boolean>("menu-undo", ({ payload: redo }) => {
+	if (gesture.cancel) return gesture.cancel();
 	const active = deepActive();
 	const frame = active instanceof HTMLIFrameElement ? active.contentDocument : null;
 	const focused = frame?.activeElement ?? active;

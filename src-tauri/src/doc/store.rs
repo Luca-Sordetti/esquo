@@ -13,7 +13,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use yrs::updates::decoder::Decode;
 use yrs::{Origin, ReadTxn, StateVector, Transact, UndoManager, Update};
 
-use super::{AGENT, Document, EditReport, LOAD, LOCAL, REMOTE};
+use super::{AGENT, Document, EditReport, LAYOUT, LOAD, LOCAL, REMOTE};
 
 const COMPACT_AFTER: usize = 300;
 
@@ -124,6 +124,10 @@ impl Project {
                     });
             })
             .map_err(|error| anyhow!("Could not observe the document: {error:?}"))?;
+        {
+            let mut txn = document.doc.transact_mut_with(LAYOUT);
+            document.organize(&mut txn);
+        }
         let mut undo = UndoManager::new();
         let (nodes, root, pages, tokens) = document.scopes();
         undo.expand_scope(&document.doc, nodes);
@@ -208,6 +212,15 @@ impl Project {
             self.compact();
         }
         moved
+    }
+
+    pub fn reflow(&self, id: &str) {
+        {
+            let _undo = self.edit.lock().expect("edit poisoned");
+            let mut txn = self.document.doc.transact_mut_with(LAYOUT);
+            self.document.reflow(&mut txn, id);
+        }
+        self.compact();
     }
 
     pub fn undo(&self, redo: bool) -> bool {

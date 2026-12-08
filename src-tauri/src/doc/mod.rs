@@ -21,6 +21,10 @@ const BLOCKED_TAGS: [&str; 5] = ["script", "iframe", "object", "embed", "base"];
 const HTML_BUDGET: usize = 40_000;
 const VOID_TAGS: [&str; 8] = ["img", "input", "br", "hr", "meta", "link", "source", "wbr"];
 const ROOT_GAP: f64 = 160.0;
+const SECTION_PAD: f64 = 80.0;
+const SECTION_TOP: f64 = 120.0;
+const SECTION_GAP: f64 = 80.0;
+pub const LAYOUT: &str = "layout";
 pub const MOBILE_WIDTH: f64 = 390.0;
 pub const MOBILE_HEIGHT: f64 = 844.0;
 pub const MOBILE_GAP: f64 = 80.0;
@@ -128,6 +132,12 @@ pub enum Op {
         kind: Option<RootKind>,
         mode: Option<String>,
         theme: Option<String>,
+        section: Option<String>,
+    },
+    Group {
+        ids: Vec<String>,
+        id: Option<String>,
+        name: Option<String>,
     },
     Move {
         id: String,
@@ -583,6 +593,9 @@ impl Document {
 
     fn rendered<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<Frame> {
         let frame = Self::frame(&self.node(txn, id)?, txn)?;
+        if !self.members(txn, id).is_empty() {
+            return Some(frame);
+        }
         let measured = self
             .heights
             .lock()
@@ -636,6 +649,7 @@ impl Document {
             .filter(|id| {
                 self.node(txn, id)
                     .is_some_and(|map| self.page_of(txn, &map) == page)
+                    && !self.in_section(txn, id)
             })
             .filter_map(|id| self.footprint(txn, &id).map(|frame| (id, frame)))
             .collect()
@@ -647,7 +661,7 @@ impl Document {
             let (Some(map), Some(frame)) = (self.node(txn, id), self.footprint(txn, id)) else {
                 continue;
             };
-            if !self.is_root(txn, id) {
+            if !self.is_root(txn, id) || self.in_section(txn, id) {
                 continue;
             }
             let page = self.page_of(txn, &map);
@@ -665,10 +679,21 @@ impl Document {
             .and_then(serde_json::from_value)
             {
                 map.insert(txn, "frame", In::Any(value));
+                self.arrange(txn, id);
                 moved.push(id.clone());
             }
         }
         moved
+    }
+
+    pub fn reflow(&self, txn: &mut TransactionMut, id: &str) {
+        let id = id.strip_suffix(":mobile").unwrap_or(id);
+        if let Some(section) = self
+            .node(txn, id)
+            .and_then(|map| Self::string(&map, txn, "section"))
+        {
+            self.arrange(txn, &section);
+        }
     }
 
     fn node<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<MapRef> {
@@ -974,7 +999,119 @@ impl Document {
                 }),
             }
         }
+        self.organize(txn);
         report
+    }
+
+    fn members<T: ReadTxn>(&self, txn: &T, section: &str) -> Vec<String> {
+        Self::ids(&self.root, txn)
+            .into_iter()
+            .filter(|id| {
+                self.node(txn, id)
+                    .and_then(|map| Self::string(&map, txn, "section"))
+                    .is_some_and(|owner| owner == section)
+            })
+            .collect()
+    }
+
+    fn in_section<T: ReadTxn>(&self, txn: &T, id: &str) -> bool {
+        self.node(txn, id)
+            .and_then(|map| Self::string(&map, txn, "section"))
+            .is_some_and(|section| self.is_root(txn, &section))
+    }
+
+    pub fn organize(&self, txn: &mut TransactionMut) {
+        for (page, _) in self.pages(txn) {
+            let loose: Vec<String> = Self::ids(&self.root, txn)
+                .into_iter()
+                .filter(|id| {
+                    self.node(txn, id).is_some_and(|map| {
+                        Self::string(&map, txn, "kind").as_deref() == Some("component")
+                            && self.page_of(txn, &map) == page
+                            && !self.in_section(txn, id)
+                    })
+                })
+                .collect();
+            if loose.is_empty() {
+                continue;
+            }
+            let board = Self::ids(&self.root, txn).into_iter().find(|id| {
+                self.node(txn, id).is_some_and(|map| {
+                    Self::string(&map, txn, "kind").as_deref() == Some("section")
+                        && Self::string(&map, txn, "name").as_deref() == Some("Components")
+                        && self.page_of(txn, &map) == page
+                        && Self::string(&map, txn, "section").is_none()
+                })
+            });
+            let Some(board) = board else {
+                let _ = self.apply_op(
+                    txn,
+                    Op::Group {
+                        ids: loose,
+                        id: None,
+                        name: Some("Components".to_string()),
+                    },
+                );
+                continue;
+            };
+            for id in loose {
+                if let Some(map) = self.node(txn, &id) {
+                    map.insert(txn, "section", any(board.clone()));
+                }
+            }
+        }
+        for section in Self::ids(&self.root, txn) {
+            self.arrange(txn, &section);
+        }
+    }
+
+    fn arrange(&self, txn: &mut TransactionMut, section: &str) {
+        let members = self.members(txn, section);
+        let Some(map) = self.node(txn, section).filter(|_| !members.is_empty()) else {
+            return;
+        };
+        let Some(frame) = Self::frame(&map, txn) else {
+            return;
+        };
+        let boxes: Vec<(String, Frame)> = members
+            .iter()
+            .filter_map(|id| self.footprint(txn, id).map(|frame| (id.clone(), frame)))
+            .collect();
+        let widest = boxes.iter().map(|(_, f)| f.width).fold(0.0, f64::max);
+        let width = frame.width.max(widest + 2.0 * SECTION_PAD);
+        let (mut x, mut y, mut row) = (SECTION_PAD, SECTION_TOP, 0.0_f64);
+        for (id, footprint) in &boxes {
+            if x > SECTION_PAD && x + footprint.width > width - SECTION_PAD {
+                x = SECTION_PAD;
+                y += row + SECTION_GAP;
+                row = 0.0;
+            }
+            if let Some(member) = self.node(txn, id)
+                && let Some(stored) = Self::frame(&member, txn)
+                && (stored.x != frame.x + x || stored.y != frame.y + y)
+                && let Ok(value) = serde_json::to_value(Frame {
+                    x: frame.x + x,
+                    y: frame.y + y,
+                    ..stored
+                })
+                .and_then(serde_json::from_value)
+            {
+                member.insert(txn, "frame", In::Any(value));
+            }
+            x += footprint.width + SECTION_GAP;
+            row = row.max(footprint.height);
+        }
+        let height = y + row + SECTION_PAD;
+        if (width != frame.width || height != frame.height)
+            && let Ok(value) = serde_json::to_value(Frame {
+                width,
+                height,
+                ..frame
+            })
+            .and_then(serde_json::from_value)
+        {
+            map.insert(txn, "frame", In::Any(value));
+        }
     }
 
     fn apply_op(&self, txn: &mut TransactionMut, op: Op) -> Result<Vec<String>> {
@@ -1096,6 +1233,7 @@ impl Document {
                 kind,
                 mode,
                 theme,
+                section,
             } => {
                 let map = self.require(txn, &id)?;
                 let root = self.is_root(txn, &id);
@@ -1103,10 +1241,35 @@ impl Document {
                     || page.is_some()
                     || kind.is_some()
                     || mode.is_some()
-                    || theme.is_some())
+                    || theme.is_some()
+                    || section.is_some())
                     && !root
                 {
-                    bail!("`frame`, `page`, `kind`, `mode` and `theme` only apply to root nodes");
+                    bail!(
+                        "`frame`, `page`, `kind`, `mode`, `theme` and `section` only apply to root nodes"
+                    );
+                }
+                match section.as_deref() {
+                    Some("") => {
+                        map.remove(txn, "section");
+                    }
+                    Some(target) => {
+                        let target_map = self.require(txn, target)?;
+                        if target == id
+                            || !self.is_root(txn, target)
+                            || Self::string(&target_map, txn, "kind").as_deref() != Some("section")
+                            || Self::string(&target_map, txn, "section").is_some()
+                        {
+                            bail!("`{target}` is not a section root that can hold frames");
+                        }
+                        if !self.members(txn, &id).is_empty() {
+                            bail!("`{id}` holds frames; sections do not nest");
+                        }
+                        let page = self.page_of(txn, &target_map);
+                        map.insert(txn, "page", any(page));
+                        map.insert(txn, "section", any(target.to_string()));
+                    }
+                    None => {}
                 }
                 match theme.as_deref() {
                     Some("" | "default") => {
@@ -1147,6 +1310,14 @@ impl Document {
                 }
                 if let Some(page) = page {
                     self.require_page(txn, &page)?;
+                    if section.is_none() {
+                        map.remove(txn, "section");
+                    }
+                    for member in self.members(txn, &id) {
+                        if let Some(member) = self.node(txn, &member) {
+                            member.insert(txn, "page", any(page.clone()));
+                        }
+                    }
                     map.insert(txn, "page", any(page));
                 }
                 let tag = tag.map(|tag| check_tag(&tag)).transpose()?;
@@ -1378,6 +1549,109 @@ impl Document {
                     created.push(name);
                 }
             }
+            Op::Group { ids, id, name } => {
+                let first = ids
+                    .first()
+                    .ok_or_else(|| anyhow!("`group` needs at least one root id"))?;
+                let first_map = self.require(txn, first)?;
+                let page = self.page_of(txn, &first_map);
+                let mut boxes = Vec::new();
+                for member in &ids {
+                    let map = self.require(txn, member)?;
+                    if !self.is_root(txn, member) || self.page_of(txn, &map) != page {
+                        bail!("`{member}` is not a root on the same page; group takes root ids");
+                    }
+                    if !self.members(txn, member).is_empty() {
+                        bail!("`{member}` already holds frames; sections do not nest");
+                    }
+                    let frame = self
+                        .footprint(txn, member)
+                        .ok_or_else(|| anyhow!("`{member}` has no frame"))?;
+                    boxes.push((member.clone(), frame));
+                }
+                boxes.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
+                let mut ordered: Vec<(String, Frame)> = Vec::new();
+                let mut row: Vec<(String, Frame)> = Vec::new();
+                for item in boxes {
+                    if let Some(top) = row.first()
+                        && item.1.y >= top.1.y + top.1.height / 2.0
+                    {
+                        row.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
+                        ordered.append(&mut row);
+                    }
+                    row.push(item);
+                }
+                row.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
+                ordered.append(&mut row);
+                let left = ordered.iter().map(|(_, f)| f.x).fold(f64::MAX, f64::min);
+                let top = ordered.iter().map(|(_, f)| f.y).fold(f64::MAX, f64::min);
+                let right = ordered
+                    .iter()
+                    .map(|(_, f)| f.x + f.width)
+                    .fold(f64::MIN, f64::max);
+                let bottom = ordered
+                    .iter()
+                    .map(|(_, f)| f.y + f.height)
+                    .fold(f64::MIN, f64::max);
+                let components = ordered.iter().all(|(member, _)| {
+                    self.node(txn, member)
+                        .and_then(|map| Self::string(&map, txn, "kind"))
+                        .as_deref()
+                        == Some("component")
+                });
+                let node: NodeInput = serde_json::from_value(serde_json::json!({
+                    "id": id,
+                    "tag": "div",
+                    "class": if components { "bg-white" } else { "bg-neutral-100" },
+                }))?;
+                self.validate(txn, &node, "", &mut HashSet::new())?;
+                let section = self.write(txn, node, "", &mut created)?;
+                let map = self.require(txn, &section)?;
+                map.insert(txn, "kind", any("section"));
+                map.insert(
+                    txn,
+                    "name",
+                    any(name.unwrap_or_else(|| "Section".to_string())),
+                );
+                map.insert(txn, "page", any(page));
+                let frame = Frame {
+                    x: left - SECTION_PAD,
+                    y: top - SECTION_TOP,
+                    width: match components {
+                        true => (right - left + 2.0 * SECTION_PAD).max(1440.0),
+                        false => right - left + 2.0 * SECTION_PAD,
+                    },
+                    height: bottom - top + SECTION_TOP + SECTION_PAD,
+                };
+                map.insert(
+                    txn,
+                    "frame",
+                    In::Any(serde_json::from_value(serde_json::to_value(frame)?)?),
+                );
+                let roots = Self::ids(&self.root, txn);
+                let position = roots
+                    .iter()
+                    .position(|root| ordered.iter().any(|(member, _)| member == root))
+                    .unwrap_or(roots.len()) as u32;
+                self.root.insert(txn, position, any(section.clone()));
+                for (offset, (member, _)) in ordered.iter().enumerate() {
+                    let from = Self::ids(&self.root, txn)
+                        .iter()
+                        .position(|root| root == member)
+                        .unwrap_or(0) as u32;
+                    self.root.remove(txn, from);
+                    let at = Self::ids(&self.root, txn)
+                        .iter()
+                        .position(|root| root == &section)
+                        .unwrap_or(0) as u32
+                        + 1
+                        + offset as u32;
+                    self.root.insert(txn, at, any(member.clone()));
+                    if let Some(member_map) = self.node(txn, member) {
+                        member_map.insert(txn, "section", any(section.clone()));
+                    }
+                }
+            }
             Op::Move { id, parent, index } => {
                 let map = self.require(txn, &id)?;
                 let Some(parent) = parent else {
@@ -1540,6 +1814,11 @@ impl Document {
                         "{instances} instance(s) still use this component; delete or replace them first"
                     );
                 }
+                for member in self.members(txn, &id) {
+                    if let Some(member) = self.node(txn, &member) {
+                        member.remove(txn, "section");
+                    }
+                }
                 if self.is_root(txn, &id) {
                     let from = Self::ids(&self.root, txn)
                         .iter()
@@ -1680,8 +1959,12 @@ impl Document {
                             true => String::new(),
                             false => format!(", props: {}", props.join(", ")),
                         };
+                        let section = match Self::string(&map, &txn, "section") {
+                            Some(section) => format!(", laid out inside section {section}"),
+                            None => String::new(),
+                        };
                         Some(format!(
-                            "- {id} {} \"{}\" at {},{} size {}x{}{mobile}{mode}{props} ({} nodes)",
+                            "- {id} {} \"{}\" at {},{} size {}x{}{mobile}{mode}{props}{section} ({} nodes)",
                             Self::string(&map, &txn, "kind").unwrap_or_default(),
                             Self::string(&map, &txn, "name").unwrap_or_default(),
                             frame.x,

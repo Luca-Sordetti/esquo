@@ -144,17 +144,20 @@ export function StoreDialog({ roots, onClose }: { roots: string[] | null; onClos
 				type: "success",
 				timeout: 4000,
 			});
-			send([
-				{ type: "text", text: "Read the store-screenshots skill and design App Store / Google Play screenshots for " },
-				...screens.flatMap((id, index) => [
-					...(index > 0 ? [{ type: "text" as const, text: ", " }] : []),
-					{ type: "chip" as const, kind: "node" as const, id, name: snapshot.nodes.get(id)?.name || id },
-				]),
-				{
-					type: "text",
-					text: ` at ${frames.join(" and ")} as the device frame. Their screenshots, in that order: ${shots.join(", ")}.${note ? ` Style: ${note}` : ""}`,
-				},
-			]);
+			send(
+				[
+					{ type: "text", text: "Read the store-screenshots skill and design App Store / Google Play screenshots for " },
+					...screens.flatMap((id, index) => [
+						...(index > 0 ? [{ type: "text" as const, text: ", " }] : []),
+						{ type: "chip" as const, kind: "node" as const, id, name: snapshot.nodes.get(id)?.name || id },
+					]),
+					{
+						type: "text",
+						text: ` at ${frames.join(" and ")} as the device frame. Their screenshots, in that order: ${shots.join(", ")}.${note ? ` Style: ${note}` : ""}`,
+					},
+				],
+				{ solo: true },
+			);
 		} catch (error) {
 			toast.update(progress, { title: t("Could not capture the screens"), description: errorMessage(error), type: "error", timeout: 8000 });
 		}

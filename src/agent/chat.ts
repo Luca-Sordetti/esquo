@@ -211,7 +211,7 @@ async function runAgent(
 	}
 }
 
-export async function send(parts: Part[], target?: Chat) {
+export async function send(parts: Part[], { target, solo = false }: { target?: Chat; solo?: boolean } = {}) {
 	const { project, models, snapshot, page: activePage, ...state } = useStore.getState();
 	const chat = target ?? state.chat;
 	if (!project || isRunning(chat)) return;
@@ -221,7 +221,9 @@ export async function send(parts: Part[], target?: Chat) {
 	const context = snapshot.pages.length > 1 ? `\n\n[The user is viewing page "${page.name}" (${page.id}); put new roots on it unless asked otherwise.]` : "";
 	const attachments = parts.flatMap((part) => (part.type === "chip" && part.kind === "file" ? [part.path] : []));
 	const selection = parts.flatMap((part) => (part.type === "chip" && part.kind === "node" ? [part.id] : []));
-	const { count, mode, explore, focus } = chat.agents;
+	const { mode, focus } = chat.agents;
+	const count = solo ? 1 : chat.agents.count;
+	const explore = solo ? 0 : chat.agents.explore;
 	const modelLabel = models?.[chat.provider].find((model) => model.id === chat.model)?.label ?? chat.provider;
 	const newRun = (label: string, slot: number): Run => ({
 		id: crypto.randomUUID(),
@@ -318,10 +320,13 @@ export async function importCodebase(folder: string) {
 	if (isRunning(useStore.getState().chat)) return;
 	const name = folder.split("/").filter(Boolean).pop() ?? folder;
 	useStore.setState((state) => ({ chat: { ...newChat(state.chat), codebase: folder } }));
-	await send([
-		{
-			type: "text",
-			text: `Import the design of the ${name} codebase: reproduce every page faithfully as screens, organised in pages by area, with its shared components. Read the import-codebase skill first, then build every planned screen in this single turn.`,
-		},
-	]);
+	await send(
+		[
+			{
+				type: "text",
+				text: `Import the design of the ${name} codebase: reproduce every page faithfully as screens, organised in pages by area, with its shared components. Read the import-codebase skill first, then build every planned screen in this single turn.`,
+			},
+		],
+		{ solo: true },
+	);
 }

@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
+import { cancels, gesture, startElementDrag, swallowClick } from "@/canvas/drag";
 import { canvasWidth, isFixed, isResponsive, localBounds, measuredHeights, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH } from "@/canvas/geometry";
 import { useComments } from "@/canvas/comments";
 import { LayoutGrid } from "@/canvas/grid";
@@ -32,8 +33,7 @@ export const pointer: {
 	client: { x: number; y: number } | null;
 	at: (() => { x: number; y: number }) | null;
 	toClient: ((worldX: number, worldY: number) => { x: number; y: number }) | null;
-	toWorld: ((clientX: number, clientY: number) => { x: number; y: number }) | null;
-} = { client: null, at: null, toClient: null, toWorld: null };
+} = { client: null, at: null, toClient: null };
 
 const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-commenting],[data-commenting] *{cursor:crosshair!important}[data-selection-box]{position:fixed;pointer-events:none;z-index:2147483647;box-shadow:inset 0 0 0 var(--selection,2px) #3b82f6}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}${SHADER_STYLE}</style><style id="design"></style></head><body><div id="root"></div></body></html>`;
 
@@ -142,13 +142,14 @@ export function contentSignature(snapshot: Snapshot, id: string, versions: Recor
 	return entry;
 }
 
-export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zoom: number) {
+export function startMove(event: React.PointerEvent<HTMLElement>, id: string) {
 	if (event.button !== 0) return;
 	const handle = event.currentTarget;
 	const start = { x: event.clientX, y: event.clientY };
 	const { selection: current, snapshot: latest, select } = useStore.getState();
+	const picked = current.includes(id) ? current : [id];
 	const frames = new Map(
-		(current.includes(id) ? current : [id]).flatMap((other) => {
+		[...picked, ...latest.roots.filter((other) => picked.includes(latest.nodes.get(other)?.section ?? ""))].flatMap((other) => {
 			const box = latest.nodes.get(other)?.frame;
 			return box && latest.roots.includes(other) ? [[other, box] as const] : [];
 		}),
@@ -160,16 +161,25 @@ export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zo
 		const mobile = document.querySelector<HTMLElement>(`[data-mobile="${other}"]`)?.offsetHeight ?? MOBILE_HEIGHT;
 		return { x: box.x, y: box.y, width: canvasWidth(node), height: Math.max(shown || box.height, isResponsive(node) ? mobile : 0) };
 	});
-	const toWorld = (x: number, y: number) => pointer.toWorld?.(x, y) ?? { x: x / zoom, y: y / zoom };
-	const origin = toWorld(start.x, start.y);
+	const world = handle.closest<HTMLElement>("[data-world]");
+	const toWorld = (point: { x: number; y: number }) => {
+		const origin = world?.getBoundingClientRect() ?? { left: 0, top: 0 };
+		const zoom = parseFloat(world?.style.getPropertyValue("--zoom") ?? "") || 1;
+		return { x: (point.x - origin.left) / zoom, y: (point.y - origin.top) / zoom };
+	};
+	const anchor = toWorld(start);
 	let moved = false;
 	let copy = false;
 	let last = start;
 	let shown = "";
 	let frame = 0;
 	const offset = () => {
-		const current = toWorld(last.x, last.y);
-		return { dx: current.x - origin.x, dy: current.y - origin.y };
+		const now = toWorld(last);
+		return { dx: now.x - anchor.x, dy: now.y - anchor.y };
+	};
+	const follow = () => {
+		show();
+		frame = requestAnimationFrame(follow);
 	};
 	const show = () => {
 		const { dx, dy } = offset();
@@ -179,11 +189,25 @@ export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zo
 		if (copy) useStore.setState({ moving: null, ghost: outlines.map((box) => ({ ...box, x: box.x + dx, y: box.y + dy })) });
 		else useStore.setState({ moving: { base, dx, dy }, ghost: null });
 	};
-	const follow = () => {
-		show();
-		frame = requestAnimationFrame(follow);
+	const stop = () => {
+		handle.removeEventListener("pointermove", move);
+		handle.removeEventListener("pointerup", up);
+		window.removeEventListener("keydown", key, true);
+		window.removeEventListener("keyup", key, true);
+		cancelAnimationFrame(frame);
+		gesture.cancel = null;
+	};
+	const cancel = () => {
+		stop();
+		useStore.setState({ moving: null, ghost: null });
+		window.addEventListener("pointerup", swallowClick, { once: true });
 	};
 	const key = (next: KeyboardEvent) => {
+		if (moved && cancels(next)) {
+			next.preventDefault();
+			next.stopImmediatePropagation();
+			return cancel();
+		}
 		if (next.key !== "Alt") return;
 		copy = next.altKey;
 		if (moved) show();
@@ -194,15 +218,13 @@ export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zo
 		copy = next.altKey;
 		if (!moved && Math.hypot(next.clientX - start.x, next.clientY - start.y) > 3) {
 			moved = true;
-			follow();
+			gesture.cancel = cancel;
+			frame = requestAnimationFrame(follow);
 		}
+		if (moved) show();
 	};
 	const up = async (next: PointerEvent) => {
-		handle.removeEventListener("pointermove", move);
-		handle.removeEventListener("pointerup", up);
-		window.removeEventListener("keydown", key);
-		window.removeEventListener("keyup", key);
-		cancelAnimationFrame(frame);
+		stop();
 		if (!moved) return select(id, null, next.shiftKey || next.metaKey);
 		last = { x: next.clientX, y: next.clientY };
 		const dx = Math.round(offset().dx);
@@ -225,19 +247,52 @@ export function startMove(event: React.PointerEvent<HTMLElement>, id: string, zo
 			if (copies.length > 0) useStore.getState().selectMany(copies);
 			return;
 		}
-		const report = await api
-			.applyOps(
-				project.id,
-				[...frames].map(([other, box]) => ({ op: "update", id: other, frame: { ...box, x: box.x + dx, y: box.y + dy } })),
-			)
-			.catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+		let ops: Op[] = [...frames].map(([other, box]) => ({ op: "update", id: other, frame: { ...box, x: box.x + dx, y: box.y + dy } }));
+		const node = latest.nodes.get(id);
+		const holds = (owner: string) => latest.roots.some((other) => other !== id && latest.nodes.get(other)?.section === owner);
+		const dragged = frames.get(id);
+		if (frames.size === 1 && node && dragged && !holds(id)) {
+			const outline = outlines[0];
+			const point = { x: dragged.x + dx + outline.width / 2, y: dragged.y + dy + Math.min(outline.height / 2, 200) };
+			const target = latest.roots.findLast((other) => {
+				const section = latest.nodes.get(other);
+				const box = section?.frame;
+				return (
+					other !== id &&
+					section?.kind === "section" &&
+					!section.section &&
+					holds(other) &&
+					pageOf(latest, other) === pageOf(latest, id) &&
+					!!box &&
+					point.x >= box.x &&
+					point.x <= box.x + box.width &&
+					point.y >= box.y &&
+					point.y <= box.y + box.height
+				);
+			});
+			const rest = latest.roots.filter((other) => other !== id);
+			if (target) {
+				const others = rest.filter((other) => latest.nodes.get(other)?.section === target);
+				const before = others.filter((other) => {
+					const box = latest.nodes.get(other)?.frame;
+					if (!box) return false;
+					const height = document.querySelector<HTMLElement>(`[data-frame="${other}"]`)?.offsetHeight ?? box.height;
+					return box.y + height < point.y || (box.y <= point.y && box.x + canvasWidth(latest.nodes.get(other)) / 2 < point.x);
+				}).length;
+				const index = before < others.length ? rest.indexOf(others[before]) : rest.indexOf(others.at(-1) ?? target) + 1;
+				ops = [...(node.section === target ? [] : [{ op: "update", id, section: target } as Op]), { op: "move", id, parent: null, index }];
+			} else if (node.section && latest.nodes.has(node.section)) {
+				ops = [{ op: "update", id, section: "", frame: { ...dragged, x: dragged.x + dx, y: dragged.y + dy } }];
+			}
+		}
+		const report = await api.applyOps(project.id, ops).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
 		for (const failed of report.failed) toast.add({ title: t("Could not move the frame"), description: failed.error, type: "error" });
-		if (report.failed.length > 0) useStore.setState({ moving: null });
+		if (useStore.getState().moving?.base === base) useStore.setState({ moving: null });
 	};
 	handle.addEventListener("pointermove", move);
 	handle.addEventListener("pointerup", up);
-	window.addEventListener("keydown", key);
-	window.addEventListener("keyup", key);
+	window.addEventListener("keydown", key, true);
+	window.addEventListener("keyup", key, true);
 }
 
 type Row = { label: string; value: string; swatch?: string; title?: string };
@@ -620,6 +675,7 @@ export const Frame = memo(function Frame({
 	const cursor = useStore((state) => Object.values(state.cursors).find((item) => item.root === id));
 	const agent = cursor && agentColors[cursor.slot % agentColors.length];
 	const moving = useStore((state) => (state.moving?.base[id] ? state.moving : null));
+	const holder = useStore((state) => state.snapshot.roots.some((other) => state.snapshot.nodes.get(other)?.section === id));
 	const commenting = useComments((state) => state.active);
 	const content = contentSignature(snapshot, id, assetVersions);
 	const picked = useStore((state) => state.selection.includes(id));
@@ -842,7 +898,7 @@ export const Frame = memo(function Frame({
 		<div
 			data-frame={mobile ? undefined : id}
 			data-mobile={mobile ? id : undefined}
-			className={cn("group/frame absolute", shift && "z-10")}
+			className={cn("group/frame absolute", holder && "-z-10", shift && !holder && "z-10")}
 			style={{ left, top, width, height, boxShadow: ringColor ? `0 0 0 calc(2px / var(--zoom)) ${ringColor}` : undefined }}
 		>
 			<div
@@ -855,8 +911,11 @@ export const Frame = memo(function Frame({
 				<button
 					type="button"
 					title={mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
-					onPointerDown={(event) => startMove(event, id, 1)}
-					className={cn("cursor-grab truncate text-xs text-muted-foreground hover:text-foreground active:cursor-grabbing", picked && "text-primary")}
+					onPointerDown={(event) => startMove(event, id)}
+					className={cn(
+						"min-w-10 cursor-grab truncate text-xs text-muted-foreground outline-none hover:text-foreground active:cursor-grabbing",
+						picked && "text-primary",
+					)}
 				>
 					{mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
 				</button>
@@ -903,8 +962,12 @@ export const Frame = memo(function Frame({
 			<div
 				ref={boxRef}
 				onPointerDown={(event) => {
-					const target = event.nativeEvent.composedPath()[0];
-					if (target instanceof HTMLImageElement && cropDrag(event.nativeEvent, target)) event.stopPropagation();
+					const path = event.nativeEvent.composedPath();
+					if (path[0] instanceof HTMLImageElement && cropDrag(event.nativeEvent, path[0])) return event.stopPropagation();
+					if (event.button !== 0 || typing.current || useComments.getState().active) return;
+					const picked = pickTarget(path);
+					const owner = picked?.getAttribute("data-id");
+					if (picked && owner && owner !== id) startElementDrag(event.nativeEvent, picked, owner);
 				}}
 				onClick={(event) => {
 					if (typing.current) return;

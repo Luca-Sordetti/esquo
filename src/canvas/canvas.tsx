@@ -168,12 +168,10 @@ export function Canvas() {
 	const spriteCanvasRef = useRef<HTMLCanvasElement>(null);
 
 	const gridRef = useRef<HTMLDivElement>(null);
-	const boardsRef = useRef<HTMLDivElement>(null);
 	const percent = useRef<HTMLSpanElement>(null);
 	const [hideTitles, setHideTitles] = useState(view.current.zoom < 0.15);
 	const settling = useRef(0);
 	const interactingRef = useRef(false);
-	const boardsCountRef = useRef(0);
 	const canvasRect = useRef({ left: 0, top: 0, width: 0, height: 0 });
 	const [mounted, setMounted] = useState<string[]>([]);
 	const [active, setActive] = useState("");
@@ -194,34 +192,6 @@ export function Canvas() {
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
 	const roots = useMemo(() => snapshot.roots.filter((id) => pageOf(snapshot, id) === page), [snapshot, page]);
 	const rootSet = useMemo(() => new Set(roots), [roots]);
-	const boards = useMemo(() => {
-		const groups: { x: number; y: number; right: number; bottom: number }[] = [];
-		for (const id of roots) {
-			const node = snapshot.nodes.get(id);
-			const frame = node?.frame;
-			if (node?.kind !== "component" || !frame) continue;
-			let box = {
-				x: frame.x,
-				y: frame.y,
-				right: frame.x + frame.width,
-				bottom: frame.y + Math.max(frame.height, heights.get(`${id}:d`) ?? 0, 40),
-			};
-			for (let index = groups.length - 1; index >= 0; index--) {
-				const group = groups[index];
-				if (box.x - 240 > group.right || group.x - 240 > box.right || box.y - 240 > group.bottom || group.y - 240 > box.bottom) continue;
-				box = {
-					x: Math.min(box.x, group.x),
-					y: Math.min(box.y, group.y),
-					right: Math.max(box.right, group.right),
-					bottom: Math.max(box.bottom, group.bottom),
-				};
-				groups.splice(index, 1);
-				index = groups.length;
-			}
-			groups.push(box);
-		}
-		return groups.map((group) => ({ x: group.x - 64, y: group.y - 96, width: group.right - group.x + 128, height: group.bottom - group.y + 160 }));
-	}, [roots, snapshot]);
 	const currentPage = snapshot.pages.find((item) => item.id === page) ?? snapshot.pages[0];
 	const setPage = useStore((state) => state.setPage);
 	const drag = useRef<{ x: number; y: number } | null>(null);
@@ -302,17 +272,11 @@ export function Canvas() {
 			const { x, y, zoom } = view.current;
 			return { x: rect.left + x + worldX * zoom, y: rect.top + y + worldY * zoom };
 		};
-		pointer.toWorld = (clientX: number, clientY: number) => {
-			const rect = canvasRect.current;
-			const { x, y, zoom } = view.current;
-			return { x: (clientX - rect.left - x) / zoom, y: (clientY - rect.top - y) / zoom };
-		};
 		window.addEventListener("pointermove", track);
 		return () => {
 			window.removeEventListener("pointermove", track);
 			pointer.at = null;
 			pointer.toClient = null;
-			pointer.toWorld = null;
 		};
 	}, []);
 
@@ -358,7 +322,6 @@ export function Canvas() {
 	const geometry = useMemo(() => new CanvasGeometry(snapshot, roots, heights), [snapshot, roots, heights]);
 	const assets = useStore((state) => state.assetVersions);
 	const ghost = useStore((state) => state.ghost);
-	const moving = useStore((state) => state.moving);
 	const { photos, photoIds, htmlGeometry, largestPhoto, order } = useMemo(() => {
 		const photos: string[] = [],
 			html: string[] = [],
@@ -379,7 +342,6 @@ export function Canvas() {
 	const primary = selection.at(-1);
 	let editing = primary;
 	while (editing && snapshot.nodes.get(editing)?.parent) editing = snapshot.nodes.get(editing)?.parent;
-	boardsCountRef.current = boards.length;
 	const lastQuery = useRef<View | null>(null);
 	const lastPaint = useRef({ zoom: NaN, percent: -1 });
 	const rasterZoomRef = useRef(view.current.zoom);
@@ -450,10 +412,6 @@ export function Canvas() {
 		if (world.current) {
 			world.current.style.transform = transform;
 			if (zoomChanged) world.current.style.setProperty("--zoom", String(next.zoom));
-		}
-		if (boardsCountRef.current > 0 && boardsRef.current) {
-			boardsRef.current.style.transform = transform;
-			if (zoomChanged) boardsRef.current.style.setProperty("--zoom", String(next.zoom));
 		}
 		const grid = gridRef.current;
 		if (grid) {
@@ -552,16 +510,10 @@ export function Canvas() {
 			stopHtml?.();
 		};
 	}, [geometry, htmlGeometry, editing, active]);
-	useLayoutEffect(() => {
-		if (boards.length === 0 || !boardsRef.current) return;
-		const { x, y, zoom } = view.current;
-		boardsRef.current.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
-		boardsRef.current.style.setProperty("--zoom", String(zoom));
-	}, [boards.length]);
 	useLayoutEffect(() => spriteLayer.scene({ ids: photos, snapshot, path: project?.path ?? "", versions: assets }), [photos, snapshot, project?.path, assets]);
 	useLayoutEffect(() => spriteLayer.mask(new Set(mounted)), [mounted]);
 	useLayoutEffect(() => spriteLayer.select(selection), [selection]);
-	useLayoutEffect(() => spriteLayer.setMoving(moving), [moving]);
+	useEffect(() => useStore.subscribe((state, previous) => state.moving !== previous.moving && spriteLayer.setMoving(state.moving)), []);
 	function handlePan({ phase, x, y }: PanInput) {
 		if (phase === "start") {
 			useStore.setState({ following: null });
@@ -683,8 +635,33 @@ export function Canvas() {
 		const rect = ref.current?.getBoundingClientRect();
 		if (!frame || !rect) return;
 		const from = view.current;
-		const zoom = Math.max(0.05, Math.min(from.zoom, (rect.width - 160) / frame.width, (rect.height - 160) / Math.max(frame.height, 400)));
-		const to = { zoom, x: rect.width / 2 - (frame.x + frame.width / 2) * zoom, y: rect.height / 2 - (frame.y + Math.max(frame.height, 400) / 2) * zoom };
+		const width = rect.width - (useStore.getState().selection.length > 0 ? 300 : 0);
+		const zoom = Math.max(0.05, Math.min(from.zoom, (width - 160) / frame.width, (rect.height - 160) / Math.max(frame.height, 400)));
+		let to = { zoom, x: width / 2 - (frame.x + frame.width / 2) * zoom, y: rect.height / 2 - (frame.y + Math.max(frame.height, 400) / 2) * zoom };
+		const node = reveal.node;
+		const shown = node
+			? [
+					...(ref.current?.querySelectorAll(
+						`:is([data-frame="${CSS.escape(reveal.id)}"], [data-mobile="${CSS.escape(reveal.id)}"]) [data-frame-preview]`,
+					) ?? []),
+				]
+					.map((preview) => preview.shadowRoot?.querySelector(`[data-id="${CSS.escape(node)}"]`)?.getBoundingClientRect())
+					.find((box) => box && box.width + box.height > 0)
+			: undefined;
+		if (shown) {
+			const left = shown.left - rect.left;
+			const top = shown.top - rect.top;
+			const right = left + shown.width;
+			const bottom = top + shown.height;
+			let x = from.x;
+			let y = from.y;
+			if (shown.width <= width - 80 && (left < 40 || right > width - 40)) x += width / 2 - (left + right) / 2;
+			if (shown.width > width - 80 && (left > width - 40 || right < 40)) x += 40 - left;
+			if (shown.height <= rect.height - 80 && (top < 40 || bottom > rect.height - 40)) y += rect.height / 2 - (top + bottom) / 2;
+			if (shown.height > rect.height - 80 && (top > rect.height - 40 || bottom < 40)) y += 40 - top;
+			if (x === from.x && y === from.y) return;
+			to = { zoom: from.zoom, x, y };
+		}
 		const generation = ++navigation.current;
 		const start = performance.now();
 		let animation = 0;
@@ -854,28 +831,6 @@ export function Canvas() {
 				}}
 			/>
 			<div className="pointer-events-none absolute inset-0 isolate z-0" style={{ filter: visions[vision].filter }}>
-				<div ref={boardsRef} className={cn("absolute top-0 left-0 origin-top-left", boards.length > 0 ? "[transform:translateZ(0)]" : "hidden")}>
-					{boards.map((board) => (
-						<div
-							key={`${board.x}:${board.y}`}
-							className="absolute bg-white"
-							style={{
-								left: board.x,
-								top: board.y,
-								width: board.width,
-								height: board.height,
-								boxShadow: "0 0 0 calc(1px / var(--zoom)) var(--frame-edge)",
-							}}
-						>
-							<div
-								className="absolute bottom-full left-0 origin-bottom-left pb-1 text-xs whitespace-nowrap text-muted-foreground"
-								style={{ transform: "scale(calc(1 / var(--zoom)))" }}
-							>
-								{t("Components")}
-							</div>
-						</div>
-					))}
-				</div>
 				<canvas ref={spriteCanvasRef} className={cn("absolute inset-0 size-full", photos.length === 0 && "hidden")} />
 
 				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left">

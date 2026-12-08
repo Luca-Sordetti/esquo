@@ -129,9 +129,12 @@ export type Op =
 			overrides?: Record<string, unknown>;
 			props?: Record<string, unknown>;
 			page?: string;
+			kind?: Exclude<RootKind, "component">;
 			mode?: "light" | "dark";
 			theme?: string;
+			section?: string;
 	  }
+	| { op: "group"; ids: string[]; id?: string; name?: string }
 	| { op: "add_root"; kind: RootKind; name: string; frame?: Frame; page?: string; node: NodeInput }
 	| { op: "insert"; parent: string; index?: number; node: NodeInput }
 	| { op: "move"; id: string; parent: string | null; index?: number }

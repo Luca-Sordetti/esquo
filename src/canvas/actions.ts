@@ -285,27 +285,32 @@ export async function tidyUp(ids: string[]) {
 	const boxes = ids.flatMap((id) => {
 		const node = snapshot.nodes.get(id);
 		const frame = node?.frame;
+		if (!frame || (node.section && snapshot.nodes.has(node.section))) return [];
 		const shown = document.querySelector<HTMLElement>(`[data-frame="${id}"]`)?.offsetHeight;
 		const mobile = document.querySelector<HTMLElement>(`[data-mobile="${id}"]`)?.offsetHeight ?? MOBILE_HEIGHT;
-		const height = Math.max(shown || Math.max(frame?.height ?? 0, 400), isResponsive(node) ? mobile : 0);
-		return frame ? [{ id, frame, width: canvasWidth(node), height }] : [];
+		const height = Math.max(shown || Math.max(frame.height, 400), isResponsive(node) ? mobile : 0);
+		return [{ ids: [id], x: frame.x, y: frame.y, width: canvasWidth(node), height }];
 	});
-	const sorted = [...boxes].sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x);
+	if (boxes.length < 2) return;
+	const sorted = [...boxes].sort((a, b) => a.y - b.y || a.x - b.x);
 	const rows: (typeof boxes)[] = [];
 	for (const box of sorted) {
 		const row = rows.at(-1);
-		const top = row ? Math.min(...row.map((item) => item.frame.y)) : 0;
+		const top = row ? Math.min(...row.map((item) => item.y)) : 0;
 		const height = row ? Math.max(...row.map((item) => item.height)) : 0;
-		if (row && box.frame.y < top + height / 2) row.push(box);
+		if (row && box.y < top + height / 2) row.push(box);
 		else rows.push([box]);
 	}
-	const left = Math.min(...boxes.map((box) => box.frame.x));
-	let y = Math.min(...boxes.map((box) => box.frame.y));
+	const left = Math.min(...boxes.map((box) => box.x));
+	let y = Math.min(...boxes.map((box) => box.y));
 	const ops: Op[] = [];
 	for (const row of rows) {
 		let x = left;
-		for (const box of row.sort((a, b) => a.frame.x - b.frame.x)) {
-			ops.push({ op: "update", id: box.id, frame: { ...box.frame, x, y } });
+		for (const box of row.sort((a, b) => a.x - b.x)) {
+			for (const id of box.ids) {
+				const frame = snapshot.nodes.get(id)?.frame;
+				if (frame) ops.push({ op: "update", id, frame: { ...frame, x: frame.x + x - box.x, y: frame.y + y - box.y } });
+			}
 			x += box.width + 160;
 		}
 		y += Math.max(...row.map((box) => box.height)) + 160;
@@ -393,22 +398,28 @@ export async function exportCode(root: string, format: keyof typeof formats, sav
 export async function designStates(root: string) {
 	const node = useStore.getState().snapshot.nodes.get(root);
 	if (!node) return;
-	await send([
-		{ type: "text", text: "Read the states skill and design the missing states of " },
-		{ type: "chip", kind: "node", id: root, name: node.name || `<${node.tag}>` },
-		{ type: "text", text: " as copies beside it, keeping everything else identical." },
-	]);
+	await send(
+		[
+			{ type: "text", text: "Read the states skill and design the missing states of " },
+			{ type: "chip", kind: "node", id: root, name: node.name || `<${node.tag}>` },
+			{ type: "text", text: " as copies beside it, keeping everything else identical." },
+		],
+		{ solo: true },
+	);
 }
 
 export async function darkTheme(update: boolean) {
-	await send([
-		{
-			type: "text",
-			text: update
-				? "Read the dark-mode skill and update the dark theme of this project: fix dark token values, rewrite raw colors left in frames, and check every screen in dark mode."
-				: "Read the dark-mode skill and give this project a dark theme: dark values for every color token, raw colors in frames replaced by tokens, and every screen checked in dark mode.",
-		},
-	]);
+	await send(
+		[
+			{
+				type: "text",
+				text: update
+					? "Read the dark-mode skill and update the dark theme of this project: fix dark token values, rewrite raw colors left in frames, and check every screen in dark mode."
+					: "Read the dark-mode skill and give this project a dark theme: dark values for every color token, raw colors in frames replaced by tokens, and every screen checked in dark mode.",
+			},
+		],
+		{ solo: true },
+	);
 }
 
 async function addFrame(name: string, width: number, height: number, node: NodeInput) {

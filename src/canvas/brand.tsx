@@ -361,7 +361,10 @@ export function ProjectBrandDialog({ projectId }: { projectId: string }) {
 						title: t("Applied the {name} brand", { name: kit.name }),
 						description: t("Its base tokens are in the Design tab and its logo in assets/brand."),
 						type: "success",
-						actionProps: { children: t("Finish with agent"), onClick: () => send([{ type: "text", text: `Use the brand kit.${note}` }]) },
+						actionProps: {
+							children: t("Finish with agent"),
+							onClick: () => send([{ type: "text", text: `Use the brand kit.${note}` }], { solo: true }),
+						},
 					});
 				} catch (error) {
 					toast.add({ title: t("Could not apply the brand"), description: errorMessage(error), type: "error" });

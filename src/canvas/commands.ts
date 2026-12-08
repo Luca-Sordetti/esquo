@@ -17,7 +17,7 @@ export function clipboardMarker() {
 	return clipboard?.marker ?? null;
 }
 
-function newId(prefix: string) {
+export function newId(prefix: string) {
 	return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
@@ -57,7 +57,7 @@ export function isHidden(node: DocNode | undefined) {
 	return value !== undefined && value !== null && value !== false;
 }
 
-function elements() {
+export function elements() {
 	const { snapshot, selection, part } = useStore.getState();
 	if (part) return [];
 	const picked = new Set(selection);
@@ -72,7 +72,7 @@ function elements() {
 	});
 }
 
-function toInput(snapshot: Snapshot, id: string, overrides?: Record<string, Override>): NodeInput | null {
+export function toInput(snapshot: Snapshot, id: string, overrides?: Record<string, Override>): NodeInput | null {
 	const node = snapshot.nodes.get(id);
 	if (!node) return null;
 	if (node.tag === "instance")
@@ -90,7 +90,7 @@ function toInput(snapshot: Snapshot, id: string, overrides?: Record<string, Over
 	};
 }
 
-function sortedByIndex(snapshot: Snapshot, ids: string[]) {
+export function sortedByIndex(snapshot: Snapshot, ids: string[]) {
 	const index = (id: string) => snapshot.nodes.get(snapshot.nodes.get(id)?.parent ?? "")?.children.indexOf(id) ?? 0;
 	return [...ids].sort((a, b) => index(a) - index(b));
 }
@@ -168,15 +168,35 @@ export async function duplicateElements() {
 	if (await apply(ops, t("Could not duplicate"))) selectMany(created);
 }
 
+function groupableRoots() {
+	const { snapshot, selection } = useStore.getState();
+	if (selection.length === 0 || !selection.every((id) => isRoot(snapshot, id))) return [];
+	if (selection.some((id) => snapshot.roots.some((other) => snapshot.nodes.get(other)?.section === id))) return [];
+	return selection;
+}
+
+function sectionsWithMembers() {
+	const { snapshot, selection } = useStore.getState();
+	const sections = selection.filter((id) => snapshot.roots.some((other) => snapshot.nodes.get(other)?.section === id));
+	return sections.length === selection.length ? sections : [];
+}
+
 export function canGroup() {
 	const { snapshot } = useStore.getState();
 	const ids = elements();
+	if (groupableRoots().length > 0) return true;
 	return ids.length > 0 && new Set(ids.map((id) => snapshot.nodes.get(id)?.parent)).size === 1;
 }
 
 export async function groupSelection() {
 	const { snapshot, select } = useStore.getState();
 	if (!canGroup()) return;
+	const roots = groupableRoots();
+	if (roots.length > 0) {
+		const section = newId("section");
+		if (await apply([{ op: "group", ids: roots, id: section, name: "Section" }], t("Could not group"))) select(section);
+		return;
+	}
 	const ids = sortedByIndex(snapshot, elements());
 	const parent = snapshot.nodes.get(snapshot.nodes.get(ids[0])?.parent ?? "");
 	if (!parent) return;
@@ -194,12 +214,25 @@ export async function groupSelection() {
 export function canUngroup() {
 	const { snapshot } = useStore.getState();
 	const ids = elements();
+	if (sectionsWithMembers().length > 0) return true;
 	return ids.length > 0 && ids.every((id) => (snapshot.nodes.get(id)?.children.length ?? 0) > 0);
 }
 
 export async function ungroupSelection() {
 	const { snapshot, selectMany } = useStore.getState();
 	if (!canUngroup()) return;
+	const sections = sectionsWithMembers();
+	if (sections.length > 0) {
+		const freed = snapshot.roots.filter((id) => sections.includes(snapshot.nodes.get(id)?.section ?? ""));
+		if (
+			await apply(
+				sections.map((id): Op => ({ op: "delete", id })),
+				t("Could not ungroup"),
+			)
+		)
+			selectMany(freed);
+		return;
+	}
 	const freed: string[] = [];
 	const ops = elements().flatMap((id): Op[] => {
 		const node = snapshot.nodes.get(id);

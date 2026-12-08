@@ -39,7 +39,7 @@ Core work:
 - Group = `insert` a wrapper `div` + `move` the children in one batch; when the parent is flex, the wrapper copies direction and gap.
 - Hide / Lock: new optional node fields `hidden` and `locked` (core validation, renderer skips hidden nodes and ignores locked ones for hit-testing, export drops hidden nodes, MCP `get_document` exposes both).
 
-## Phase 3: drag and drop
+## Phase 3: drag and drop (v1 done, unverified in the app)
 
 - Canvas: pointer down on a selected element starts a gesture after 3 px. Preview = `translate` on the dragged element inside the shadow root plus an insertion line in the overlay; commit = one `move` op (one undo step); Esc cancels.
 - Drop target: nearest container under the pointer (`elementsFromPoint` on the shadow root, skipping the dragged subtree and locked nodes). Within ~12 px of a container edge the drop becomes a sibling slot. In flex/grid, score each child's before/after edge by main-axis distance + 4 × cross-axis distance and draw the line on the best slot. Absolute children move by rewriting `left-[..]/top-[..]`.
@@ -76,7 +76,7 @@ Sections (shown only when they apply, collapsed state remembered):
 
 Controls: a `NumberField` with scrub on its icon (⇧ ×10, ⌥ ×0.1, ↑/↓ nudge, Esc cancels, `calculate` arithmetic), token chips for colors and spacing, "Mixed" for multi-select, skeletons with the exact layout while a selection loads. A scrub previews in the shadow DOM and commits one op on release.
 
-## Phase 6: components inside frames (decided: option A)
+## Phase 6: components inside frames (decided: option A; component roots now live in a `Components` section, see `section` in AGENTS.md)
 
 Today a component is a root frame. Two options:
 

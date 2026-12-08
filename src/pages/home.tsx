@@ -270,7 +270,7 @@ export function HomePage() {
 				{ type: "chip", kind: "file", path: attached.path, name: path.split("/").pop() ?? "screenshot.png", size: attached.size },
 				{ type: "text", text: " Recreate this screenshot faithfully as an editable screen." },
 			];
-			await send(parts);
+			await send(parts, { solo: true });
 		});
 	}
 

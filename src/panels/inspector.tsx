@@ -4,6 +4,7 @@ import { PlusIcon } from "@/components/icons";
 import { frameContent } from "@/canvas/geometry";
 import { addFlexLayout } from "@/canvas/commands";
 import {
+	activeVariant,
 	baseClass,
 	colorName,
 	colorTest,
@@ -49,6 +50,9 @@ const PROPERTIES = [
 	"borderTopLeftRadius",
 	"overflow",
 	"borderTopWidth",
+	"borderRightWidth",
+	"borderBottomWidth",
+	"borderLeftWidth",
 	"borderTopColor",
 	"backgroundColor",
 	"color",
@@ -61,7 +65,7 @@ const PROPERTIES = [
 	"boxShadow",
 ] as const;
 
-type Measured = Record<(typeof PROPERTIES)[number], string> & { width: number; height: number; parentDisplay: string; parentDirection: string };
+type Measured = Record<(typeof PROPERTIES)[number], string> & { width: number; height: number; parentDisplay: string; parentDirection: string; screen: number };
 
 const ALIGN = ["start", "center", "end"] as const;
 const JUSTIFY: Record<string, string> = { "flex-start": "start", start: "start", normal: "start", center: "center", "flex-end": "end", end: "end" };
@@ -113,6 +117,7 @@ function useMeasured(root: string, id: string, part: string | null) {
 					height: element.offsetHeight,
 					parentDisplay: parent?.display ?? "block",
 					parentDirection: parent?.flexDirection ?? "row",
+					screen: content?.getElementById("root")?.offsetWidth ?? 0,
 				});
 			} else setMeasured(null);
 			if (observed === content && observed) return;
@@ -383,7 +388,13 @@ export function StyleSections({
 	if (!measured) return null;
 
 	const unit = spacingUnit(tokens);
-	const set = (test: (name: string) => boolean, add: (string | false | null | undefined)[]) => onChange(setClasses(className, test, add));
+	const variant = (test: (name: string) => boolean) => activeVariant(className, test, measured.screen, tokens);
+	const own = (test: (name: string) => boolean) => baseClass(className, test, variant(test));
+	const set = (test: (name: string) => boolean, add: (string | false | null | undefined)[]) => {
+		const prefix = variant(test);
+		const kept = prefix ? add : add.filter((item) => !item || !/^((p[xytrblse]?|gap(-[xy])?|border(-[xytrblse])?)-0|rounded-none)$/.test(item));
+		onChange(setClasses(className, test, kept, prefix));
+	};
 	const preview =
 		(...properties: string[]) =>
 		(value: number | null) => {
@@ -398,17 +409,17 @@ export function StyleSections({
 	const parentColumn = measured.parentDirection.startsWith("column");
 
 	const sizeMode = (axis: "w" | "h") => {
-		const own = baseClass(className, (name) => name.startsWith(`${axis}-`) || name.startsWith("size-") || name === "flex-1" || name === "grow");
-		if (!own) return "auto";
-		if (own === "flex-1" || own === "grow") return (axis === "w") === !parentColumn ? "fill" : "auto";
-		const value = own.slice(own.indexOf("-") + 1);
+		const sized = own((name) => name.startsWith(`${axis}-`) || name.startsWith("size-") || name === "flex-1" || name === "grow");
+		if (!sized) return "auto";
+		if (sized === "flex-1" || sized === "grow") return (axis === "w") === !parentColumn ? "fill" : "auto";
+		const value = sized.slice(sized.indexOf("-") + 1);
 		if (value === "full" || value === "screen") return "fill";
 		if (value === "fit" || value === "max" || value === "min" || value === "auto") return "hug";
 		return "fixed";
 	};
 	const setSize = (axis: "w" | "h", mode: string, pixels?: number) => {
 		const other = axis === "w" ? "h" : "w";
-		const size = baseClass(className, groups.size);
+		const size = own(groups.size);
 		const grows = parentFlex && (axis === "w") === !parentColumn;
 		const test = (name: string) => name.startsWith(`${axis}-`) || name.startsWith("size-") || (grows && (name === "flex-1" || name === "grow"));
 		const keep = size ? `${other}-${size.slice(5)}` : null;
@@ -421,35 +432,32 @@ export function StyleSections({
 	const justify = SPREAD[measured.justifyContent] ?? JUSTIFY[measured.justifyContent] ?? "start";
 	const items = ITEMS[measured.alignItems] ?? "stretch";
 	const align = (main: string, cross: string) => {
-		const aligned = setClasses(className, groups.items, [`items-${cross}`]);
-		onChange(SPREAD_LABELS[justify] ? aligned : setClasses(aligned, groups.justify, [`justify-${main}`]));
+		const aligned = setClasses(className, groups.items, [`items-${cross}`], variant(groups.items));
+		onChange(SPREAD_LABELS[justify] ? aligned : setClasses(aligned, groups.justify, [`justify-${main}`], variant(groups.justify)));
 	};
 	const gap = parseFloat(column ? measured.rowGap : measured.columnGap) || 0;
 
 	const padding = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"].map((name) => parseFloat(measured[name as "paddingTop"]) || 0);
 	const setPadding = ([top, right, bottom, left]: number[]) => {
-		if (top === right && right === bottom && bottom === left) return set(groups.padding, [top > 0 && spacing("p", top, unit)]);
-		if (top === bottom && left === right) return set(groups.padding, [left > 0 && spacing("px", left, unit), top > 0 && spacing("py", top, unit)]);
-		return set(groups.padding, [
-			top > 0 && spacing("pt", top, unit),
-			right > 0 && spacing("pr", right, unit),
-			bottom > 0 && spacing("pb", bottom, unit),
-			left > 0 && spacing("pl", left, unit),
-		]);
+		if (top === right && right === bottom && bottom === left) return set(groups.padding, [spacing("p", top, unit)]);
+		if (top === bottom && left === right) return set(groups.padding, [spacing("px", left, unit), spacing("py", top, unit)]);
+		return set(groups.padding, [spacing("pt", top, unit), spacing("pr", right, unit), spacing("pb", bottom, unit), spacing("pl", left, unit)]);
 	};
 
 	const radius = parseFloat(measured.borderTopLeftRadius) || 0;
-	const border = parseFloat(measured.borderTopWidth) || 0;
+	const border = Math.max(
+		...[measured.borderTopWidth, measured.borderRightWidth, measured.borderBottomWidth, measured.borderLeftWidth].map((width) => parseFloat(width) || 0),
+	);
 	const fontSize = parseFloat(measured.fontSize) || 16;
 	const lineHeight = measured.lineHeight === "normal" ? null : parseFloat(measured.lineHeight);
 	const tracking = measured.letterSpacing === "normal" ? 0 : parseFloat(measured.letterSpacing);
-	const family = baseClass(className, fontFamilyTest(tokens))?.slice(5) ?? "default";
+	const family = own(fontFamilyTest(tokens))?.slice(5) ?? "default";
 	const families = Object.fromEntries([
 		["default", t("Default")],
 		...["sans", "serif", "mono", ...tokens.filter(([name]) => name.startsWith("--font-")).map(([name]) => name.slice(7))].map((name) => [name, name]),
 	]);
 	const weight = Object.entries(WEIGHTS).find(([, value]) => String(value) === measured.fontWeight)?.[0] ?? "normal";
-	const shadow = baseClass(className, groups.shadow);
+	const shadow = own(groups.shadow);
 	const shadowName = shadow === "shadow" ? "sm" : (shadow?.replace("shadow-", "") ?? "none");
 	const color = (prefix: string) => (next: string | null) => set(colorTest(prefix, tokens), [next && `${prefix}-${next}`]);
 
@@ -573,7 +581,7 @@ export function StyleSections({
 								label={column ? "↕" : "↔"}
 								value={gap}
 								onPreview={preview("gap")}
-								onCommit={(value) => set(groups.gap, [value > 0 && spacing("gap", value, unit)])}
+								onCommit={(value) => set(groups.gap, [spacing("gap", value, unit)])}
 							/>
 						</div>
 					</>
@@ -645,7 +653,13 @@ export function StyleSections({
 						onCommit={(value) => set(groups.radius, [radiusClass(value, tokens)])}
 					/>
 				</div>
-				<ColorField label={t("Fill")} value={measured.backgroundColor} name={colorName(className, "bg", tokens)} tokens={tokens} onPick={color("bg")} />
+				<ColorField
+					label={t("Fill")}
+					value={measured.backgroundColor}
+					name={colorName(className, "bg", tokens, variant(colorTest("bg", tokens)))}
+					tokens={tokens}
+					onPick={color("bg")}
+				/>
 				<div className={ROW}>
 					<span className="text-muted-foreground">{t("Stroke")}</span>
 					<NumberField
@@ -655,7 +669,7 @@ export function StyleSections({
 						onCommit={(value) => {
 							let width = Number.isInteger(value) ? `border-${value}` : `border-[${value}px]`;
 							if (value === 1) width = "border";
-							set(groups.borderWidth, [value > 0 && width]);
+							set(groups.borderWidth, [width]);
 						}}
 					/>
 				</div>
@@ -663,7 +677,7 @@ export function StyleSections({
 					<ColorField
 						label={t("Stroke color")}
 						value={measured.borderTopColor}
-						name={colorName(className, "border", tokens)}
+						name={colorName(className, "border", tokens, variant(colorTest("border", tokens)))}
 						tokens={tokens}
 						onPick={color("border")}
 					/>
@@ -722,7 +736,13 @@ export function StyleSections({
 							}}
 						/>
 					</div>
-					<ColorField label={t("Color")} value={measured.color} name={colorName(className, "text", tokens)} tokens={tokens} onPick={color("text")} />
+					<ColorField
+						label={t("Color")}
+						value={measured.color}
+						name={colorName(className, "text", tokens, variant(colorTest("text", tokens)))}
+						tokens={tokens}
+						onPick={color("text")}
+					/>
 					<div className={ROW}>
 						<span className="text-muted-foreground">{t("Align")}</span>
 						<ToggleGroup

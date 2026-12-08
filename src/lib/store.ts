@@ -51,6 +51,7 @@ export type DocNode = {
 	page?: string;
 	mode?: "dark";
 	theme?: string;
+	section?: string;
 };
 
 export type Page = { id: string; name: string };
@@ -94,7 +95,7 @@ type State = {
 	ghost: { x: number; y: number; width: number; height: number }[] | null;
 	part: string | null;
 	page: string | null;
-	reveal: { id: string; at: number } | null;
+	reveal: { id: string; node?: string; at: number } | null;
 	chat: Chat;
 	cursors: Record<string, { label: string; slot: number; root: string; node: string; action: "editing" | "reading" }>;
 	assetVersions: Record<string, number>;
@@ -236,6 +237,7 @@ function read(doc: Y.Doc): Snapshot {
 			page: node.get("page") as string | undefined,
 			mode: node.get("mode") === "dark" ? "dark" : undefined,
 			theme: node.get("theme") as string | undefined,
+			section: node.get("section") as string | undefined,
 		});
 	});
 	const pages = [...doc.getMap<{ name: string; order: number }>("pages").entries()]
@@ -323,7 +325,13 @@ export const useStore = create<State>((set, get) => ({
 		let root = id;
 		while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
 		if (!snapshot.nodes.has(root)) return;
-		set({ page: pageOf(snapshot, root), selected: id, selection: [id], part: null, reveal: { id: root, at: Date.now() } });
+		set({
+			page: pageOf(snapshot, root),
+			selected: id,
+			selection: [id],
+			part: null,
+			reveal: { id: root, node: id === root ? undefined : id, at: Date.now() },
+		});
 	},
 	setSignalDraft: (signalDraft) => set({ signalDraft }),
 	openSettings: (tab) => set((state) => ({ settingsOpen: true, settingsTab: tab ?? state.settingsTab })),

@@ -37,11 +37,17 @@ import { isRunning, send } from "@/agent/chat";
 import { darkTheme, tidyUp } from "@/canvas/actions";
 import { canvasCommands } from "@/canvas/canvas";
 import { isHidden, isLocked, renameLayer, rootOf, toggleHidden, toggleLocked, useRename } from "@/canvas/commands";
+import { cancels, canContain, dragIds, drop, gesture, indicator, isInside, place, type Slot, swallowClick } from "@/canvas/drag";
 import { EyeIcon, EyeOffIcon, LockIcon, UnlockIcon } from "lucide-react";
 import { t } from "@/lib/i18n";
 
 const ROW = 34;
 
+const rootKinds = [
+	["screen", "App screen"],
+	["slide", "Presentation slide"],
+	["section", "Section"],
+] as const;
 const rootIcons = { screen: FrameIcon, slide: PresentationIcon, section: RectangleHorizontalIcon, component: ComponentIcon };
 
 async function apply(ops: Op[]) {
@@ -65,13 +71,102 @@ function revealAncestors() {
 	const current = useExpanded.getState().ids;
 	const ids = new Set(current);
 	for (const id of selection) {
+		let top = id;
 		let parent = snapshot.nodes.get(id)?.parent;
 		while (parent) {
 			ids.add(parent);
+			top = parent;
 			parent = snapshot.nodes.get(parent)?.parent;
 		}
+		const section = snapshot.nodes.get(top)?.section;
+		if (section && snapshot.nodes.has(section)) ids.add(section);
 	}
 	if (ids.size !== current.size) useExpanded.setState({ ids });
+}
+
+function startLayerDrag(event: React.PointerEvent<HTMLElement>, id: string) {
+	const start = { x: event.clientX, y: event.clientY };
+	let moved = false;
+	let ids: string[] = [];
+	let slot: Slot | null = null;
+	let order: number | null = null;
+	let section = "";
+	const root = !useStore.getState().snapshot.nodes.get(id)?.parent;
+	const line = indicator("line");
+	const outline = indicator("box");
+	const move = (next: PointerEvent) => {
+		if (!moved && Math.hypot(next.clientX - start.x, next.clientY - start.y) <= 3) return;
+		if (!moved) ids = root ? [id] : dragIds(id);
+		if (!moved) gesture.cancel = () => finish(next, false);
+		moved = true;
+		const { snapshot } = useStore.getState();
+		const row = document.elementFromPoint(next.clientX, next.clientY)?.closest<HTMLElement>("[data-layer]");
+		const target = row?.dataset.layer ?? "";
+		const node = snapshot.nodes.get(target);
+		slot = null;
+		order = null;
+		place(line, null);
+		place(outline, null);
+		if (!row || !node || isInside(snapshot, target, new Set(ids))) return;
+		const rect = row.getBoundingClientRect();
+		const part = (next.clientY - rect.top) / rect.height;
+		const indent = rect.left + parseFloat(row.style.paddingLeft);
+		const rest = snapshot.roots.filter((other) => other !== id);
+		const holds = (owner: string) => rest.some((other) => snapshot.nodes.get(other)?.section === owner);
+		if (root && !node.parent && holds(target) && !node.section && !holds(id) && part > 1 / 3 && part < 2 / 3) {
+			const inside = rest.filter((other) => snapshot.nodes.get(other)?.section === target);
+			order = rest.indexOf(inside.at(-1) ?? target) + 1;
+			section = target;
+			return place(outline, rect);
+		}
+		if (root && !node.parent && (part <= 1 / 3 || part >= 2 / 3) && !(node.section && holds(id))) {
+			order = rest.indexOf(target) + (part >= 0.5 ? 1 : 0);
+			section = node.section && snapshot.nodes.has(node.section) ? node.section : "";
+			return place(line, { left: indent, top: (part >= 0.5 ? rect.bottom : rect.top) - 1, width: rect.right - indent, height: 2 });
+		}
+		if ((!node.parent || (part > 1 / 3 && part < 2 / 3)) && canContain(snapshot, target)) {
+			slot = { parent: target, before: null };
+			return place(outline, rect);
+		}
+		if (!node.parent) return;
+		const siblings = snapshot.nodes.get(node.parent)?.children ?? [];
+		let before: string | null = target;
+		if (part >= 0.5) before = siblings.slice(siblings.indexOf(target) + 1).find((sibling) => !ids.includes(sibling)) ?? null;
+		slot = { parent: node.parent, before };
+		place(line, { left: indent, top: (part >= 0.5 ? rect.bottom : rect.top) - 1, width: rect.right - indent, height: 2 });
+	};
+	const finish = (next: PointerEvent | KeyboardEvent, commit: boolean) => {
+		window.removeEventListener("pointermove", move);
+		window.removeEventListener("pointerup", up);
+		window.removeEventListener("keydown", key, true);
+		gesture.cancel = null;
+		line.remove();
+		outline.remove();
+		if (!moved) return;
+		if (commit) swallowClick();
+		else window.addEventListener("pointerup", swallowClick, { once: true });
+		if (commit && slot) drop(ids, slot, next.altKey);
+		const project = useStore.getState().project;
+		const current = useStore.getState().snapshot.nodes.get(id)?.section ?? "";
+		const ops: Op[] = [];
+		if (order !== null && section !== current) ops.push({ op: "update", id, section });
+		if (order !== null && (ops.length > 0 || useStore.getState().snapshot.roots.indexOf(id) !== order))
+			ops.push({ op: "move", id, parent: null, index: order });
+		if (commit && project && ops.length > 0)
+			api.applyOps(project.id, ops).catch((error) =>
+				toast.add({ title: t("Could not move the layer"), description: errorMessage(error), type: "error" }),
+			);
+	};
+	const up = (next: PointerEvent) => finish(next, true);
+	const key = (next: KeyboardEvent) => {
+		if (!moved || !cancels(next)) return;
+		next.preventDefault();
+		next.stopImmediatePropagation();
+		finish(next, false);
+	};
+	window.addEventListener("pointermove", move);
+	window.addEventListener("pointerup", up);
+	window.addEventListener("keydown", key, true);
 }
 
 function Layer({ id, depth }: { id: string; depth: number }) {
@@ -83,6 +178,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 	const revealNode = useStore((state) => state.revealNode);
 	const renaming = useRename((state) => state.id === id);
 	const expanded = useExpanded((state) => state.ids.has(id));
+	const members = useStore((state) => state.snapshot.roots.filter((other) => state.snapshot.nodes.get(other)?.section === id).join(" "));
 	if (!node) return null;
 	let Icon = node.kind ? rootIcons[node.kind] : SquareDashedIcon;
 	if (node.tag === "instance") Icon = ComponentIcon;
@@ -91,7 +187,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 	const main = node.tag === "instance" ? nodes.get(node.component ?? "") : undefined;
 	const label = node.name || main?.name || node.text?.slice(0, 40) || node.tag;
 	const hint = !node.name && !node.text && node.tag !== "instance" ? (node.attrs["aria-label"] as string | undefined) : undefined;
-	const root = depth === 0;
+	const root = !node.parent;
 	const hidden = isHidden(node);
 	const locked = isLocked(node);
 
@@ -99,6 +195,10 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 		<div
 			data-layer={id}
 			style={{ paddingLeft: 4 + depth * 16 }}
+			onPointerDown={(event) => {
+				if (renaming || event.button !== 0 || (event.target as Element).closest("button[aria-label], input")) return;
+				startLayerDrag(event, id);
+			}}
 			onContextMenu={(event) => {
 				if (root) return;
 				event.preventDefault();
@@ -118,7 +218,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 				className={cn(
 					"flex size-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground",
 					picked && "text-selected-foreground",
-					node.children.length === 0 && "invisible",
+					node.children.length === 0 && !members && "invisible",
 				)}
 			>
 				<ChevronRightIcon className={cn("size-3 transition-transform duration-150", expanded && "rotate-90")} />
@@ -142,8 +242,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 					type="button"
 					onClick={(event) => {
 						if (event.shiftKey || event.metaKey) return select(id, null, true);
-						if (root) return revealNode(id);
-						select(id);
+						revealNode(id);
 					}}
 					onDoubleClick={() => useRename.setState({ id })}
 					className={cn("flex min-w-0 flex-1 items-center gap-2 text-left", hidden && "opacity-50")}
@@ -192,6 +291,19 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 					<ContextMenuTrigger render={<div />}>{row}</ContextMenuTrigger>
 					<ContextMenuContent className="w-48">
 						<ContextMenuItem onClick={() => useRename.setState({ id })}>{t("Rename")}</ContextMenuItem>
+						{node.kind !== "component" && (
+							<ContextMenuSub>
+								<ContextMenuSubTrigger>{t("Type")}</ContextMenuSubTrigger>
+								<ContextMenuSubContent>
+									{rootKinds.map(([kind, name]) => (
+										<ContextMenuItem key={kind} onClick={() => node.kind !== kind && apply([{ op: "update", id, kind }])}>
+											{t(name)}
+											{node.kind === kind && <CheckIcon className="ml-auto size-4" />}
+										</ContextMenuItem>
+									))}
+								</ContextMenuSubContent>
+							</ContextMenuSub>
+						)}
 						{pages.length > 1 && (
 							<ContextMenuSub>
 								<ContextMenuSubTrigger>{t("Move to page")}</ContextMenuSubTrigger>
@@ -213,6 +325,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 			) : (
 				row
 			)}
+			{expanded && members && members.split(" ").map((member) => <Layer key={member} id={member} depth={depth + 1} />)}
 			{expanded && node.children.map((child) => <Layer key={child} id={child} depth={depth + 1} />)}
 		</>
 	);
@@ -232,7 +345,7 @@ export function PagesTab() {
 	const revealNode = useStore((state) => state.revealNode);
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const page = snapshot.pages.some((item) => item.id === activePage) ? (activePage as string) : snapshot.pages[0].id;
-	const { roots, pageCounts } = useMemo(() => {
+	const { roots, pageCounts, entries, entryOf } = useMemo(() => {
 		const counts = new Map<string, number>();
 		const list: string[] = [];
 		for (const id of snapshot.roots) {
@@ -240,7 +353,13 @@ export function PagesTab() {
 			counts.set(owner, (counts.get(owner) ?? 0) + 1);
 			if (owner === page) list.push(id);
 		}
-		return { roots: list, pageCounts: counts };
+		const entryOf = new Map<string, string>();
+		for (const id of list) {
+			const section = snapshot.nodes.get(id)?.section;
+			if (section && snapshot.nodes.has(section)) entryOf.set(id, section);
+		}
+		const entries = list.filter((id) => !entryOf.has(id));
+		return { roots: list, pageCounts: counts, entries, entryOf };
 	}, [snapshot, page]);
 	const [query, setQuery] = useState("");
 	const list = useRef<HTMLDivElement>(null);
@@ -252,8 +371,10 @@ export function PagesTab() {
 		? [...snapshot.nodes.values()].filter((node) => node.name?.toLowerCase().includes(search) || node.text?.toLowerCase().includes(search)).slice(0, 100)
 		: [];
 
-	const shownRoots = useRef(roots);
-	shownRoots.current = roots;
+	const shownRoots = useRef(entries);
+	shownRoots.current = entries;
+	const shownEntry = useRef(entryOf);
+	shownEntry.current = entryOf;
 
 	useEffect(() => {
 		let frame = 0;
@@ -271,7 +392,8 @@ export function PagesTab() {
 			const box = scroller.getBoundingClientRect();
 			const row = element.querySelector<HTMLElement>(`[data-layer="${CSS.escape(selected)}"]`);
 			if (!row) {
-				const index = shownRoots.current.indexOf(rootOf(snapshot, selected));
+				const root = rootOf(snapshot, selected);
+				const index = shownRoots.current.indexOf(shownEntry.current.get(root) ?? root);
 				if (index < 0 || attempt > 2) return;
 				const before = shownRoots.current.slice(0, index).reduce((total, id) => total + (heights.current.get(id) ?? ROW), 0);
 				scroller.scrollTop += element.getBoundingClientRect().top + before - box.top - box.height / 2;
@@ -469,7 +591,7 @@ export function PagesTab() {
 				</div>
 				{roots.length === 0 && <p className="px-2 text-sm text-muted-foreground">{t("No frames on this page yet.")}</p>}
 				<div ref={list} className="flex flex-col gap-0.5" style={{ paddingTop: range.top, paddingBottom: range.bottom }}>
-					{roots.slice(range.start, range.end).map((id) => (
+					{entries.slice(range.start, range.end).map((id) => (
 						<div
 							key={id}
 							data-root={id}
@@ -830,15 +952,18 @@ export function TokensTab() {
 	}
 
 	const generate = () =>
-		send([
-			{
-				type: "text",
-				text:
-					snapshot.tokens.length > 0
-						? "Update the design system: read the design-system skill, add tokens and components that are missing from the frames, and rewrite any frame that still uses raw values."
-						: "Create the design system of this project: read the design-system skill and follow its method for generating a design system from existing frames.",
-			},
-		]);
+		send(
+			[
+				{
+					type: "text",
+					text:
+						snapshot.tokens.length > 0
+							? "Update the design system: read the design-system skill, add tokens and components that are missing from the frames, and rewrite any frame that still uses raw values."
+							: "Create the design system of this project: read the design-system skill and follow its method for generating a design system from existing frames.",
+				},
+			],
+			{ solo: true },
+		);
 
 	return (
 		<>

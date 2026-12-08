@@ -82,8 +82,7 @@ async function sendComments() {
 	useComments.setState({ working: true });
 	try {
 		const loaded = await loadChat(project.id, "comments").catch(() => ({ ...newChat(chat), id: "comments", title: t("Comments") }));
-		const target = { ...loaded, agents: { ...loaded.agents, count: 1, explore: 0 } };
-		if (!isRunning(target)) await send(parts, target);
+		if (!isRunning(loaded)) await send(parts, { target: loaded, solo: true });
 	} finally {
 		useComments.setState({ working: false });
 	}

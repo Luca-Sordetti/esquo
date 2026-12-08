@@ -43,14 +43,17 @@ export function TranslateDialog({ roots, onClose }: { roots: string[] | null; on
 			return node ? [node] : [];
 		});
 		if (targets.length === 0 || languages.length === 0) return;
-		send([
-			{ type: "text", text: "Read the localize skill and translate " },
-			...targets.flatMap((node, index) => [
-				...(index > 0 ? [{ type: "text" as const, text: ", " }] : []),
-				{ type: "chip" as const, kind: "node" as const, id: node.id, name: node.name || `<${node.tag}>` },
-			]),
-			{ type: "text", text: ` into ${languages.join(", ")}: one copy per language under each screen.` },
-		]);
+		send(
+			[
+				{ type: "text", text: "Read the localize skill and translate " },
+				...targets.flatMap((node, index) => [
+					...(index > 0 ? [{ type: "text" as const, text: ", " }] : []),
+					{ type: "chip" as const, kind: "node" as const, id: node.id, name: node.name || `<${node.tag}>` },
+				]),
+				{ type: "text", text: ` into ${languages.join(", ")}: one copy per language under each screen.` },
+			],
+			{ solo: true },
+		);
 		setPicked([]);
 		setOther("");
 		onClose();

@@ -303,6 +303,7 @@ fn report_height(
 ) {
     if let Ok(project) = projects.get(&paths.data, &project_id) {
         project.document.set_height(&id, height);
+        project.reflow(&id);
     }
 }
 
