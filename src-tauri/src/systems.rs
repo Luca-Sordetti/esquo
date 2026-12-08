@@ -303,7 +303,10 @@ pub fn preview(data: &Path, id: &str) -> Result<String> {
         .context("Could not render the design system")?;
     Ok(format!(
         "<!doctype html><html{}><head><meta charset=\"utf-8\" /><script>{}</script><style type=\"text/tailwindcss\">{}</style><style>body{{margin:0}}</style></head><body>{}</body></html>",
-        if rendered.dark { " class=\"dark\"" } else { "" },
+        match rendered.class.is_empty() {
+            true => String::new(),
+            false => format!(" class=\"{}\"", rendered.class),
+        },
         crate::preview::TAILWIND,
         rendered.theme,
         rendered.html,

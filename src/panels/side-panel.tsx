@@ -1,20 +1,22 @@
 import { frameContent } from "@/canvas/geometry";
-import { BookmarkPlusIcon, DownloadIcon } from "@/components/icons";
-import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
+import { BookmarkPlusIcon, ChevronRightIcon, DownloadIcon, XIcon } from "@/components/icons";
+import { useRetained } from "@/hooks/use-retained";
+import { ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
 import { useRename } from "@/canvas/commands";
-import { computedRows, isFixed } from "@/canvas/frame";
+import { isFixed } from "@/canvas/frame";
 import { croppable, startCrop } from "@/canvas/crop";
 import { SmileIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { toNode } from "@/canvas/svg-html";
 import { editImage, IMAGE_ASPECTS, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { DesignSystemTab, PagesTab } from "@/panels/layers";
+import { ComponentsTab, PagesTab, TokensTab } from "@/panels/layers";
 import { FillControls } from "@/panels/fill";
 import { ShaderControls } from "@/panels/shader";
+import { StyleSections } from "@/panels/inspector";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -120,115 +122,25 @@ function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
 	);
 }
 
-const PALETTE =
-	/^(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+$|^(white|black|transparent|current|inherit)$|^\[(#|rgb|hsl|oklch|color)/;
-const COLOR_PREFIXES: Record<string, string> = { Color: "text", Background: "bg", Border: "border" };
-const COLOR_INPUTS: Record<string, string> = { Color: t("Color color"), Background: t("Background color"), Border: t("Border color") };
+type Inspected = { selected: string | null; part: string | null; selection: string[] };
 
-function ComputedStyles({ id, part, className, onChange }: { id: string; part: string | null; className: string; onChange: (value: string) => void }) {
-	const colorTokens = useStore((state) =>
-		state.snapshot.tokens
-			.filter(([name]) => name.startsWith("--color-"))
-			.map(([name]) => name.slice(8))
-			.join(" "),
-	);
-	const timer = useRef(0);
-	const root = useStore((state) => {
-		let root = id;
-		while (state.snapshot.nodes.get(root)?.parent) root = state.snapshot.nodes.get(root)?.parent ?? "";
-		return root;
-	});
-	const [groups, setGroups] = useState<ReturnType<typeof computedRows>>([]);
-
-	useEffect(() => {
-		const wrapper = document.querySelector<HTMLElement>(`[data-frame="${CSS.escape(root)}"]`);
-		let frame = 0;
-		let observed: Node | null = null;
-		const observer = new MutationObserver(schedule);
-		const read = () => {
-			frame = 0;
-			const content = frameContent(root);
-			const element = content?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"][data-node="${CSS.escape(part ?? id)}"]`);
-			setGroups(element ? computedRows(element) : []);
-			if (observed === content && observed) return;
-			observer.disconnect();
-			observed = content ?? null;
-			if (wrapper) observer.observe(wrapper, { subtree: true, childList: true });
-			if (content) observer.observe(content, { subtree: true, childList: true, attributes: true, characterData: true });
-		};
-		function schedule() {
-			if (!frame) frame = requestAnimationFrame(read);
-		}
-		read();
-		document.addEventListener("load", schedule, true);
-		return () => {
-			observer.disconnect();
-			cancelAnimationFrame(frame);
-			document.removeEventListener("load", schedule, true);
-		};
-	}, [root, id, part]);
-
-	return groups.map((group) => (
-		<section key={group.title} className="flex flex-col gap-2">
-			<h3 className="text-[13px] font-medium text-muted-foreground">{t(group.title)}</h3>
-			<dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
-				{group.rows.map((row) => (
-					<div key={row.label} className="contents">
-						<dt className="text-muted-foreground">{t(row.label)}</dt>
-						<dd className="flex min-w-0 items-center gap-1.5 font-mono select-text">
-							{row.swatch && !COLOR_PREFIXES[row.label] && (
-								<span className="size-3 shrink-0 rounded-sm ring-1 ring-border" style={{ background: row.swatch }} />
-							)}
-							{row.swatch && COLOR_PREFIXES[row.label] && (
-								<label className="relative size-3 shrink-0 cursor-pointer rounded-sm ring-1 ring-border" style={{ background: row.swatch }}>
-									<input
-										type="color"
-										aria-label={COLOR_INPUTS[row.label]}
-										defaultValue={row.value.slice(0, 7).toLowerCase()}
-										onChange={(event) => {
-											const prefix = COLOR_PREFIXES[row.label];
-											const value = event.target.value;
-											clearTimeout(timer.current);
-											timer.current = window.setTimeout(() => {
-												const names = colorTokens.split(" ");
-												const kept = className.split(/\s+/).filter((name) => {
-													if (!name.startsWith(`${prefix}-`)) return true;
-													const color = name.slice(prefix.length + 1).replace(/\/\d+$/, "");
-													return !PALETTE.test(color) && !names.includes(color);
-												});
-												onChange([...kept, `${prefix}-[${value}]`].join(" "));
-											}, 250);
-										}}
-										className="absolute inset-0 size-full cursor-pointer opacity-0"
-									/>
-								</label>
-							)}
-							<span className="truncate" title={row.title}>
-								{row.value}
-							</span>
-						</dd>
-					</div>
-				))}
-			</dl>
-		</section>
-	));
-}
-
-function Inspector() {
+function Inspector({ selected, part, selection, onClose }: Inspected & { onClose: () => void }) {
 	const [vectorizing, setVectorizing] = useState(false);
-	const selected = useStore((state) => state.selected);
-	const selection = useStore((state) => state.selection);
-	const part = useStore((state) => state.part);
-	const instance = useStore((state) => (state.selected ? state.snapshot.nodes.get(state.selected) : undefined));
-	const node = useStore((state) => state.snapshot.nodes.get(state.part ?? state.selected ?? ""));
+	const instance = useStore((state) => (selected ? state.snapshot.nodes.get(selected) : undefined));
+	const node = useStore((state) => state.snapshot.nodes.get(part ?? selected ?? ""));
 	const project = useStore((state) => state.project);
 	const snapshot = useStore((state) => state.snapshot);
 	const setSignalDraft = useStore((state) => state.setSignalDraft);
 
 	if (selection.length > 1) {
 		return (
-			<div className="flex flex-col gap-3 px-3">
-				<p className="flex h-9 items-center text-sm">{t("{count} layers selected", { count: selection.length })}</p>
+			<div className="flex flex-col gap-3 px-3 pb-3">
+				<div className="flex h-11 items-center gap-2">
+					<p className="text-sm">{t("{count} layers selected", { count: selection.length })}</p>
+					<Button variant="ghost" size="icon-xs" className="ml-auto" aria-label={t("Close")} onClick={onClose}>
+						<XIcon />
+					</Button>
+				</div>
 				<div className="flex flex-wrap gap-1.5">
 					<Button variant="outline" size="sm" onClick={() => exportSelection("png")}>
 						<DownloadIcon />
@@ -248,7 +160,7 @@ function Inspector() {
 	}
 
 	if (!node || !instance || !project || !selected)
-		return <p className="flex h-9 items-center px-3 text-sm text-muted-foreground">{t("Select a layer to inspect it.")}</p>;
+		return <p className="flex h-11 items-center px-3 text-sm text-muted-foreground">{t("Select a layer to inspect it.")}</p>;
 
 	const component = instance.tag === "instance" ? snapshot.nodes.get(instance.component ?? "") : undefined;
 	const definition = (component?.props ?? {}) as Record<string, PropDef>;
@@ -279,9 +191,9 @@ function Inspector() {
 		});
 	};
 	const setLink = (value: string) => setAttrs({ "data-link": value === "none" ? null : value });
+	let root = selected;
+	while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
 	const frameElement = () => {
-		let root = selected;
-		while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
 		const doc = frameContent(root);
 		return doc?.querySelector<HTMLElement>(`[data-id="${selected}"][data-node="${part ?? selected}"]`) ?? null;
 	};
@@ -320,17 +232,17 @@ function Inspector() {
 	}
 
 	return (
-		<div
-			key={`${instance.id}:${node.id}:${className}:${text}:${JSON.stringify(values)}`}
-			className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4"
-		>
-			<div className="flex h-9 shrink-0 items-center gap-2">
+		<div key={`${instance.id}:${node.id}:${text}:${JSON.stringify(values)}`} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4">
+			<div className="sticky top-0 z-10 -mx-3 flex h-11 shrink-0 items-center gap-2 bg-popover px-3">
 				<Badge variant="outline" className="font-mono">
 					{node.tag}
 				</Badge>
 				<span className="truncate font-mono text-xs text-muted-foreground">
-					{part ? t("in {name}", { name: instance.name || t("component instance") }) : node.id}
+					{part ? t("in {name}", { name: instance.name || t("component instance") }) : node.name || node.id}
 				</span>
+				<Button variant="ghost" size="icon-xs" className="ml-auto" aria-label={t("Close")} onClick={onClose}>
+					<XIcon />
+				</Button>
 			</div>
 			{Object.keys(definition).length > 0 && (
 				<section className="flex flex-col gap-3">
@@ -400,16 +312,25 @@ function Inspector() {
 						/>
 					</Field>
 				)}
-				{node.tag !== "instance" && (
+				{node.kind && !node.parent && snapshot.themes.length > 0 && (
 					<Field>
-						<FieldLabel htmlFor="node-class">{t("Classes")}</FieldLabel>
-						<Textarea
-							id="node-class"
-							rows={5}
-							className="font-mono text-xs select-text"
-							defaultValue={className}
-							onBlur={(event) => event.target.value !== className && change("class", event.target.value)}
-						/>
+						<FieldLabel>{t("Theme")}</FieldLabel>
+						<Select
+							value={snapshot.themes.some((theme) => theme.id === node.theme) ? (node.theme as string) : "default"}
+							onValueChange={(value) => apply({ op: "update", id: node.id, theme: String(value) })}
+						>
+							<SelectTrigger className="w-full">
+								<SelectValue>{snapshot.themes.find((theme) => theme.id === node.theme)?.name ?? t("Default")}</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="default">{t("Default")}</SelectItem>
+								{snapshot.themes.map((theme) => (
+									<SelectItem key={theme.id} value={theme.id}>
+										{theme.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 					</Field>
 				)}
 				{node.tag !== "instance" && (patch?.text !== undefined || node.text !== undefined || node.children.length === 0) && (
@@ -444,6 +365,17 @@ function Inspector() {
 					</Field>
 				)}
 			</FieldGroup>
+			{node.tag !== "instance" && (
+				<StyleSections
+					root={root}
+					id={selected}
+					part={part}
+					className={className}
+					text={patch?.text !== undefined || node.text !== undefined}
+					element={frameElement}
+					onChange={(value) => change("class", value)}
+				/>
+			)}
 			{node.tag !== "instance" && <FillControls className={className} onChange={(value) => change("class", value)} element={frameElement} />}
 			{node.tag !== "instance" && node.tag !== "svg" && node.tag !== "img" && (
 				<ShaderControls
@@ -453,7 +385,6 @@ function Inspector() {
 					onChange={setAttrs}
 				/>
 			)}
-			{node.tag !== "instance" && <ComputedStyles id={selected} part={part} className={className} onChange={(value) => change("class", value)} />}
 			{imageTarget() && (
 				<section className="flex flex-col gap-2">
 					<h3 className="text-[13px] font-medium text-muted-foreground">{t("Image")}</h3>
@@ -529,16 +460,52 @@ function Inspector() {
 					</Button>
 				)}
 			</div>
+			{node.tag !== "instance" && (
+				<details className="group">
+					<summary className="flex cursor-default list-none items-center gap-1 text-[13px] font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
+						<ChevronRightIcon className="size-3.5 transition-transform duration-150 group-open:rotate-90" />
+						{t("Classes")}
+					</summary>
+					<Textarea
+						key={className}
+						aria-label={t("Classes")}
+						rows={5}
+						className="mt-2 font-mono text-xs select-text"
+						defaultValue={className}
+						onBlur={(event) => event.target.value !== className && change("class", event.target.value)}
+					/>
+				</details>
+			)}
 		</div>
 	);
 }
 
-export function SidePanel({ open }: { open: boolean }) {
+export function FloatingInspector() {
 	const selected = useStore((state) => state.selected);
-	const name = useStore((state) => {
-		const node = state.snapshot.nodes.get(state.part ?? state.selected ?? "");
-		return node?.name || node?.tag || "";
-	});
+	const part = useStore((state) => state.part);
+	const selection = useStore((state) => state.selection);
+	const key = selection.join(" ");
+	const [dismissed, setDismissed] = useState<string | null>(null);
+	const open = selection.length > 0 && dismissed !== key;
+	const shown = useRetained<Inspected>(open ? { selected, part, selection } : null);
+
+	return (
+		<aside
+			aria-label={t("Inspector")}
+			inert={!open}
+			data-open={open || undefined}
+			className="pointer-events-none absolute top-3 right-3 bottom-16 z-20 flex w-72 translate-x-[calc(100%+1.5rem)] flex-col transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-open:pointer-events-auto data-open:translate-x-0 motion-reduce:transition-none"
+		>
+			{shown && (
+				<div className="flex max-h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg">
+					<Inspector {...shown} onClose={() => setDismissed(key)} />
+				</div>
+			)}
+		</aside>
+	);
+}
+
+export function SidePanel({ open }: { open: boolean }) {
 	const [tab, setTab] = useState("layers");
 	const renaming = useRename((state) => state.id);
 
@@ -560,32 +527,20 @@ export function SidePanel({ open }: { open: boolean }) {
 					<div className="flex h-14 shrink-0 items-center px-3">
 						<TabsList className="w-full">
 							<TabsTrigger value="layers">{t("Layers")}</TabsTrigger>
-							<TabsTrigger value="design">{t("Design")}</TabsTrigger>
-							<TabsTrigger value="inspect">{t("Inspect")}</TabsTrigger>
+							<TabsTrigger value="components">{t("Components")}</TabsTrigger>
+							<TabsTrigger value="tokens">{t("Tokens")}</TabsTrigger>
 						</TabsList>
 					</div>
 					<TabsContent value="layers" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4 animate-in fade-in-0 duration-200">
 						<PagesTab />
 					</TabsContent>
-					<TabsContent value="design" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4 animate-in fade-in-0 duration-200">
-						<DesignSystemTab />
+					<TabsContent value="components" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4 animate-in fade-in-0 duration-200">
+						<ComponentsTab />
 					</TabsContent>
-					<TabsContent value="inspect" className="flex min-h-0 flex-1 flex-col animate-in fade-in-0 duration-200">
-						<Inspector />
+					<TabsContent value="tokens" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4 animate-in fade-in-0 duration-200">
+						<TokensTab />
 					</TabsContent>
 				</Tabs>
-				{selected && tab !== "inspect" && (
-					<button
-						type="button"
-						onClick={() => setTab("inspect")}
-						className="flex shrink-0 items-center gap-2 border-t p-3 text-left text-xs text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
-					>
-						<MousePointerClickIcon className="size-4 shrink-0" />
-						<span className="min-w-0 truncate">
-							<span className="font-medium text-foreground">{t("{name} selected", { name })}</span> · {t("Ask the agent or inspect it")}
-						</span>
-					</button>
-				)}
 			</div>
 		</aside>
 	);

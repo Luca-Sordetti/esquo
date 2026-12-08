@@ -43,7 +43,7 @@ import { api, errorMessage, type CollabState, type ProjectMeta, type ShareState 
 import { PeerAvatars, useCollab } from "@/canvas/collab";
 import { useStore } from "@/lib/store";
 import { croppable, endCrop, startCrop, useCrop } from "@/canvas/crop";
-import { SidePanel } from "@/panels/side-panel";
+import { FloatingInspector, SidePanel } from "@/panels/side-panel";
 import { t } from "@/lib/i18n";
 
 const collabLabels: Record<CollabState["status"], string> = {
@@ -430,8 +430,9 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 						</div>
 					</div>
 				</section>
-				<main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+				<main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
 					<Canvas />
+					<FloatingInspector />
 				</main>
 				<SidePanel open={panel && !wide} />
 				<ImportBrowser projectId={project.id} />

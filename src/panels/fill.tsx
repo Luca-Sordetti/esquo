@@ -122,7 +122,7 @@ export function FillControls({ className, element, onChange }: { className: stri
 	if (!direction || stops.length === 0) {
 		return (
 			<section className="flex flex-col gap-2">
-				<h3 className="text-[13px] font-medium text-muted-foreground">{t("Fill")}</h3>
+				<h3 className="text-[13px] font-medium text-muted-foreground">{t("Gradient")}</h3>
 				<Button
 					variant="outline"
 					size="sm"

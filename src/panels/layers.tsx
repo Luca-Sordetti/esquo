@@ -1,5 +1,6 @@
 import { BookmarkPlusIcon, LibraryIcon, MoonIcon, PresentationIcon, SquareDashedIcon, TypeIcon } from "@/components/icons";
 import {
+	CheckIcon,
 	ChevronRightIcon,
 	ComponentIcon,
 	FileIcon,
@@ -29,7 +30,7 @@ import { api, type DesignSystem, errorMessage, type GoogleFont, type Op } from "
 import { DesignSystemPreview } from "@/components/design-system-preview";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { create } from "zustand";
-import { pageOf, useStore } from "@/lib/store";
+import { pageOf, type Theme, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 import { isRunning, send } from "@/agent/chat";
@@ -243,7 +244,9 @@ export function PagesTab() {
 	}, [snapshot, page]);
 	const [query, setQuery] = useState("");
 	const list = useRef<HTMLDivElement>(null);
-	const [range, setRange] = useState({ start: 0, end: 60 });
+	const [range, setRange] = useState({ start: 0, end: 60, top: 0, bottom: 0 });
+	const heights = useRef(new Map<string, number>());
+	const measure = useRef<ResizeObserver | null>(null);
 	const search = query.trim().toLowerCase();
 	const matches = search
 		? [...snapshot.nodes.values()].filter((node) => node.name?.toLowerCase().includes(search) || node.text?.toLowerCase().includes(search)).slice(0, 100)
@@ -270,7 +273,8 @@ export function PagesTab() {
 			if (!row) {
 				const index = shownRoots.current.indexOf(rootOf(snapshot, selected));
 				if (index < 0 || attempt > 2) return;
-				scroller.scrollTop += element.getBoundingClientRect().top + index * ROW - box.top - box.height / 2;
+				const before = shownRoots.current.slice(0, index).reduce((total, id) => total + (heights.current.get(id) ?? ROW), 0);
+				scroller.scrollTop += element.getBoundingClientRect().top + before - box.top - box.height / 2;
 				return later(() => reveal(attempt + 1));
 			}
 			const rect = row.getBoundingClientRect();
@@ -292,13 +296,32 @@ export function PagesTab() {
 		const update = () => {
 			frame = 0;
 			const offset = scroller.getBoundingClientRect().top - element.getBoundingClientRect().top;
-			const start = Math.max(0, Math.floor(offset / ROW) - 20);
-			const end = Math.ceil((offset + scroller.clientHeight) / ROW) + 20;
-			setRange((current) => (current.start === start && current.end === end ? current : { start, end }));
+			const margin = ROW * 20;
+			const roots = shownRoots.current;
+			let top = 0;
+			let start = 0;
+			while (start < roots.length && top + (heights.current.get(roots[start]) ?? ROW) < offset - margin)
+				top += heights.current.get(roots[start++]) ?? ROW;
+			let end = start;
+			let bottom = top;
+			while (end < roots.length && bottom < offset + scroller.clientHeight + margin) bottom += heights.current.get(roots[end++]) ?? ROW;
+			let rest = 0;
+			for (const id of roots.slice(end)) rest += heights.current.get(id) ?? ROW;
+			setRange((current) =>
+				current.start === start && current.end === end && current.top === top && current.bottom === rest ? current : { start, end, top, bottom: rest },
+			);
 		};
 		const schedule = () => {
 			if (!frame) frame = requestAnimationFrame(update);
 		};
+		measure.current = new ResizeObserver((entries) => {
+			for (const entry of entries) {
+				const id = (entry.target as HTMLElement).dataset.root;
+				if (id) heights.current.set(id, (entry.target as HTMLElement).offsetHeight + 2);
+			}
+			schedule();
+		});
+		for (const root of element.querySelectorAll<HTMLElement>("[data-root]")) measure.current.observe(root);
 		update();
 		scroller.addEventListener("scroll", schedule, { passive: true });
 		const observer = new ResizeObserver(schedule);
@@ -306,6 +329,8 @@ export function PagesTab() {
 		return () => {
 			scroller.removeEventListener("scroll", schedule);
 			observer.disconnect();
+			measure.current?.disconnect();
+			measure.current = null;
 			cancelAnimationFrame(frame);
 		};
 	}, []);
@@ -443,13 +468,20 @@ export function PagesTab() {
 					</Button>
 				</div>
 				{roots.length === 0 && <p className="px-2 text-sm text-muted-foreground">{t("No frames on this page yet.")}</p>}
-				<div
-					ref={list}
-					className="flex flex-col gap-0.5"
-					style={{ paddingTop: range.start * ROW, paddingBottom: Math.max(0, roots.length - range.end) * ROW }}
-				>
+				<div ref={list} className="flex flex-col gap-0.5" style={{ paddingTop: range.top, paddingBottom: range.bottom }}>
 					{roots.slice(range.start, range.end).map((id) => (
-						<Layer key={id} id={id} depth={0} />
+						<div
+							key={id}
+							data-root={id}
+							ref={(node) => {
+								if (!node) return;
+								measure.current?.observe(node);
+								return () => measure.current?.unobserve(node);
+							}}
+							className="flex flex-col gap-0.5"
+						>
+							<Layer id={id} depth={0} />
+						</div>
 					))}
 				</div>
 			</div>
@@ -460,12 +492,13 @@ export function PagesTab() {
 const FONT_FALLBACKS: Record<string, string> = { Serif: "ui-serif, Georgia, serif", Monospace: "ui-monospace, monospace" };
 let fontList: Promise<GoogleFont[]> | null = null;
 
-function setFont(name: string, font: GoogleFont) {
+function setFont(name: string, font: GoogleFont, scope = "") {
 	const { snapshot } = useStore.getState();
 	const tokens: Record<string, string | null> = {
-		[name]: `'${font.family}', ${FONT_FALLBACKS[font.category] ?? "ui-sans-serif, system-ui, sans-serif"}`,
+		[`${scope}${name}`]: `'${font.family}', ${FONT_FALLBACKS[font.category] ?? "ui-sans-serif, system-ui, sans-serif"}`,
 		[`google:${font.family}`]: font.spec,
 	};
+	if (scope) return apply([{ op: "set_tokens", tokens }]);
 	const previous = snapshot.tokens.find(([token]) => token === name)?.[1] ?? "";
 	const others = snapshot.tokens.filter(([token]) => token.startsWith("--font-") && token !== name).map(([, value]) => value);
 	for (const [family] of snapshot.fonts) {
@@ -558,12 +591,12 @@ export function calculate(input: string) {
 	return `${Math.round(result * 1000) / 1000}${unit}`;
 }
 
-function TokenRow({ name, value, dark }: { name: string; value: string; dark?: string }) {
+function TokenRow({ name, value, dark, scope = "", overridden = false }: { name: string; value: string; dark?: string; scope?: string; overridden?: boolean }) {
 	const color = name.startsWith("--color-");
 	const font = /^--font-(?!weight)/.test(name);
 	const hex = /^#[0-9a-f]{6}$/i.test(value);
-	const set = (next: string | null) => next !== value && apply([{ op: "set_tokens", tokens: { [name]: next } }]);
-	const setDark = (next: string | null) => next !== dark && apply([{ op: "set_tokens", tokens: { [`dark:${name}`]: next } }]);
+	const set = (next: string | null) => next !== value && apply([{ op: "set_tokens", tokens: { [`${scope}${name}`]: next } }]);
+	const setDark = (next: string | null) => next !== dark && apply([{ op: "set_tokens", tokens: { [`${scope}dark:${name}`]: next } }]);
 	const darkHex = /^#[0-9a-f]{6}$/i.test(dark ?? value);
 
 	return (
@@ -571,7 +604,7 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 			<ContextMenuTrigger render={<div className="flex h-8 items-center gap-2 rounded-lg px-2 transition-colors duration-150 ease-out hover:bg-muted" />}>
 				{font && (
 					<FontPicker
-						onPick={(picked) => setFont(name, picked)}
+						onPick={(picked) => setFont(name, picked, scope)}
 						trigger={
 							<button
 								type="button"
@@ -618,7 +651,10 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 						)}
 					</label>
 				)}
-				<Truncated text={name.replace(/^--(color|font|radius|shadow)-/, "")} className="w-24 shrink-0 text-[13px]" />
+				<Truncated
+					text={name.replace(/^--(color|font|radius|shadow)-/, "")}
+					className={cn("w-24 shrink-0 text-[13px]", scope && !overridden && "text-muted-foreground")}
+				/>
 				<input
 					key={value}
 					defaultValue={value}
@@ -634,27 +670,123 @@ function TokenRow({ name, value, dark }: { name: string; value: string; dark?: s
 			</ContextMenuTrigger>
 			<ContextMenuContent className="w-48">
 				{dark && <ContextMenuItem onClick={() => setDark(null)}>{t("Remove dark value")}</ContextMenuItem>}
-				<ContextMenuItem
-					variant="destructive"
-					onClick={() => apply([{ op: "set_tokens", tokens: dark ? { [name]: null, [`dark:${name}`]: null } : { [name]: null } }])}
-				>
-					{t("Delete token")}
-				</ContextMenuItem>
+				{scope && overridden && <ContextMenuItem onClick={() => set(null)}>{t("Reset to default")}</ContextMenuItem>}
+				{!scope && (
+					<ContextMenuItem
+						variant="destructive"
+						onClick={() => apply([{ op: "set_tokens", tokens: dark ? { [name]: null, [`dark:${name}`]: null } : { [name]: null } }])}
+					>
+						{t("Delete token")}
+					</ContextMenuItem>
+				)}
 			</ContextMenuContent>
 		</ContextMenu>
 	);
 }
 
-export function DesignSystemTab() {
+function ThemeRow({ theme, active, frames, onPick }: { theme: Theme; active: boolean; frames: number; onPick: () => void }) {
+	const [renaming, setRenaming] = useState(false);
+	const roots = useStore((state) => [...new Set(state.selection.map((id) => rootOf(state.snapshot, id)))].join(" "));
+
+	const remove = () => {
+		const { snapshot } = useStore.getState();
+		const names = [
+			`theme:${theme.id}`,
+			...Object.keys(theme.tokens).map((name) => `theme:${theme.id}:${name}`),
+			...Object.keys(theme.dark).map((name) => `theme:${theme.id}:dark:${name}`),
+		];
+		const users = snapshot.roots.filter((id) => snapshot.nodes.get(id)?.theme === theme.id);
+		apply([
+			...users.map((id): Op => ({ op: "update", id, theme: "default" })),
+			{ op: "set_tokens", tokens: Object.fromEntries(names.map((name) => [name, null])) },
+		]);
+	};
+
+	return (
+		<ContextMenu>
+			<ContextMenuTrigger
+				render={
+					<div
+						role="button"
+						tabIndex={0}
+						aria-pressed={active}
+						onClick={onPick}
+						onDoubleClick={() => theme.id && setRenaming(true)}
+						onKeyDown={(event) => event.key === "Enter" && !renaming && onPick()}
+						className={cn(
+							"flex h-8 items-center gap-2 rounded-lg px-2 text-sm transition-colors duration-150 ease-out hover:bg-muted",
+							active && "bg-muted",
+						)}
+					/>
+				}
+			>
+				<CheckIcon className={cn("size-3.5 shrink-0", !active && "invisible")} />
+				{renaming && (
+					<input
+						autoFocus
+						defaultValue={theme.name}
+						aria-label={t("Theme name")}
+						onClick={(event) => event.stopPropagation()}
+						onBlur={(event) => {
+							setRenaming(false);
+							const name = event.target.value.trim();
+							if (name && name !== theme.name) apply([{ op: "set_tokens", tokens: { [`theme:${theme.id}`]: name } }]);
+						}}
+						onKeyDown={(event) => {
+							if (event.key === "Enter") event.currentTarget.blur();
+							if (event.key !== "Escape") return;
+							event.currentTarget.value = theme.name;
+							event.currentTarget.blur();
+						}}
+						className="min-w-0 flex-1 bg-transparent outline-none"
+					/>
+				)}
+				{!renaming && <Truncated text={theme.name} className="min-w-0 flex-1" />}
+				{frames > 0 && (
+					<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+						{frames === 1 ? t("1 frame") : t("{count} frames", { count: frames })}
+					</span>
+				)}
+			</ContextMenuTrigger>
+			<ContextMenuContent className="w-52">
+				<ContextMenuItem
+					disabled={!roots}
+					onClick={() => apply(roots.split(" ").map((id): Op => ({ op: "update", id, theme: theme.id || "default" })))}
+				>
+					{t("Use on selected frames")}
+				</ContextMenuItem>
+				{theme.id && <ContextMenuItem onClick={() => setRenaming(true)}>{t("Rename")}</ContextMenuItem>}
+				{theme.id && <ContextMenuSeparator />}
+				{theme.id && (
+					<ContextMenuItem variant="destructive" onClick={remove}>
+						{t("Delete theme")}
+					</ContextMenuItem>
+				)}
+			</ContextMenuContent>
+		</ContextMenu>
+	);
+}
+
+export function TokensTab() {
 	const snapshot = useStore((state) => state.snapshot);
-	const selected = useStore((state) => state.selected);
-	const revealNode = useStore((state) => state.revealNode);
+	const [editing, setEditing] = useState("");
+	const current = snapshot.themes.find((theme) => theme.id === editing);
+	const scope = current ? `theme:${current.id}:` : "";
+	const frameCount = (id: string) =>
+		snapshot.roots.filter((root) => {
+			const theme = snapshot.nodes.get(root)?.theme;
+			if (snapshot.nodes.get(root)?.kind === "component") return false;
+			return snapshot.themes.some((item) => item.id === theme) ? theme === id : id === "";
+		}).length;
+	const addTheme = () => {
+		const taken = new Set(snapshot.themes.map((theme) => theme.id));
+		let index = snapshot.themes.length + 2;
+		while (taken.has(`theme-${index}`)) index++;
+		const id = `theme-${index}`;
+		apply([{ op: "set_tokens", tokens: { [`theme:${id}`]: t("Theme {number}", { number: index }) } }]).then(() => setEditing(id));
+	};
 	const running = useStore((state) => isRunning(state.chat));
 	const components = snapshot.roots.filter((id) => snapshot.nodes.get(id)?.kind === "component");
-	const uses = new Map<string, number>();
-	for (const node of snapshot.nodes.values()) {
-		if (node.component) uses.set(node.component, (uses.get(node.component) ?? 0) + 1);
-	}
 	const groups = [
 		{ title: "Colors", label: t("Colors"), tokens: snapshot.tokens.filter(([name]) => name.startsWith("--color-")) },
 		{ title: "Typography", label: t("Typography"), tokens: snapshot.tokens.filter(([name]) => /^--(font|text|tracking|leading)/.test(name)) },
@@ -752,6 +884,25 @@ export function DesignSystemTab() {
 					{t("Save")}
 				</Button>
 			</div>
+			{snapshot.tokens.length > 0 && (
+				<div className="flex flex-col">
+					<div className="flex items-center justify-between pt-3 pb-1">
+						<span className="px-1 text-[13px] font-medium text-muted-foreground">{t("Themes")}</span>
+						<Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={t("Add theme")} onClick={addTheme}>
+							<PlusIcon />
+						</Button>
+					</div>
+					{[{ id: "", name: t("Default"), tokens: {}, dark: {} }, ...snapshot.themes].map((theme) => (
+						<ThemeRow
+							key={theme.id}
+							theme={theme}
+							active={(current?.id ?? "") === theme.id}
+							frames={frameCount(theme.id)}
+							onPick={() => setEditing(theme.id)}
+						/>
+					))}
+				</div>
+			)}
 			{snapshot.tokens.length === 0 && (
 				<p className="px-1 pb-2 text-sm text-muted-foreground">
 					{t("No design tokens yet. Generate them from your frames so every screen follows one theme you can change in one place.")}
@@ -780,12 +931,33 @@ export function DesignSystemTab() {
 						)}
 					</div>
 					{group.tokens.map(([name, value]) => (
-						<TokenRow key={name} name={name} value={value} dark={snapshot.darkTokens[name]} />
+						<TokenRow
+							key={`${scope}${name}`}
+							name={name}
+							scope={scope}
+							overridden={Boolean(current && name in current.tokens)}
+							value={current?.tokens[name] ?? value}
+							dark={current?.dark[name] ?? snapshot.darkTokens[name]}
+						/>
 					))}
 				</div>
 			))}
-			<hr className="my-3" />
-			<span className="px-1 pb-1 text-[13px] font-medium text-muted-foreground">{t("Components")}</span>
+		</>
+	);
+}
+
+export function ComponentsTab() {
+	const snapshot = useStore((state) => state.snapshot);
+	const selected = useStore((state) => state.selected);
+	const revealNode = useStore((state) => state.revealNode);
+	const components = snapshot.roots.filter((id) => snapshot.nodes.get(id)?.kind === "component");
+	const uses = new Map<string, number>();
+	for (const node of snapshot.nodes.values()) {
+		if (node.component) uses.set(node.component, (uses.get(node.component) ?? 0) + 1);
+	}
+
+	return (
+		<>
 			{components.length === 0 && <p className="px-1 text-sm text-muted-foreground">{t("No components yet.")}</p>}
 			{components.map((id) => {
 				const node = snapshot.nodes.get(id);

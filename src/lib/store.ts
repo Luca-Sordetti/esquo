@@ -50,9 +50,12 @@ export type DocNode = {
 	frame?: Frame;
 	page?: string;
 	mode?: "dark";
+	theme?: string;
 };
 
 export type Page = { id: string; name: string };
+
+export type Theme = { id: string; name: string; tokens: Record<string, string>; dark: Record<string, string> };
 
 export type Snapshot = {
 	roots: string[];
@@ -60,9 +63,14 @@ export type Snapshot = {
 	pages: Page[];
 	tokens: [string, string][];
 	darkTokens: Record<string, string>;
+	themes: Theme[];
 	fonts: [string, string][];
 	theme: string;
 };
+
+export function themeClass(snapshot: Snapshot, root: DocNode | undefined) {
+	return root?.theme && snapshot.themes.some((item) => item.id === root.theme) ? `theme-${root.theme}` : "";
+}
 
 export function pageOf(snapshot: Snapshot, root: string) {
 	const page = snapshot.nodes.get(root)?.page;
@@ -127,7 +135,7 @@ export async function loadChat(projectId: string, chatId: string) {
 
 export const liveChats = new Map<string, { projectId: string; chat: Chat }>();
 
-const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], darkTokens: {}, fonts: [], theme: "" };
+const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], darkTokens: {}, themes: [], fonts: [], theme: "" };
 
 export function savedChoice(settings: Settings | null, provider: Provider) {
 	switch (provider) {
@@ -227,13 +235,27 @@ function read(doc: Y.Doc): Snapshot {
 			frame: node.get("frame") as Frame | undefined,
 			page: node.get("page") as string | undefined,
 			mode: node.get("mode") === "dark" ? "dark" : undefined,
+			theme: node.get("theme") as string | undefined,
 		});
 	});
 	const pages = [...doc.getMap<{ name: string; order: number }>("pages").entries()]
 		.sort(([, a], [, b]) => a.order - b.order)
 		.map(([id, page]) => ({ id, name: page.name }));
 	const entries = [...doc.getMap<string>("tokens").entries()].sort(([a], [b]) => a.localeCompare(b));
-	const tokens = entries.filter(([name]) => !name.startsWith("dark:") && !name.startsWith("google:"));
+	const tokens = entries.filter(([name]) => !name.startsWith("dark:") && !name.startsWith("google:") && !name.startsWith("theme:"));
+	const themes = entries.flatMap(([name, label]): Theme[] => {
+		const id = name.startsWith("theme:") ? name.slice(6) : "";
+		if (!id || id.includes(":")) return [];
+		const scoped = entries.flatMap(([key, value]): [string, string][] => (key.startsWith(`theme:${id}:`) ? [[key.slice(id.length + 7), value]] : []));
+		return [
+			{
+				id,
+				name: label,
+				tokens: Object.fromEntries(scoped.filter(([key]) => !key.startsWith("dark:"))),
+				dark: Object.fromEntries(scoped.flatMap(([key, value]) => (key.startsWith("dark:") ? [[key.slice(5), value]] : []))),
+			},
+		];
+	});
 	const fonts = entries.flatMap(([name, spec]): [string, string][] => (name.startsWith("google:") ? [[name.slice(7), spec]] : []));
 	const imports =
 		fonts.length > 0
@@ -242,8 +264,15 @@ function read(doc: Y.Doc): Snapshot {
 	const darkTokens = Object.fromEntries(entries.flatMap(([name, value]) => (name.startsWith("dark:") ? [[name.slice(5), value]] : [])));
 	const declare = (list: [string, string][]) => list.map(([name, value]) => `${name}: ${value};`).join(" ");
 	const dark = Object.entries(darkTokens);
-	const theme = `${imports}@custom-variant dark (&:where(.dark, .dark *)); @theme { ${declare(tokens)} }${dark.length > 0 ? ` .dark { ${declare(dark)} }` : ""}`;
-	return { roots: doc.getArray<string>("root").toArray(), nodes, pages: pages.length > 0 ? pages : defaultPages, tokens, darkTokens, fonts, theme };
+	const named = themes
+		.map((item) => {
+			const base = Object.entries(item.tokens);
+			const shade = Object.entries(item.dark);
+			return `${base.length > 0 ? ` .theme-${item.id} { ${declare(base)} }` : ""}${shade.length > 0 ? ` .theme-${item.id}.dark { ${declare(shade)} }` : ""}`;
+		})
+		.join("");
+	const theme = `${imports}@custom-variant dark (&:where(.dark, .dark *)); @theme { ${declare(tokens)} }${dark.length > 0 ? ` .dark { ${declare(dark)} }` : ""}${named}`;
+	return { roots: doc.getArray<string>("root").toArray(), nodes, pages: pages.length > 0 ? pages : defaultPages, tokens, darkTokens, themes, fonts, theme };
 }
 
 export const useStore = create<State>((set, get) => ({

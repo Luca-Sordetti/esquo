@@ -54,7 +54,7 @@ pub struct Rendered {
     pub next: Option<String>,
     pub html: String,
     pub theme: String,
-    pub dark: bool,
+    pub class: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,6 +127,7 @@ pub enum Op {
         page: Option<String>,
         kind: Option<RootKind>,
         mode: Option<String>,
+        theme: Option<String>,
     },
     Move {
         id: String,
@@ -221,6 +222,7 @@ pub struct Document {
 
 const DEFAULT_PAGE: &str = "page";
 const GOOGLE_FONT: &str = "google:";
+const THEME: &str = "theme:";
 const INLINE_TAGS: [&str; 14] = [
     "span", "br", "strong", "em", "b", "i", "a", "code", "small", "sub", "sup", "mark", "s", "u",
 ];
@@ -443,8 +445,58 @@ impl Document {
     fn tokens<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
         self.all_tokens(txn)
             .into_iter()
-            .filter(|(name, _)| !name.starts_with("dark:") && !name.starts_with(GOOGLE_FONT))
+            .filter(|(name, _)| {
+                !name.starts_with("dark:")
+                    && !name.starts_with(GOOGLE_FONT)
+                    && !name.starts_with(THEME)
+            })
             .collect()
+    }
+
+    pub(crate) fn themes<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
+        self.all_tokens(txn)
+            .into_iter()
+            .filter_map(|(name, label)| {
+                let slug = name.strip_prefix(THEME)?;
+                (!slug.contains(':')).then(|| (slug.to_string(), label))
+            })
+            .collect()
+    }
+
+    fn theme_tokens<T: ReadTxn>(&self, txn: &T, slug: &str, dark: bool) -> Vec<(String, String)> {
+        let prefix = format!("{THEME}{slug}:");
+        self.all_tokens(txn)
+            .into_iter()
+            .filter_map(|(name, value)| {
+                let rest = name.strip_prefix(&prefix)?;
+                match (dark, rest.strip_prefix("dark:")) {
+                    (true, Some(token)) => Some((token.to_string(), value)),
+                    (false, None) => Some((rest.to_string(), value)),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
+    fn root_theme<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<String> {
+        let slug = self
+            .node(txn, &self.root_of(txn, id))
+            .and_then(|map| Self::string(&map, txn, "theme"))?;
+        self.themes(txn)
+            .iter()
+            .any(|(theme, _)| *theme == slug)
+            .then_some(slug)
+    }
+
+    pub(crate) fn root_class<T: ReadTxn>(&self, txn: &T, id: &str) -> String {
+        let mut classes = Vec::new();
+        if self.is_dark(txn, id) {
+            classes.push("dark".to_string());
+        }
+        if let Some(slug) = self.root_theme(txn, id) {
+            classes.push(format!("theme-{slug}"));
+        }
+        classes.join(" ")
     }
 
     fn fonts<T: ReadTxn>(&self, txn: &T) -> Vec<(String, String)> {
@@ -1043,12 +1095,32 @@ impl Document {
                 page,
                 kind,
                 mode,
+                theme,
             } => {
                 let map = self.require(txn, &id)?;
                 let root = self.is_root(txn, &id);
-                if (frame.is_some() || page.is_some() || kind.is_some() || mode.is_some()) && !root
+                if (frame.is_some()
+                    || page.is_some()
+                    || kind.is_some()
+                    || mode.is_some()
+                    || theme.is_some())
+                    && !root
                 {
-                    bail!("`frame`, `page`, `kind` and `mode` only apply to root nodes");
+                    bail!("`frame`, `page`, `kind`, `mode` and `theme` only apply to root nodes");
+                }
+                match theme.as_deref() {
+                    Some("" | "default") => {
+                        map.remove(txn, "theme");
+                    }
+                    Some(slug) => {
+                        if !self.themes(txn).iter().any(|(theme, _)| theme == slug) {
+                            bail!(
+                                "No theme `{slug}`: create it first with set_tokens {{\"theme:{slug}\": \"Name\"}}"
+                            );
+                        }
+                        map.insert(txn, "theme", any(slug.to_string()));
+                    }
+                    None => {}
                 }
                 match mode.as_deref() {
                     Some("dark") => {
@@ -1234,9 +1306,43 @@ impl Document {
                         }
                         continue;
                     }
-                    let valid = name
+                    let (scoped, token) = match name.strip_prefix(THEME) {
+                        Some(rest) => match rest.split_once(':') {
+                            Some((slug, token)) => (Some(slug), Some(token)),
+                            None => (Some(rest), None),
+                        },
+                        None => (None, Some(name.as_str())),
+                    };
+                    if let Some(slug) = scoped {
+                        let slug_ok = !slug.is_empty()
+                            && slug.len() <= 32
+                            && slug != "default"
+                            && slug
+                                .chars()
+                                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+                        if !slug_ok {
+                            bail!(
+                                "Invalid theme `{slug}`: use a short lowercase id such as `theme:brand`"
+                            );
+                        }
+                    }
+                    let Some(token) = token else {
+                        let label_ok = value.is_null()
+                            || value.as_str().is_some_and(|label| {
+                                !label.trim().is_empty()
+                                    && label.len() <= 60
+                                    && !label.contains(['{', '}', ';', '<', '>', ':'])
+                            });
+                        if !label_ok {
+                            bail!(
+                                "Theme `{name}` needs a short display name (or null to remove it)"
+                            );
+                        }
+                        continue;
+                    };
+                    let valid = token
                         .strip_prefix("dark:")
-                        .unwrap_or(name)
+                        .unwrap_or(token)
                         .strip_prefix("--")
                         .is_some_and(|rest| {
                             rest.chars()
@@ -1503,7 +1609,31 @@ impl Document {
                     .join("\n")
             ),
         };
-        let theme = format!("{theme}{loaded}");
+        let themes = self.themes(&txn);
+        let named = match themes.is_empty() {
+            true => String::new(),
+            false => format!(
+                "\nThemes (a root with update {{theme}} uses its values instead of the defaults above): {}",
+                themes
+                    .iter()
+                    .map(|(slug, label)| {
+                        let values = self
+                            .theme_tokens(&txn, slug, false)
+                            .into_iter()
+                            .map(|(name, value)| format!("{name}: {value}"))
+                            .chain(
+                                self.theme_tokens(&txn, slug, true)
+                                    .into_iter()
+                                    .map(|(name, value)| format!("dark {name}: {value}")),
+                            )
+                            .collect::<Vec<_>>()
+                            .join("; ");
+                        format!("\n- {slug} \"{label}\": {values}")
+                    })
+                    .collect::<String>()
+            ),
+        };
+        let theme = format!("{theme}{named}{loaded}");
         let pages = self.pages(&txn);
         let outline = pages
             .iter()
@@ -1526,9 +1656,11 @@ impl Document {
                             ),
                             false => String::new(),
                         };
-                        let mode = match self.is_dark(&txn, id) {
-                            true => ", dark mode",
-                            false => "",
+                        let mode = match (self.is_dark(&txn, id), self.root_theme(&txn, id)) {
+                            (true, Some(slug)) => format!(", dark mode, theme {slug}"),
+                            (true, None) => ", dark mode".to_string(),
+                            (false, Some(slug)) => format!(", theme {slug}"),
+                            (false, None) => String::new(),
                         };
                         let props = Self::object(&map, &txn, "props")
                             .iter()
@@ -1617,7 +1749,7 @@ impl Document {
         let mut html = String::new();
         self.write_html(&txn, id, 0, false, None, usize::MAX, &mut html);
         Some(
-            serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": self.theme(&txn), "dark": self.is_dark(&txn, id) }),
+            serde_json::json!({ "width": frame.width, "height": frame.height, "html": html, "theme": self.theme(&txn), "class": self.root_class(&txn, id) }),
         )
     }
 
@@ -1630,10 +1762,20 @@ impl Document {
                 .join(" ")
         };
         let dark = self.dark_tokens(txn);
-        let overrides = match dark.is_empty() {
+        let mut overrides = match dark.is_empty() {
             true => String::new(),
             false => format!(" .dark {{ {} }}", declare(dark)),
         };
+        for (slug, _) in self.themes(txn) {
+            let base = self.theme_tokens(txn, &slug, false);
+            if !base.is_empty() {
+                overrides.push_str(&format!(" .theme-{slug} {{ {} }}", declare(base)));
+            }
+            let dark = self.theme_tokens(txn, &slug, true);
+            if !dark.is_empty() {
+                overrides.push_str(&format!(" .theme-{slug}.dark {{ {} }}", declare(dark)));
+            }
+        }
         let fonts = self.fonts(txn);
         let imports = match fonts.is_empty() {
             true => String::new(),
@@ -1734,7 +1876,7 @@ impl Document {
             next: neighbor(1),
             html,
             theme: self.theme(&txn),
-            dark: self.is_dark(&txn, id),
+            class: self.root_class(&txn, id),
         })
     }
 

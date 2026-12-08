@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ProjectIcon } from "@/components/project-icon";
 import type { ProjectMeta } from "@/lib/api";
 
-type Preview = { width: number; html: string; theme?: string; dark?: boolean };
+type Preview = { width: number; html: string; theme?: string; dark?: boolean; class?: string };
 
 type Card = { width: number; document: string };
 const cards = new Map<string, { updated: number; card: Card }>();
@@ -56,7 +56,7 @@ export function ProjectPreview({ project }: { project: ProjectMeta }) {
 						if (current !== generation) return;
 						const card = {
 							width: data.width,
-							document: `<!doctype html><html${data.dark ? ' class="dark"' : ""}><head><meta charset="utf-8"><style>${css.replace(/<\/style/gi, "<\\/style")}</style><style>html,body{margin:0;overflow:hidden}*,*::before,*::after{animation-play-state:paused!important}</style></head><body>${template.innerHTML}</body></html>`,
+							document: `<!doctype html><html class="${data.class ?? (data.dark ? "dark" : "")}"><head><meta charset="utf-8"><style>${css.replace(/<\/style/gi, "<\\/style")}</style><style>html,body{margin:0;overflow:hidden}*,*::before,*::after{animation-play-state:paused!important}</style></head><body>${template.innerHTML}</body></html>`,
 						};
 						cards.delete(project.path);
 						cards.set(project.path, { updated: project.updated, card });

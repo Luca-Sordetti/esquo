@@ -130,6 +130,7 @@ export type Op =
 			props?: Record<string, unknown>;
 			page?: string;
 			mode?: "light" | "dark";
+			theme?: string;
 	  }
 	| { op: "add_root"; kind: RootKind; name: string; frame?: Frame; page?: string; node: NodeInput }
 	| { op: "insert"; parent: string; index?: number; node: NodeInput }

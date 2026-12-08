@@ -427,7 +427,10 @@ fn render_page(
     };
     let page = format!(
         "<!doctype html><html{}><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>{}</title><script src=\"tailwind.js\"></script><script src=\"shaders.js\" defer></script><style type=\"text/tailwindcss\">{}</style><style>body{{margin:0}}#screen{{display:flex;flex-direction:column;min-height:100vh;background:#fff}}#screen>*{{flex:1 0 auto}}{layout}[data-link]{{cursor:pointer}}</style></head><body><div id=\"screen\">{html}</div>",
-        if rendered.dark { " class=\"dark\"" } else { "" },
+        match rendered.class.is_empty() {
+            true => String::new(),
+            false => format!(" class=\"{}\"", rendered.class),
+        },
         escape(&rendered.name),
         rendered.theme,
     );

@@ -23,6 +23,7 @@ export const TileContent = memo(function TileContent({
 	rootHeight,
 	kind,
 	dark,
+	theme,
 	signature,
 	css,
 	path,
@@ -38,6 +39,7 @@ export const TileContent = memo(function TileContent({
 	rootHeight: number;
 	kind?: string;
 	dark: boolean;
+	theme: string;
 	signature: string;
 	css: string | null;
 	path: string;
@@ -97,7 +99,9 @@ export const TileContent = memo(function TileContent({
 		root.style.setProperty("--screen-w", `${width}px`);
 		root.toggleAttribute("data-screen", isFixed({ kind }));
 		root.classList.toggle("dark", dark);
-	}, [mobile, width, kind, rootHeight, dark]);
+		for (const name of [...root.classList]) if (name.startsWith("theme-") && name !== theme) root.classList.remove(name);
+		if (theme) root.classList.add(theme);
+	}, [mobile, width, kind, rootHeight, dark, theme]);
 
 	useLayoutEffect(() => {
 		const host = ref.current;
@@ -152,7 +156,7 @@ export const TileContent = memo(function TileContent({
 		if (!onBackground) return;
 		const frame = requestAnimationFrame(syncBackground);
 		return () => cancelAnimationFrame(frame);
-	}, [signature, css, dark, onBackground]);
+	}, [signature, css, dark, theme, onBackground]);
 
 	return (
 		<div className="absolute inset-0" style={{ "--zoom": 1 } as CSSProperties}>

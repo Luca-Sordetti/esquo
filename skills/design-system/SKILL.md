@@ -44,6 +44,7 @@ Tokens live in the document as Tailwind theme variables, set with `{op:"set_toke
 - When tokens exist, style with token classes everywhere (components, screens, docs) instead of raw values (`bg-[#0B5CFF]`, `text-neutral-500`, `rounded-xl`). Raw values are only for one-off artwork.
 - Palette rules: one neutral ramp, one accent with base/hover/subtle steps, semantic success/warning/danger with a subtle tint each. Type: one scale, body 14 (app) or 16 (marketing), weights 400/500/600. One control radius, one container radius, `rounded-full` for avatars and pills only. Shadows for popovers and menus only.
 - Font tokens hold a full stack with a system fallback (`'Inter', ui-sans-serif, system-ui, sans-serif`).
+- Themes (a second brand, a seasonal or client variant of the same system): create one with `"theme:<id>": "Name"`, override only the tokens that change as `"theme:<id>:--color-primary"` (and `"theme:<id>:dark:--color-primary"` for its dark mode), then switch frames with `update {theme:"<id>"}`. Components and classes stay the same; never duplicate tokens under new names for a variant.
 
 ## Generating a design system from existing frames
 

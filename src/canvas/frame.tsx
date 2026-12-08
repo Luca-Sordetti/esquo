@@ -16,7 +16,7 @@ import { consistency } from "@/canvas/consistency";
 import { toVector } from "@/canvas/vector";
 import { freezeShaders, SHADER_STYLE } from "@/canvas/shaders";
 import { api, errorMessage, type Op } from "@/lib/api";
-import { type Override, pageOf, type PropDef, resolveProps, type Snapshot, snapshotOf, useStore } from "@/lib/store";
+import { type Override, pageOf, type PropDef, resolveProps, type Snapshot, snapshotOf, themeClass, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { cropDrag, startCrop } from "@/canvas/crop";
 import { t } from "@/lib/i18n";
@@ -347,6 +347,8 @@ export async function capture(
 		doc.documentElement.style.setProperty("--screen-h", `${viewport}px`);
 		doc.documentElement.toggleAttribute("data-screen", isFixed(root));
 		doc.documentElement.classList.toggle("dark", root.mode === "dark");
+		const named = themeClass(snapshot, root);
+		if (named) doc.documentElement.classList.add(named);
 		doc.documentElement.style.setProperty("--screen-w", `${frameWidth}px`);
 		const design = doc.getElementById("design");
 		if (design) design.textContent = await loadDesignCss(snapshot);
@@ -951,6 +953,7 @@ export const Frame = memo(function Frame({
 					rootHeight={frame.height}
 					kind={root.kind}
 					dark={root.mode === "dark"}
+					theme={themeClass(snapshot, root)}
 					signature={signature}
 					css={css}
 					path={project?.path ?? ""}
