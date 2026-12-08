@@ -1,3 +1,4 @@
+import { frameContent, localBounds } from "@/canvas/geometry";
 import { listen } from "@tauri-apps/api/event";
 import { memo, useEffect, useState } from "react";
 import { create } from "zustand";
@@ -96,7 +97,8 @@ export const PeerCursors = memo(function PeerCursors({ page, projectId }: { page
 						});
 						continue;
 					}
-					const rect = iframe?.contentDocument?.querySelector(`[data-id="${id}"]`)?.getBoundingClientRect();
+					const element = frameContent(owner)?.querySelector(`[data-id="${CSS.escape(id)}"]`);
+					const rect = element && localBounds(element);
 					if (rect)
 						next.push({
 							key: `${peer}:${id}`,

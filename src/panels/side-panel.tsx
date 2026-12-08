@@ -1,3 +1,4 @@
+import { frameContent } from "@/canvas/geometry";
 import { BookmarkPlusIcon, DownloadIcon } from "@/components/icons";
 import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
@@ -139,22 +140,30 @@ function ComputedStyles({ id, part, className, onChange }: { id: string; part: s
 	const [groups, setGroups] = useState<ReturnType<typeof computedRows>>([]);
 
 	useEffect(() => {
-		const doc = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${root}"]`)?.contentDocument;
-		if (!doc) return setGroups([]);
+		const wrapper = document.querySelector<HTMLElement>(`[data-frame="${CSS.escape(root)}"]`);
 		let frame = 0;
+		let observed: Node | null = null;
+		const observer = new MutationObserver(schedule);
 		const read = () => {
 			frame = 0;
-			const element = doc.querySelector<HTMLElement>(`[data-id="${id}"][data-node="${part ?? id}"]`);
+			const content = frameContent(root);
+			const element = content?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"][data-node="${CSS.escape(part ?? id)}"]`);
 			setGroups(element ? computedRows(element) : []);
+			if (observed === content && observed) return;
+			observer.disconnect();
+			observed = content ?? null;
+			if (wrapper) observer.observe(wrapper, { subtree: true, childList: true });
+			if (content) observer.observe(content, { subtree: true, childList: true, attributes: true, characterData: true });
 		};
-		read();
-		const observer = new MutationObserver(() => {
+		function schedule() {
 			if (!frame) frame = requestAnimationFrame(read);
-		});
-		observer.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+		}
+		read();
+		document.addEventListener("load", schedule, true);
 		return () => {
 			observer.disconnect();
 			cancelAnimationFrame(frame);
+			document.removeEventListener("load", schedule, true);
 		};
 	}, [root, id, part]);
 
@@ -272,7 +281,7 @@ function Inspector() {
 	const frameElement = () => {
 		let root = selected;
 		while (snapshot.nodes.get(root)?.parent) root = snapshot.nodes.get(root)?.parent ?? "";
-		const doc = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${root}"]`)?.contentDocument;
+		const doc = frameContent(root);
 		return doc?.querySelector<HTMLElement>(`[data-id="${selected}"][data-node="${part ?? selected}"]`) ?? null;
 	};
 

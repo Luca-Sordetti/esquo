@@ -6,7 +6,7 @@ use anyhow::{Result, anyhow, bail};
 use base64::Engine;
 use serde_json::{Value, json};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Manager, Webview, WebviewUrl, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager, Webview, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::oneshot;
 
 const SCRIPT: &str = include_str!("brand.js");
@@ -16,7 +16,7 @@ type Report = Result<Value, String>;
 #[derive(Default)]
 pub struct Brand(Mutex<HashMap<String, oneshot::Sender<Report>>>);
 
-pub fn plugin() -> TauriPlugin<Wry> {
+pub fn plugin() -> TauriPlugin<tauri::DynRuntime> {
     Builder::new("brand")
         .invoke_handler(tauri::generate_handler![report])
         .build()

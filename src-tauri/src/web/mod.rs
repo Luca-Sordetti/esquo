@@ -11,7 +11,6 @@ use tauri::plugin::{Builder, TauriPlugin};
 use tauri::webview::PageLoadEvent;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewBuilder, WebviewUrl,
-    Wry,
 };
 use tokio::sync::oneshot;
 
@@ -65,7 +64,7 @@ struct Imported {
     name: String,
 }
 
-pub fn plugin() -> TauriPlugin<Wry> {
+pub fn plugin() -> TauriPlugin<tauri::DynRuntime> {
     Builder::new("url-import")
         .invoke_handler(tauri::generate_handler![step, capture])
         .build()
@@ -134,9 +133,9 @@ pub fn open(
             );
         });
     window.add_child(
-        builder,
-        LogicalPosition::new(bounds.x, bounds.y),
-        LogicalSize::new(bounds.width, bounds.height),
+        builder
+            .position(LogicalPosition::new(bounds.x, bounds.y))
+            .size(LogicalSize::new(bounds.width, bounds.height)),
     )?;
     *app.state::<Browser>().0.lock().expect("browser poisoned") = Some(Session {
         label,

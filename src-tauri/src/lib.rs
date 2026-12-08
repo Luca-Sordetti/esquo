@@ -1770,7 +1770,7 @@ pub fn run() {
         ));
         default_hook(info);
     }));
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().runtime(tauri_runtime_cef::Cef::default());
     #[cfg(any(windows, target_os = "linux"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
         if let Some(window) = app.get_webview_window("main") {

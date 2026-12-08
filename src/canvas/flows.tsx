@@ -1,3 +1,4 @@
+import { frameContent, localBounds } from "@/canvas/geometry";
 import { memo, useEffect, useRef, useState } from "react";
 import { pageOf, useStore } from "@/lib/store";
 
@@ -33,12 +34,12 @@ export const FlowArrows = memo(function FlowArrows({ page }: { page: string }) {
 				const box = snapshot.nodes.get(root)?.frame;
 				if (!box || pageOf(snapshot, root) !== page) continue;
 				const shift = offset(root);
-				const doc = document.querySelector<HTMLIFrameElement>(`iframe[data-root="${root}"]`)?.contentDocument;
+				const doc = frameContent(root);
 				for (const element of doc?.querySelectorAll("[data-link]") ?? []) {
 					const target = element.getAttribute("data-link") ?? "";
 					const goal = snapshot.nodes.get(target)?.frame;
 					if (target === root || !goal || !snapshot.roots.includes(target) || pageOf(snapshot, target) !== page) continue;
-					const rect = element.getBoundingClientRect();
+					const rect = localBounds(element);
 					if (rect.width === 0 && rect.height === 0) continue;
 					const move = offset(target);
 					const left = goal.x + move.x;

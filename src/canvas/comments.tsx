@@ -1,3 +1,4 @@
+import { frameContent, localBounds } from "@/canvas/geometry";
 import type { JSONContent } from "@tiptap/react";
 import { listen } from "@tauri-apps/api/event";
 import { memo, useEffect, useState } from "react";
@@ -128,7 +129,8 @@ export const CommentPins = memo(function CommentPins({ page, projectId }: { page
 			for (const comment of pins) {
 				const wrapper = document.querySelector<HTMLElement>(comment.mobile ? `[data-mobile="${comment.root}"]` : `[data-frame="${comment.root}"]`);
 				if (!wrapper) continue;
-				const rect = wrapper.querySelector("iframe")?.contentDocument?.querySelector(`[data-id="${comment.node}"]`)?.getBoundingClientRect();
+				const element = frameContent(comment.root, comment.mobile)?.querySelector(`[data-id="${CSS.escape(comment.node)}"]`);
+				const rect = element && localBounds(element);
 				next[comment.id] = { x: wrapper.offsetLeft + (rect?.left ?? 0) + comment.dx, y: wrapper.offsetTop + (rect?.top ?? 0) + comment.dy };
 			}
 			setPoints(next);

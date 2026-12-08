@@ -2,17 +2,15 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { toSvg } from "html-to-image";
 import { BookmarkPlusIcon } from "@/components/icons";
 import { MoonIcon, SunIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
-import { memo, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
-import { bitmapLayer, measuredHeights } from "@/canvas/bitmaps";
+import { canvasWidth, isFixed, isResponsive, measuredHeights, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH } from "@/canvas/geometry";
 import { useComments } from "@/canvas/comments";
 import { LayoutGrid } from "@/canvas/grid";
 import { canvasCss, designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
-import { TileContent, thumbWidth } from "@/canvas/tile";
-import { Truncated } from "@/components/truncated";
+import { TileContent } from "@/canvas/tile";
 import { audit } from "@/canvas/audit";
 import { consistency } from "@/canvas/consistency";
 import { toVector } from "@/canvas/vector";
@@ -28,9 +26,7 @@ export type PanInput = { phase: "start" | "move" | "end"; x: number; y: number }
 
 const svgNamespace = "http://www.w3.org/2000/svg";
 
-export const MOBILE_WIDTH = 390;
-export const MOBILE_HEIGHT = 844;
-export const MOBILE_GAP = 80;
+export { canvasWidth, isFixed, isResponsive, MOBILE_GAP, MOBILE_HEIGHT, MOBILE_WIDTH } from "@/canvas/geometry";
 
 export const pointer: {
 	client: { x: number; y: number } | null;
@@ -38,18 +34,6 @@ export const pointer: {
 	toClient: ((worldX: number, worldY: number) => { x: number; y: number }) | null;
 	toWorld: ((clientX: number, clientY: number) => { x: number; y: number }) | null;
 } = { client: null, at: null, toClient: null, toWorld: null };
-
-export function isResponsive(node: { kind?: string; frame?: { width: number } } | undefined) {
-	return node?.kind === "screen" && (node.frame?.width ?? 0) >= 1024;
-}
-
-export function isFixed(node: { kind?: string } | undefined) {
-	return node?.kind === "screen" || node?.kind === "slide";
-}
-
-export function canvasWidth(node: { kind?: string; frame?: { width: number } } | undefined) {
-	return (node?.frame?.width ?? 0) + (isResponsive(node) ? MOBILE_GAP + MOBILE_WIDTH : 0);
-}
 
 const srcDoc = `<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;overflow:hidden}textarea{overflow:clip!important}[class*="overflow-auto"],[class*="overflow-scroll"]{overflow:clip!important}[class*="overflow-x-auto"],[class*="overflow-x-scroll"]{overflow-x:clip!important}[class*="overflow-y-auto"],[class*="overflow-y-scroll"]{overflow-y:clip!important}body{user-select:none;-webkit-user-select:none;cursor:default}[data-commenting],[data-commenting] *{cursor:crosshair!important}[data-selection-box]{position:fixed;pointer-events:none;z-index:2147483647;box-shadow:inset 0 0 0 var(--selection,2px) #3b82f6}.h-screen,.h-svh,.h-dvh,.h-lvh{height:var(--screen-h)}.min-h-screen,.min-h-svh,.min-h-dvh,.min-h-lvh{min-height:var(--screen-h)}.max-h-screen,.max-h-svh,.max-h-dvh,.max-h-lvh{max-height:var(--screen-h)}[data-screen] #root{display:flex;flex-direction:column;min-height:var(--screen-h)}[data-screen] #root>*{flex:1 0 auto}.w-screen{width:var(--screen-w)}.min-w-screen{min-width:var(--screen-w)}[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text;outline:var(--selection,2px) solid #3b82f6 !important;outline-offset:var(--selection,2px)}${SHADER_STYLE}</style><style id="design"></style></head><body><div id="root"></div></body></html>`;
 
@@ -581,39 +565,35 @@ export async function renderHtml(html: string, width: number, height: number) {
 	}
 }
 
-export const paintedFrames = new Set<string>();
-
 export const Frame = memo(function Frame({
 	id,
 	zoom,
 	onWheel,
 	onPan,
 	onMenu,
-	cover,
-	warm,
-	onPainted,
+	interactive,
+	onActivate,
 	mobile = false,
 }: {
 	id: string;
 	zoom: number;
-	cover: boolean;
-	warm: boolean;
+	interactive: boolean;
+	onActivate: (id: string) => void;
 	mobile?: boolean;
-	onPainted?: () => void;
 	onWheel: (input: WheelInput) => void;
 	onPan: (input: PanInput) => void;
 	onMenu: (point: { x: number; y: number }) => void;
 }) {
 	const ref = useRef<HTMLIFrameElement>(null);
-	const [ready, setReady] = useState(0);
-	const [bitmapUnderlay] = useState(() => !cover && bitmapLayer.has(id, mobile));
-	const [painted, setPainted] = useState(() => !cover && !bitmapLayer.has(id, mobile));
-	const [contentHeight, setContentHeight] = useState(() => measuredHeights.get(`${id}:${mobile ? "m" : "d"}`) ?? 0);
+	const [ready, setReady] = useState<Document | null>(null);
+	const [painted, setPainted] = useState<Document | null>(null);
+	const showEditor = interactive && painted !== null && painted === ref.current?.contentDocument;
+	const project = useStore((state) => state.project);
+	const frameKey = `${id}:${mobile ? "m" : "d"}`;
+	const [contentHeight, setContentHeight] = useState(() => measuredHeights(project?.id ?? "").get(frameKey) ?? 0);
 	const [background, setBackground] = useState("");
 	const snapshot = useStore((state) => state.snapshot);
 	const assetVersions = useStore((state) => state.assetVersions);
-	const project = useStore((state) => state.project);
-	const dataDir = useStore((state) => state.dataDir);
 	const select = useStore((state) => state.select);
 	const setSignalDraft = useStore((state) => state.setSignalDraft);
 	const wheel = useRef(onWheel);
@@ -622,15 +602,10 @@ export const Frame = memo(function Frame({
 	pan.current = onPan;
 	const menu = useRef(onMenu);
 	menu.current = onMenu;
-	const notifyPainted = useRef(onPainted);
-	notifyPainted.current = onPainted;
-	const frameKey = `${id}:${mobile ? "m" : "d"}`;
-	useEffect(
-		() => () => {
-			paintedFrames.delete(frameKey);
-		},
-		[frameKey],
-	);
+	const activation = useRef(onActivate);
+	activation.current = onActivate;
+	const previewClick = useRef<{ owner: string; node: string | null; at: number; x: number; y: number } | null>(null);
+	const pendingEdit = useRef<{ owner: string; node: string } | null>(null);
 	const typing = useRef(false);
 	const origin = useRef({ left: 0, top: 0 });
 	const root = snapshot.nodes.get(id);
@@ -651,25 +626,31 @@ export const Frame = memo(function Frame({
 	const hasSelection = markKey !== "#";
 
 	useEffect(() => {
-		const doc = ref.current?.contentDocument;
-		const view = ref.current?.contentWindow as (Window & typeof globalThis) | null;
-		if (!ready || !doc || !view) return;
-		const observer = new view.ResizeObserver(() => {
-			const next = doc.getElementById("root")?.offsetHeight ?? 0;
-			if (next > 0) setContentHeight((current) => (current === next ? current : next));
-		});
-		observer.observe(doc.body);
-		return () => observer.disconnect();
-	}, [ready]);
+		if (!interactive) {
+			setReady(null);
+			setPainted(null);
+			pendingEdit.current = null;
+			typing.current = false;
+		}
+	}, [interactive]);
 
-	useEffect(() => {
-		ref.current?.contentDocument?.documentElement?.toggleAttribute("data-commenting", commenting);
+	useLayoutEffect(() => {
+		const mount = ready?.getElementById("root");
+		if (!interactive || !mount) return;
+		const observer = new ResizeObserver(() => {
+			const measured = mount.offsetHeight;
+			if (measured > 0) setContentHeight(measured);
+		});
+		observer.observe(mount);
+		return () => observer.disconnect();
+	}, [ready, interactive]);
+
+	useLayoutEffect(() => {
+		ready?.documentElement.toggleAttribute("data-commenting", commenting);
 	}, [ready, commenting]);
 
-	useEffect(() => {
-		const html = ref.current?.contentDocument?.documentElement;
-		if (!ready || !html || !hasSelection) return;
-		html.style.setProperty("--selection", `${2 / zoom}px`);
+	useLayoutEffect(() => {
+		if (hasSelection) ready?.documentElement.style.setProperty("--selection", `${2 / zoom}px`);
 	}, [ready, zoom, hasSelection]);
 
 	const syncBackground = () => {
@@ -680,7 +661,7 @@ export const Frame = memo(function Frame({
 		setBackground((current) => (current === next ? current : next));
 	};
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const html = ref.current?.contentDocument?.documentElement;
 		if (!ready || !html || !root?.frame) return;
 		let screenHeight = isFixed(root) ? root.frame.height : 900;
@@ -694,7 +675,7 @@ export const Frame = memo(function Frame({
 	useDesignCss((state) => state.version);
 	const css = designCss(snapshot);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const design = ref.current?.contentDocument?.getElementById("design");
 		if (ready && design && css !== null) {
 			const next = canvasCss(css);
@@ -702,28 +683,97 @@ export const Frame = memo(function Frame({
 		}
 	}, [ready, css]);
 
-	const signature = `${content.text}#${markKey}`;
+	const signature = content.text;
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const frame = ref.current;
 		const doc = frame?.contentDocument;
 		if (!ready || !frame || !doc) return;
 		return attachShaders(doc, frame);
 	}, [ready]);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const doc = ref.current?.contentDocument;
 		const mount = doc?.getElementById("root");
 		if (!ready || !doc || !mount || typing.current || css === null) return;
-		const { selected, selection, part } = useStore.getState();
-		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", versions: assetVersions, svg: false, depth: 0 });
-		if (element) for (const image of element.querySelectorAll("img")) image.loading = "eager";
+		const element = build(doc, id, {
+			snapshot,
+			selected: null,
+			selection: [],
+			part: null,
+			assets: project?.path ?? "",
+			versions: assetVersions,
+			svg: false,
+			depth: 0,
+		});
+		if (element) {
+			const loaded = new Map<string, HTMLImageElement[]>();
+			for (const image of mount.querySelectorAll("img")) {
+				if (!image.complete || image.naturalWidth === 0) continue;
+				const same = loaded.get(image.src);
+				if (same) same.push(image);
+				else loaded.set(image.src, [image]);
+			}
+			for (const image of element.querySelectorAll("img")) {
+				image.loading = "eager";
+				const kept = loaded.get(image.src)?.pop();
+				if (!kept) continue;
+				for (const name of kept.getAttributeNames()) if (!image.hasAttribute(name)) kept.removeAttribute(name);
+				for (const name of image.getAttributeNames()) {
+					const value = image.getAttribute(name) ?? "";
+					if (kept.getAttribute(name) !== value) kept.setAttribute(name, value);
+				}
+				image.replaceWith(kept);
+			}
+		}
 		mount.replaceChildren(...(element ? [element] : []));
-		const boxes = [...doc.querySelectorAll<HTMLElement>("[data-selected]")].map((target) => {
-			const box = doc.createElement("div");
+		syncBackground();
+		let cancelled = false;
+		let paintFrame = 0;
+		const reveal = () => {
+			if (cancelled) return;
+			paintFrame = requestAnimationFrame(() => {
+				setPainted(doc);
+				const edit = pendingEdit.current;
+				if (edit) {
+					pendingEdit.current = null;
+					requestAnimationFrame(() =>
+						doc
+							.querySelector(`[data-id="${CSS.escape(edit.owner)}"][data-node="${CSS.escape(edit.node)}"]`)
+							?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+					);
+				}
+			});
+		};
+		if (painted !== doc) {
+			const images = Array.from(doc.images).filter((image) => image.hasAttribute("src"));
+			const decoded = Promise.all(images.map((image) => image.decode().catch(() => undefined)));
+			decoded.then(reveal);
+			var fallback = window.setTimeout(reveal, 500);
+		}
+		return () => {
+			cancelled = true;
+			cancelAnimationFrame(paintFrame);
+			clearTimeout(fallback);
+		};
+	}, [ready, signature, id, project?.path, css === null]);
+
+	useLayoutEffect(() => {
+		const mount = ready?.getElementById("root");
+		if (!mount || !ready || !hasSelection) return;
+		const { selection, selected, part } = useStore.getState();
+		const boxes = selection.flatMap((owner) => {
+			if (!content.ids.has(owner)) return [];
+			const instancePart = selected === owner ? part : null;
+			let selector = `[data-id="${CSS.escape(owner)}"]`;
+			if (instancePart) selector += `[data-node="${CSS.escape(instancePart)}"]`;
+			const target = mount.querySelector(selector);
+			if (!target || (target === mount.firstElementChild && owner === id)) return [];
+			target.setAttribute("data-selected", "");
+			const box = ready.createElement("div");
 			box.setAttribute("data-selection-box", "");
-			doc.body.append(box);
-			return { target, box };
+			ready.body.append(box);
+			return [{ target, box }];
 		});
 		const place = () => {
 			for (const { target, box } of boxes) {
@@ -735,50 +785,14 @@ export const Frame = memo(function Frame({
 		const observer = new ResizeObserver(place);
 		if (boxes.length > 0) observer.observe(mount);
 		for (const { target } of boxes) observer.observe(target);
-		let cancelled = false;
-		let frame = 0;
-		const finish = () => {
-			if (cancelled) return;
-			frame = requestAnimationFrame(() => {
-				if (cancelled) return;
-				paintedFrames.add(frameKey);
-				flushSync(() => {
-					syncBackground();
-					setPainted(true);
-				});
-				notifyPainted.current?.();
-			});
-		};
-		const imgs = painted ? [] : [...mount.querySelectorAll("img")].filter((img) => img.getAttribute("src"));
-		if (imgs.length === 0) {
-			finish();
-		} else {
-			const wait = Promise.all(
-				imgs.map((img) =>
-					img.complete
-						? img.decode().catch(() => undefined)
-						: new Promise<void>((resolve) => {
-								const done = () => {
-									img.removeEventListener("load", done);
-									img.removeEventListener("error", done);
-									img.decode()
-										.catch(() => undefined)
-										.finally(resolve);
-								};
-								img.addEventListener("load", done, { once: true });
-								img.addEventListener("error", done, { once: true });
-							}),
-				),
-			);
-			Promise.race([wait, new Promise((resolve) => setTimeout(resolve, 600))]).then(finish);
-		}
 		return () => {
-			cancelled = true;
-			cancelAnimationFrame(frame);
 			observer.disconnect();
-			for (const { box } of boxes) box.remove();
+			for (const { target, box } of boxes) {
+				target.removeAttribute("data-selected");
+				box.remove();
+			}
 		};
-	}, [ready, signature, id, dataDir, project?.path, css === null]);
+	}, [ready, signature, markKey, id, css === null]);
 
 	function handleLoad() {
 		const frame = ref.current;
@@ -791,6 +805,15 @@ export const Frame = memo(function Frame({
 			return { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale };
 		};
 		doc.addEventListener("click", (event) => {
+			const previous = previewClick.current;
+			if (
+				previous &&
+				performance.now() - previous.at < 450 &&
+				previous.node === (event.target as Element).closest("[data-node]")?.getAttribute("data-node")
+			) {
+				previewClick.current = null;
+				(event.target as Element).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+			}
 			event.preventDefault();
 			const target = (event.target as Element).closest("[data-id]");
 			const owner = target?.getAttribute("data-id") ?? id;
@@ -923,7 +946,7 @@ export const Frame = memo(function Frame({
 				if (forwarded.defaultPrevented) event.preventDefault();
 			});
 		}
-		setReady((loads) => loads + 1);
+		setReady(doc);
 	}
 
 	let shown = isFixed(root) ? (root?.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
@@ -932,9 +955,9 @@ export const Frame = memo(function Frame({
 	const measured = contentHeight > 0 || (!mobile && isFixed(root));
 	useEffect(() => {
 		if (!measured || shown <= 0) return;
-		bitmapLayer.reportHeight(id, mobile, shown);
-		if (project) api.reportHeight(project.id, mobile ? `${id}:mobile` : id, shown).catch(() => undefined);
-	}, [project, id, shown, mobile, measured]);
+		measuredHeights(project?.id ?? "").set(frameKey, shown);
+		if (interactive && project) api.reportHeight(project.id, mobile ? `${id}:mobile` : id, shown).catch(() => undefined);
+	}, [project, id, frameKey, shown, mobile, measured, interactive]);
 
 	if (!root?.frame) return null;
 
@@ -947,10 +970,8 @@ export const Frame = memo(function Frame({
 	if (component) height = contentHeight || root.frame.height || 80;
 	if (mobile) height = shown;
 	const width = mobile ? MOBILE_WIDTH : frame.width;
-	let ringColor = component ? "transparent" : "var(--frame-edge)";
-	if (picked) ringColor = "var(--primary)";
-	if (agent) ringColor = agent.css;
-	const ringWidth = `calc(${picked || agent ? 2 : 1}px / var(--zoom))`;
+	const ringColor = agent?.css ?? (picked ? "var(--primary)" : undefined);
+	const paintSize = "calc(100% - min(2%, 2 * var(--canvas-pixel, 1px) / var(--zoom)))";
 	const left = frame.x + (mobile ? frame.width + MOBILE_GAP : 0) + (shift?.x ?? 0);
 	const top = frame.y + (shift?.y ?? 0);
 	origin.current.left = left;
@@ -971,9 +992,8 @@ export const Frame = memo(function Frame({
 		<div
 			data-frame={mobile ? undefined : id}
 			data-mobile={mobile ? id : undefined}
-			data-warm={warm ? "" : undefined}
 			className={cn("group/frame absolute", shift && "z-10")}
-			style={{ left, top, width, height }}
+			style={{ left, top, width, height, boxShadow: ringColor ? `0 0 0 calc(2px / var(--zoom)) ${ringColor}` : undefined }}
 		>
 			<div
 				className={cn("absolute bottom-full left-0 flex min-h-6 origin-bottom-left items-center gap-1 pb-1", zoom < 0.15 && !cursor && "hidden")}
@@ -981,10 +1001,11 @@ export const Frame = memo(function Frame({
 			>
 				<button
 					type="button"
+					title={mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
 					onPointerDown={(event) => startMove(event, id, zoom)}
 					className={cn("cursor-grab truncate text-xs text-muted-foreground hover:text-foreground active:cursor-grabbing", picked && "text-primary")}
 				>
-					<Truncated text={mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id} className="block" />
+					{mobile ? t("{name} · Mobile", { name: root.name || id }) : root.name || root.kind || id}
 				</button>
 				{cursor && agent && (
 					<span
@@ -995,7 +1016,7 @@ export const Frame = memo(function Frame({
 						{cursor.action === "editing" ? t("{agent} is editing", { agent: cursor.label }) : t("{agent} is reading", { agent: cursor.label })}
 					</span>
 				)}
-				<div className="pointer-events-none ml-auto hidden items-center text-transparent transition-colors group-hover/frame:pointer-events-auto group-hover/frame:flex group-hover/frame:text-muted-foreground [&_button]:text-inherit [&_button:hover]:text-foreground">
+				<div className="pointer-events-none -my-0.5 ml-auto hidden items-center text-transparent transition-colors group-hover/frame:pointer-events-auto group-hover/frame:flex group-hover/frame:text-muted-foreground [&_button]:text-inherit [&_button:hover]:text-foreground">
 					{!mobile && (root.mode === "dark" || Object.keys(snapshot.darkTokens).length > 0 || signature.includes("dark:")) && (
 						<Button
 							variant="ghost"
@@ -1027,25 +1048,68 @@ export const Frame = memo(function Frame({
 				</div>
 			</div>
 			<div
-				className={cn("relative overflow-clip", !painted && !bitmapUnderlay && !component && !background && "bg-white")}
+				onClick={(event) => {
+					if (showEditor) return;
+					const target = event.nativeEvent.composedPath().find((el): el is Element => el instanceof Element && el.hasAttribute("data-id"));
+					const owner = target?.getAttribute("data-id") ?? id,
+						node = target?.getAttribute("data-node") ?? owner;
+					event.preventDefault();
+					if (useComments.getState().active) {
+						const box = (target ?? event.currentTarget).getBoundingClientRect(),
+							scale = event.currentTarget.getBoundingClientRect().width / width;
+						useComments.setState({
+							draft: { root: id, node: owner, mobile, dx: (event.clientX - box.left) / scale, dy: (event.clientY - box.top) / scale },
+							open: null,
+						});
+					} else {
+						const last = previewClick.current;
+						if (last?.node === node && performance.now() - last.at < 450) pendingEdit.current = { owner, node };
+						previewClick.current = { owner, node, at: performance.now(), x: event.clientX, y: event.clientY };
+						select(owner, node === owner ? null : node, event.shiftKey || event.metaKey);
+					}
+					activation.current(id);
+				}}
+				onContextMenu={(event) => {
+					if (showEditor) return;
+					const target = event.nativeEvent.composedPath().find((el): el is Element => el instanceof Element && el.hasAttribute("data-id"));
+					const owner = target?.getAttribute("data-id") ?? id;
+					if (!useStore.getState().selection.includes(owner)) select(owner);
+					activation.current(id);
+				}}
+				className={cn("relative overflow-clip", !component && !background && "bg-white")}
 				style={{
 					width,
 					height,
-					background: !painted && !bitmapUnderlay ? background || undefined : undefined,
-					boxShadow: `0 0 0 ${ringWidth} ${ringColor}`,
+					background: background || undefined,
+					mask: component ? undefined : `linear-gradient(black, black) center / ${paintSize} ${paintSize} no-repeat`,
 				}}
 			>
-				<iframe
-					ref={ref}
-					title={root.name ?? id}
-					data-root={mobile ? undefined : id}
-					srcDoc={srcDoc}
-					onLoad={handleLoad}
-					scrolling="no"
-					className={cn("absolute top-0 left-0 block", !component && !background && "bg-white", !painted && bitmapUnderlay && "opacity-0")}
-					style={{ width, height }}
-				/>
-				{!painted && !bitmapUnderlay && <TileContent id={id} mobile={mobile} width={width} thumb={thumbWidth(width, zoom)} />}
+				{interactive && (
+					<iframe
+						ref={ref}
+						title={root.name ?? id}
+						data-root={mobile ? undefined : id}
+						srcDoc={srcDoc}
+						onLoad={handleLoad}
+						scrolling="no"
+						className={cn("absolute top-0 left-0 block", !component && !background && "bg-white", !showEditor && "invisible")}
+						style={{ width, height }}
+					/>
+				)}
+				{!showEditor && (
+					<TileContent
+						id={id}
+						mobile={mobile}
+						width={width}
+						rootHeight={frame.height}
+						kind={root.kind}
+						dark={root.mode === "dark"}
+						signature={signature}
+						css={css}
+						path={project?.path ?? ""}
+						onHeight={setContentHeight}
+					/>
+				)}
 				<LayoutGrid id={id} kind={root.kind} width={width} />
 			</div>
 		</div>

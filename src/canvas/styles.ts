@@ -48,6 +48,10 @@ function compiler(input: string) {
 	return pending;
 }
 
+export async function previewCss(theme: string, classes: Set<string>) {
+	return (await compiler(theme)).build([...classes]);
+}
+
 function candidates(snapshot: Snapshot, entry: Compiler) {
 	const fresh: string[] = [];
 	const add = (value: string | undefined) => {

@@ -1,3 +1,4 @@
+import { frameContent, localBounds } from "@/canvas/geometry";
 import { DownloadIcon, EyeIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
 import {
 	CheckIcon,
@@ -55,13 +56,12 @@ import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/c
 import { Redlines } from "@/canvas/redlines";
 import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { ImageIcon } from "@/components/icons";
-import { bitmapLayer, measuredHeights } from "@/canvas/bitmaps";
+import { CanvasGeometry, measuredHeights } from "@/canvas/geometry";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
 import { CropBar, croppable, startCrop } from "@/canvas/crop";
 import { photoOf, SPRITE_MAX, spriteLayer } from "@/canvas/sprites";
-import { designCss, useDesignCss } from "@/canvas/styles";
-import { Tile } from "@/canvas/tile";
-import { canvasWidth, Frame, isFixed, isResponsive, type PanInput, paintedFrames, startMove, type WheelInput, pointer } from "@/canvas/frame";
+
+import { Frame, isFixed, isResponsive, type PanInput, type WheelInput, pointer } from "@/canvas/frame";
 import { agentColors, isRunning } from "@/agent/chat";
 import { Button } from "@/components/ui/button";
 import {
@@ -123,10 +123,8 @@ const AgentCursors = memo(function AgentCursors({ page }: { page: string }) {
 			for (const [id, cursor] of Object.entries(cursors)) {
 				const root = snapshot.nodes.get(cursor.root)?.frame;
 				if (!root || pageOf(snapshot, cursor.root) !== page) continue;
-				const element = document
-					.querySelector<HTMLIFrameElement>(`iframe[data-root="${cursor.root}"]`)
-					?.contentDocument?.querySelector(`[data-id="${cursor.node}"]`);
-				const rect = element?.getBoundingClientRect();
+				const element = frameContent(cursor.root)?.querySelector(`[data-id="${CSS.escape(cursor.node)}"]`);
+				const rect = element && localBounds(element);
 				next[id] = rect
 					? {
 							x: root.x + rect.left + Math.min(rect.width, 320) * 0.5,
@@ -158,40 +156,25 @@ const AgentCursors = memo(function AgentCursors({ page }: { page: string }) {
 	});
 });
 
-const LIVE_ZOOM = 0.15;
-const LOD_ZOOM = 0.2;
-const LIVE_LIMIT = 12;
-
 export function Canvas() {
 	const ref = useRef<HTMLDivElement>(null);
 	const projectId = useStore((state) => state.project?.id ?? "");
 	const restored = useRef(views.has(projectId));
 	const view = useRef<View>(views.get(projectId) ?? { x: 80, y: 80, zoom: 0.5 });
 	const world = useRef<HTMLDivElement>(null);
-	const framesRef = useRef<HTMLDivElement>(null);
+
 	const spriteCanvasRef = useRef<HTMLCanvasElement>(null);
-	const bitmapCanvasRef = useRef<HTMLCanvasElement>(null);
+
 	const gridRef = useRef<HTMLDivElement>(null);
 	const boardsRef = useRef<HTMLDivElement>(null);
 	const percent = useRef<HTMLSpanElement>(null);
-	const [settled, setSettled] = useState(view.current);
+	const [detailZoom, setDetailZoom] = useState(view.current.zoom);
 	const settling = useRef(0);
-	const interacting = useRef(false);
-	const needSharpen = useRef(false);
-	const painted = useRef({ zoom: NaN, percent: -1, grid: NaN, cssZoom: NaN });
 	const canvasRect = useRef({ left: 0, top: 0, width: 0, height: 0 });
-	const zoomed = useRef(0);
-	const slow = useRef(0);
-	const heavy = useRef(0);
-	const [size, setSize] = useState({ width: 0, height: 0 });
-	const [live, setLive] = useState<Set<string>>(new Set());
-	const [shown, setShown] = useState<Set<string>>(new Set());
-	const mountedSetRef = useRef<Set<string>>(new Set());
-	const liveSetRef = useRef<Set<string>>(new Set());
-	liveSetRef.current = live;
-	const mountedBoxes = useRef<{ x: number; y: number; width: number; height: number; count: number }[]>([]);
-	const designBoxes = useRef<{ id: string; mobile: boolean; key: string; x: number; y: number; width: number; height: number }[]>([]);
-	const designFrameCount = useRef(0);
+	const [mounted, setMounted] = useState<string[]>([]);
+	const [active, setActive] = useState("");
+	const refresh = useRef<() => void>(() => {});
+	const heights = measuredHeights(projectId);
 	const snapshot = useStore((state) => state.snapshot);
 	const selection = useStore((state) => state.selection);
 	const select = useStore((state) => state.select);
@@ -217,7 +200,7 @@ export function Canvas() {
 				x: frame.x,
 				y: frame.y,
 				right: frame.x + frame.width,
-				bottom: frame.y + Math.max(frame.height, measuredHeights.get(`${id}:d`) ?? 0, 40),
+				bottom: frame.y + Math.max(frame.height, heights.get(`${id}:d`) ?? 0, 40),
 			};
 			for (let index = groups.length - 1; index >= 0; index--) {
 				const group = groups[index];
@@ -238,8 +221,9 @@ export function Canvas() {
 	const currentPage = snapshot.pages.find((item) => item.id === page) ?? snapshot.pages[0];
 	const setPage = useStore((state) => state.setPage);
 	const drag = useRef<{ x: number; y: number } | null>(null);
-	const easing = useRef({ pending: 0, x: 0, y: 0, frame: 0 });
-	const panQueue = useRef({ dx: 0, dy: 0, frame: 0 });
+	const navigation = useRef(0);
+	const pending = useRef<View | null>(null);
+	const inputFrame = useRef(0);
 	const [panning, setPanning] = useState(false);
 	const [space, setSpace] = useState(false);
 	const [marquee, setMarquee] = useState<{ x: number; y: number; toX: number; toY: number; additive: boolean } | null>(null);
@@ -359,445 +343,171 @@ export function Canvas() {
 		[projectId],
 	);
 
-	const lodThreshold = () => (designFrameCount.current >= 24 ? 0.26 : designFrameCount.current >= 8 ? LOD_ZOOM : designFrameCount.current >= 6 ? 0.14 : 0);
-	const isLod = (zoom: number) => {
-		const threshold = lodThreshold();
-		return threshold > 0 && zoom < threshold;
-	};
-
-	const overviewRef = useRef(false);
-	const needsBitmapUnderlay = (state: View) => {
-		if (designBoxes.current.length === 0) return false;
-		if (overviewRef.current) return true;
-		const { width, height } = canvasRect.current;
-		if (width === 0 || height === 0) return true;
-		const mountedSet = mountedSetRef.current;
-		const liveSet = liveSetRef.current;
-		for (const box of designBoxes.current) {
-			const h = Math.max(box.height, measuredHeights.get(box.key) ?? 0);
-			const left = box.x * state.zoom + state.x;
-			const top = box.y * state.zoom + state.y;
-			if (left < width && left + box.width * state.zoom > 0 && top < height && top + h * state.zoom > 0) {
-				if (!mountedSet.has(box.id) || (liveSet.has(box.id) && !paintedFrames.has(box.key))) return true;
+	const geometry = useMemo(() => new CanvasGeometry(snapshot, roots, heights), [snapshot, roots, heights]);
+	const assets = useStore((state) => state.assetVersions);
+	const ghost = useStore((state) => state.ghost);
+	const moving = useStore((state) => state.moving);
+	const { photos, photoIds, htmlGeometry, largestPhoto, order } = useMemo(() => {
+		const photos: string[] = [],
+			html: string[] = [],
+			order = new Map<string, number>();
+		let largestPhoto = 0;
+		for (const [index, id] of roots.entries()) {
+			order.set(id, index);
+			if (!photoOf(snapshot, id)) {
+				html.push(id);
+				continue;
 			}
+			photos.push(id);
+			const box = geometry.bounds(id);
+			if (box) largestPhoto = Math.max(largestPhoto, box.width, box.height);
 		}
-		return false;
-	};
-
-	const syncBitmapLayer = (state: View) => {
-		if (isLod(state.zoom)) overviewRef.current = true;
-		else if (!interacting.current) overviewRef.current = false;
-		framesRef.current?.toggleAttribute("data-lod", overviewRef.current);
-		if (bitmapCanvasRef.current) bitmapLayer.attach(bitmapCanvasRef.current);
-		bitmapLayer.setActive(needsBitmapUnderlay(state), state, overviewRef.current);
-	};
-
-	const paint = (next: View) => {
-		const ratio = devicePixelRatio;
-		const last = painted.current;
-		const worldEl = world.current;
-		if (worldEl) {
-			worldEl.style.transform = `translate(${Math.round(next.x * ratio) / ratio}px, ${Math.round(next.y * ratio) / ratio}px) scale(${next.zoom})`;
-			if (boardsRef.current) {
-				boardsRef.current.style.transform = worldEl.style.transform;
-				boardsRef.current.style.setProperty("--zoom", String(next.zoom));
+		return { photos, photoIds: new Set(photos), largestPhoto, order, htmlGeometry: photos.length ? new CanvasGeometry(snapshot, html, heights) : geometry };
+	}, [geometry, snapshot, roots, heights]);
+	const primary = selection.at(-1);
+	let editing = primary;
+	while (editing && snapshot.nodes.get(editing)?.parent) editing = snapshot.nodes.get(editing)?.parent;
+	const lastQuery = useRef<View | null>(null);
+	const lastPaint = useRef({ zoom: NaN, percent: -1 });
+	const mountFrame = useRef(0);
+	const mountedRef = useRef<string[]>([]);
+	refresh.current = () => {
+		const camera = view.current,
+			{ width, height } = canvasRect.current;
+		const index = largestPhoto * camera.zoom * devicePixelRatio > SPRITE_MAX ? geometry : htmlGeometry;
+		const near = index.query(camera, width, height, 0.35);
+		const ids = near.filter((id) => {
+			if (!photoIds.has(id) || id === editing || id === active) return true;
+			const box = geometry.bounds(id);
+			return !!box && Math.max(box.width, box.height) * camera.zoom * devicePixelRatio > SPRITE_MAX;
+		});
+		for (const id of [editing, active]) if (id && rootSet.has(id) && !ids.includes(id)) ids.push(id);
+		if (photos.length && ids.length) {
+			const html = new Set(ids);
+			for (const id of html) {
+				for (const box of [geometry.bounds(id), geometry.bounds(id, true)]) {
+					if (!box) continue;
+					for (const other of geometry.intersect(box.x + 0.001, box.y + 0.001, box.x + box.width - 0.001, box.y + box.height - 0.001)) {
+						if (photoIds.has(other) && order.get(other)! > order.get(id)!) html.add(other);
+					}
+				}
 			}
-			if (next.zoom !== last.cssZoom && !("zooming" in worldEl.dataset)) {
-				worldEl.style.setProperty("--zoom", String(next.zoom));
-				last.cssZoom = next.zoom;
+			ids.splice(0, ids.length, ...[...html].sort((a, b) => order.get(a)! - order.get(b)!));
+		}
+		const old = mountedRef.current;
+		const keep = new Set(old),
+			visible = new Set(index.query(camera, width, height));
+		const missing = ids.filter((id) => !keep.has(id)).sort((a, b) => Number(visible.has(b)) - Number(visible.has(a)));
+		for (const id of missing.slice(0, 2)) keep.add(id);
+		if (editing) keep.add(editing);
+		if (active) keep.add(active);
+		if (missing.length > 2 && !mountFrame.current)
+			mountFrame.current = requestAnimationFrame(() => {
+				mountFrame.current = 0;
+				refresh.current();
+			});
+		const next = ids.filter((id) => keep.has(id));
+		if (old.length === next.length && next.every((id, i) => old[i] === id)) return;
+		mountedRef.current = next;
+		setMounted(next);
+	};
+	function paint(next: View) {
+		const transform = `translate(${next.x}px, ${next.y}px) scale(${next.zoom})`;
+		for (const el of [world.current, boardsRef.current])
+			if (el) {
+				el.style.transform = transform;
+				if (lastPaint.current.zoom !== next.zoom) el.style.setProperty("--zoom", String(next.zoom));
 			}
-		}
-		if (spriteCanvasRef.current) spriteLayer.attach(spriteCanvasRef.current);
-		spriteLayer.paint(next);
-		syncBitmapLayer(next);
-		const pct = Math.round(next.zoom * 100);
-		if (percent.current && pct !== last.percent) {
-			percent.current.textContent = `${pct}%`;
-			last.percent = pct;
-		}
-		const gridEl = gridRef.current;
-		if (gridEl) {
+		const grid = gridRef.current;
+		if (grid) {
 			const spacing = 24 * next.zoom * 4 ** Math.max(0, Math.ceil(Math.log(0.5 / next.zoom) / Math.log(4)));
-			const zooming = worldEl !== null && "zooming" in worldEl.dataset;
-			if (!zooming && spacing !== last.grid) {
-				gridEl.style.backgroundSize = `${spacing}px ${spacing}px`;
-				last.grid = spacing;
-			}
-			const tile = Number.isFinite(last.grid) && last.grid > 0 ? last.grid : spacing;
-			const tx = (((next.x + 128) % tile) + tile) % tile;
-			const ty = (((next.y + 128) % tile) + tile) % tile;
-			gridEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+			if (lastPaint.current.zoom !== next.zoom) grid.style.backgroundSize = `${spacing}px ${spacing}px`;
+			grid.style.transform = `translate(${(((next.x + 128) % spacing) + spacing) % spacing}px,${(((next.y + 128) % spacing) + spacing) % spacing}px)`;
 		}
-		last.zoom = next.zoom;
-	};
-
-	const queueSharpen = useRef(() => {});
-
-	const visibleFrames = (state: View) => {
-		const { width, height } = canvasRect.current;
-		if (width === 0 || height === 0) return 0;
-		let total = 0;
-		for (const box of mountedBoxes.current) {
-			const left = box.x * state.zoom + state.x;
-			const top = box.y * state.zoom + state.y;
-			if (left < width && left + box.width * state.zoom > 0 && top < height && top + box.height * state.zoom > 0) total += box.count;
-		}
-		return total;
-	};
-
-	function setView(change: View | ((current: View) => View)) {
-		const next = typeof change === "function" ? change(view.current) : change;
-		if (next === view.current) return;
-		const worldEl = world.current;
-		if (worldEl && next.zoom !== view.current.zoom) {
-			const visible = visibleFrames(next);
-			const now = performance.now();
-			const gap = now - zoomed.current;
-			zoomed.current = now;
-			slow.current = gap > 22 && gap < 200 ? slow.current + 1 : 0;
-			if (slow.current >= 2 && next.zoom <= 0.6) heavy.current = 0.6;
-			if (visible >= 1 && next.zoom <= 0.6 && (overviewRef.current || next.zoom <= heavy.current)) worldEl.dataset.zooming = "";
-			else if ((visible < 1 || next.zoom > 0.6) && "zooming" in worldEl.dataset) delete worldEl.dataset.zooming;
-		}
-		interacting.current = true;
-		bitmapLayer.setInteracting(true);
-		spriteLayer.setInteracting(true);
+		const pct = Math.round(next.zoom * 100);
+		if (percent.current && pct !== lastPaint.current.percent) percent.current.textContent = pct + "%";
+		lastPaint.current = { zoom: next.zoom, percent: pct };
+		spriteLayer.paint(next);
+	}
+	function setView(next: View) {
 		view.current = next;
+		views.set(projectId, next);
 		paint(next);
+		const previous = lastQuery.current,
+			{ width, height } = canvasRect.current;
+		if (
+			!previous ||
+			Math.abs(previous.zoom / next.zoom - 1) > 0.09 ||
+			Math.abs(previous.x / previous.zoom - next.x / next.zoom) * next.zoom > width * 0.15 ||
+			Math.abs(previous.y / previous.zoom - next.y / next.zoom) * next.zoom > height * 0.15
+		) {
+			lastQuery.current = next;
+			refresh.current();
+		}
 		clearTimeout(settling.current);
 		settling.current = window.setTimeout(() => {
-			interacting.current = false;
-			bitmapLayer.setInteracting(false);
 			spriteLayer.setInteracting(false);
-			if (world.current) {
-				const wasZooming = "zooming" in world.current.dataset;
-				if (wasZooming) delete world.current.dataset.zooming;
-				if (painted.current.cssZoom !== view.current.zoom) {
-					world.current.style.setProperty("--zoom", String(view.current.zoom));
-					painted.current.cssZoom = view.current.zoom;
-				}
-				if (wasZooming) paint(view.current);
-			}
-			setSettled(view.current);
-			if (needSharpen.current) {
-				needSharpen.current = false;
-				queueSharpen.current();
-			}
-		}, 150);
+			setDetailZoom(view.current.zoom);
+			refresh.current();
+		}, 100);
 	}
-
-	useLayoutEffect(() => {
-		const spriteCanvas = spriteCanvasRef.current;
-		const bitmapCanvas = bitmapCanvasRef.current;
-		spriteLayer.attach(spriteCanvas);
-		bitmapLayer.attach(bitmapCanvas);
-		paint(view.current);
-		return () => {
-			spriteLayer.detach(spriteCanvas);
-			bitmapLayer.detach(bitmapCanvas);
-		};
-	}, []);
-	useEffect(() => () => clearTimeout(settling.current), []);
-	useEffect(() => {
-		let queued = false;
-		const sharpen = () => {
-			if (interacting.current) {
-				needSharpen.current = true;
-				return;
-			}
-			if (queued) return;
-			queued = true;
-			requestAnimationFrame(() =>
-				requestAnimationFrame(() => {
-					queued = false;
-					if (interacting.current) {
-						needSharpen.current = true;
-						return;
-					}
-					const element = world.current;
-					if (!element) return;
-					const transform = element.style.transform;
-					element.style.transform = transform.endsWith(" rotate(0deg)") ? transform.slice(0, -14) : `${transform} rotate(0deg)`;
-				}),
-			);
-		};
-		queueSharpen.current = sharpen;
-		const ignored = (node: Node) =>
-			node === world.current ||
-			node === framesRef.current ||
-			node === gridRef.current ||
-			node === percent.current ||
-			node.parentNode === percent.current ||
-			(node instanceof Element && (node.hasAttribute("data-frame-rate") || node.hasAttribute("data-marquee")));
-		const observer = new MutationObserver((records) => {
-			for (const record of records) {
-				if (record.target === world.current && record.attributeName === "style") continue;
-				if (ignored(record.target)) continue;
-				sharpen();
-				return;
+	function queueView(next: View) {
+		navigation.current++;
+		pending.current = next;
+		if (inputFrame.current) return;
+		inputFrame.current = requestAnimationFrame(() => {
+			inputFrame.current = 0;
+			const queued = pending.current;
+			pending.current = null;
+			if (queued) {
+				spriteLayer.setInteracting(true);
+				setView(queued);
 			}
 		});
-		observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-		const events = ["transitionend", "transitioncancel", "animationend", "animationcancel"];
-		for (const event of events) window.addEventListener(event, sharpen, true);
-		return () => {
-			observer.disconnect();
-			for (const event of events) window.removeEventListener(event, sharpen, true);
-		};
-	}, []);
-
-	useEffect(() => {
-		const element = ref.current;
-		if (!element) return;
-		const syncRect = () => {
-			const rect = element.getBoundingClientRect();
-			canvasRect.current = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-		};
-		syncRect();
-		setSize({ width: element.clientWidth, height: element.clientHeight });
-		let timer = 0;
-		const observer = new ResizeObserver(() => {
-			syncRect();
-			clearTimeout(timer);
-			timer = window.setTimeout(() => {
-				syncRect();
-				setSize({ width: element.clientWidth, height: element.clientHeight });
-			}, 150);
-		});
-		observer.observe(element);
-		return () => {
-			observer.disconnect();
-			clearTimeout(timer);
-		};
-	}, []);
-
-	const assetVersions = useStore((state) => state.assetVersions);
-	const moving = useStore((state) => state.moving);
-	const ghost = useStore((state) => state.ghost);
-	const cssVersion = useDesignCss((state) => state.version);
-	const css = useMemo(() => designCss(snapshot), [snapshot, cssVersion]);
-	const { photoRoots, designRoots, totalDesignFrames, designBoxList } = useMemo(() => {
-		const photos: string[] = [];
-		const designs: string[] = [];
-		const boxes: { id: string; mobile: boolean; key: string; x: number; y: number; width: number; height: number }[] = [];
-		let count = 0;
-		for (const id of roots) {
-			if (photoOf(snapshot, id) !== null) {
-				photos.push(id);
-			} else {
-				designs.push(id);
-				const node = snapshot.nodes.get(id);
-				const frame = node?.frame;
-				if (node && frame) {
-					const resp = isResponsive(node);
-					count += resp ? 2 : 1;
-					boxes.push({ id, mobile: false, key: `${id}:d`, x: frame.x, y: frame.y, width: frame.width, height: Math.max(frame.height, 400) });
-					if (resp)
-						boxes.push({
-							id,
-							mobile: true,
-							key: `${id}:m`,
-							x: frame.x + frame.width + 80,
-							y: frame.y,
-							width: 390,
-							height: Math.max(frame.height, 844),
-						});
-				}
-			}
-		}
-		return { photoRoots: photos, designRoots: designs, totalDesignFrames: count, designBoxList: boxes };
-	}, [roots, snapshot]);
-	designFrameCount.current = totalDesignFrames;
-	designBoxes.current = designBoxList;
-
-	const drawn = useMemo(() => {
-		const set = new Set<string>();
-		const ratio = devicePixelRatio;
-		for (const id of photoRoots) {
-			const width = snapshot.nodes.get(id)?.frame?.width;
-			if (width !== undefined && width * settled.zoom * ratio <= SPRITE_MAX) set.add(id);
-		}
-		return set;
-	}, [photoRoots, snapshot, settled.zoom]);
-
-	useEffect(() => {
-		spriteLayer.scene({ ids: photoRoots, snapshot, path: project?.path ?? "", versions: assetVersions });
-	}, [photoRoots, snapshot, project?.path, assetVersions]);
-	useEffect(() => {
-		bitmapLayer.scene(designRoots, snapshot, project?.path ?? "", assetVersions, css);
-		syncBitmapLayer(view.current);
-	}, [designRoots, snapshot, project?.path, assetVersions, css]);
-	useEffect(() => {
-		spriteLayer.select(selection);
-		bitmapLayer.select(selection);
-	}, [selection]);
-	useEffect(() => bitmapLayer.setMoving(moving), [moving]);
-	useEffect(() => spriteLayer.mask(live), [live]);
-	useEffect(() => {
-		spriteLayer.resize(size.width, size.height);
-		bitmapLayer.resize(size.width, size.height);
-		syncBitmapLayer(view.current);
-	}, [size]);
-
-	const boxHeight = (id: string, node: { kind?: string; frame?: { width: number; height: number } } | undefined) => {
-		if (!node?.frame) return 400;
-		const desktop = measuredHeights.get(`${id}:d`) ?? 0;
-		const mobile = isResponsive(node) ? (measuredHeights.get(`${id}:m`) ?? 0) : 0;
-		const base = node.frame.height > 0 ? node.frame.height : node.kind === "component" ? 400 : 4000;
-		return Math.max(base, desktop, mobile, 400);
-	};
-
-	const near = (id: string, state: View, margin: number) => {
-		const node = snapshot.nodes.get(id);
-		const frame = node?.frame;
-		if (!frame) return false;
-		const left = frame.x * state.zoom + state.x;
-		const top = frame.y * state.zoom + state.y;
-		const pad = Math.max(size.width, size.height) * margin;
-		return (
-			left < size.width + pad && left + canvasWidth(node) * state.zoom > -pad && top < size.height + pad && top + boxHeight(id, node) * state.zoom > -pad
-		);
-	};
-
-	const [aim, setAim] = useState("");
-	const [warm, setWarm] = useState<Set<string>>(new Set());
-	const overview = isLod(settled.zoom);
-	useEffect(() => {
-		if (!overview) return;
-		let timer = 0;
-		const retarget = () => {
-			clearTimeout(timer);
-			timer = window.setTimeout(() => {
-				const at = pointer.at?.();
-				if (!at || interacting.current) return;
-				let nearest = "";
-				let best = Infinity;
-				for (const box of designBoxes.current) {
-					const dx = Math.max(0, box.x - at.x, at.x - (box.x + box.width));
-					const dy = Math.max(0, box.y - at.y, at.y - (box.y + Math.max(box.height, measuredHeights.get(box.key) ?? 0)));
-					const reach = Math.hypot(dx, dy);
-					if (reach < best) {
-						best = reach;
-						nearest = box.id;
-					}
-				}
-				setAim(nearest);
-			}, 200);
-		};
-		window.addEventListener("pointermove", retarget);
-		return () => {
-			clearTimeout(timer);
-			window.removeEventListener("pointermove", retarget);
-		};
-	}, [overview]);
-
-	useEffect(() => {
-		if (size.width === 0 || interacting.current) return;
-		const lod = overview;
-		let frame = 0;
-		const sync = () => {
-			if (interacting.current) return;
-			const centerX = (size.width / 2 - settled.x) / settled.zoom;
-			const centerY = (size.height / 2 - settled.y) / settled.zoom;
-			const distance = (id: string, x: number, y: number) => {
-				const node = snapshot.nodes.get(id);
-				const box = node?.frame;
-				if (!box) return Infinity;
-				const dx = Math.max(0, box.x - x, x - (box.x + canvasWidth(node)));
-				const dy = Math.max(0, box.y - y, y - (box.y + boxHeight(id, node)));
-				return Math.hypot(dx, dy);
-			};
-			const far = (id: string) => distance(id, centerX, centerY);
-			const distances = new Map<string, number>();
-			for (const id of roots) {
-				const box = snapshot.nodes.get(id)?.frame;
-				if (box && !drawn.has(id) && near(id, settled, 0.2)) distances.set(id, far(id));
-			}
-			const visible = [...distances.keys()].sort((a, b) => (distances.get(a) ?? 0) - (distances.get(b) ?? 0));
-			const onPage = rootSet;
-			const kept = [...live].filter((id) => onPage.has(id) && !drawn.has(id));
-			const anchor = (lod && pointer.at?.()) || { x: centerX, y: centerY };
-			const rank = (id: string) => distance(id, anchor.x, anchor.y);
-			let fresh: string[] = [];
-			if (lod) {
-				const targets = visible
-					.filter((id) => photoOf(snapshot, id) === null)
-					.sort((a, b) => rank(a) - rank(b))
-					.slice(0, 1);
-				fresh = targets.filter((id) => !live.has(id));
-				setWarm((current) => (current.size === targets.length && targets.every((id) => current.has(id)) ? current : new Set(targets)));
-			} else if (settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT) {
-				fresh = visible.filter((id) => !live.has(id));
-			}
-			const wanted = new Set([...kept, ...fresh].sort((a, b) => rank(a) - rank(b)).slice(0, LIVE_LIMIT));
-			const added = fresh.filter((id) => wanted.has(id)).slice(0, 1);
-			// Drop excess/drawn live frames gradually (max 4 per frame) to avoid large unmount hitches
-			const dropped = [...live].filter((id) => !onPage.has(id) || drawn.has(id) || !wanted.has(id));
-			const toRemove = new Set(dropped.slice(0, 4));
-			const next = [...live].filter((id) => !toRemove.has(id));
-			if (added.length > 0 || toRemove.size > 0) setLive(new Set([...next, ...added]));
-			const direct = new Set(fresh.filter((id) => wanted.has(id) && !shown.has(id)));
-			const grow = (wanted: string[], batch: number) => (current: Set<string>) => {
-				const keep = new Set(wanted);
-				const kept = [...current].filter((id) => keep.has(id));
-				const added = wanted.filter((id) => !current.has(id)).slice(0, batch);
-				if (added.length === 0 && kept.length === current.size) return current;
-				return new Set([...kept, ...added]);
-			};
-			setShown(grow(lod ? [] : visible.filter((id) => !direct.has(id)), 400));
-			syncBitmapLayer(view.current);
-		};
-		const timer = lod ? window.setTimeout(() => (frame = requestAnimationFrame(sync)), 250) : 0;
-		if (!lod) frame = requestAnimationFrame(sync);
-		return () => {
-			clearTimeout(timer);
-			cancelAnimationFrame(frame);
-		};
-	}, [roots, rootSet, snapshot, settled, size, drawn, live, shown, aim]);
-
-	const mounted = useMemo(() => {
-		const ids: string[] = [];
-		const boxes: { x: number; y: number; width: number; height: number; count: number }[] = [];
-		const push = (id: string) => {
-			ids.push(id);
-			const node = snapshot.nodes.get(id);
-			if (node?.frame) {
-				boxes.push({
-					x: node.frame.x,
-					y: node.frame.y,
-					width: canvasWidth(node),
-					height: boxHeight(id, node),
-					count: isResponsive(node) ? 2 : 1,
-				});
-			}
-		};
-		for (const id of live) push(id);
-		for (const id of shown) if (!live.has(id)) push(id);
-		mountedBoxes.current = boxes;
-		mountedSetRef.current = new Set(ids);
-		return ids;
-	}, [live, shown, snapshot]);
-
-	useLayoutEffect(() => {
-		bitmapLayer.mask(mountedSetRef.current, live, warm);
-		syncBitmapLayer(view.current);
-	}, [mounted, live, warm]);
-
+	}
 	function panBy(dx: number, dy: number) {
-		const state = panQueue.current;
-		state.dx += dx;
-		state.dy += dy;
-		if (state.frame) return;
-		state.frame = requestAnimationFrame(() => {
-			const moveX = state.dx;
-			const moveY = state.dy;
-			state.dx = 0;
-			state.dy = 0;
-			state.frame = 0;
-			if (moveX !== 0 || moveY !== 0) setView((current) => ({ ...current, x: current.x + moveX, y: current.y + moveY }));
-		});
+		const v = pending.current ?? view.current;
+		queueView({ ...v, x: v.x + dx, y: v.y + dy });
 	}
-
+	useLayoutEffect(() => {
+		const el = ref.current,
+			canvas = spriteCanvasRef.current;
+		if (!el) return;
+		spriteLayer.attach(canvas);
+		const resize = () => {
+			const { left, top, width, height } = el.getBoundingClientRect();
+			canvasRect.current = { left, top, width, height };
+			world.current?.style.setProperty("--canvas-pixel", `${1 / devicePixelRatio}px`);
+			spriteLayer.resize(width, height);
+			paint(view.current);
+			refresh.current();
+		};
+		resize();
+		const observer = new ResizeObserver(resize);
+		observer.observe(el);
+		return () => {
+			observer.disconnect();
+			cancelAnimationFrame(mountFrame.current);
+			mountFrame.current = 0;
+			cancelAnimationFrame(inputFrame.current);
+			clearTimeout(settling.current);
+			spriteLayer.setInteracting(false);
+			spriteLayer.detach(canvas);
+		};
+	}, []);
+	useLayoutEffect(() => {
+		refresh.current();
+		const stop = geometry.observe(() => refresh.current());
+		const stopHtml = htmlGeometry !== geometry ? htmlGeometry.observe(() => refresh.current()) : null;
+		return () => {
+			stop();
+			stopHtml?.();
+		};
+	}, [geometry, htmlGeometry, editing, active]);
+	useLayoutEffect(() => spriteLayer.scene({ ids: photos, snapshot, path: project?.path ?? "", versions: assets }), [photos, snapshot, project?.path, assets]);
+	useLayoutEffect(() => spriteLayer.mask(new Set(mounted)), [mounted]);
+	useLayoutEffect(() => spriteLayer.select(selection), [selection]);
+	useLayoutEffect(() => spriteLayer.setMoving(moving), [moving]);
 	function handlePan({ phase, x, y }: PanInput) {
 		if (phase === "start") {
 			useStore.setState({ following: null });
@@ -821,35 +531,12 @@ export function Canvas() {
 	function zoomAt(factor: number, clientX?: number, clientY?: number) {
 		const rect = canvasRect.current.width > 0 ? canvasRect.current : ref.current?.getBoundingClientRect();
 		if (!rect) return;
-		const state = easing.current;
-		state.pending += Math.log(factor);
-		state.x = (clientX ?? rect.left + rect.width / 2) - rect.left;
-		state.y = (clientY ?? rect.top + rect.height / 2) - rect.top;
-		if (state.frame) return;
-		const step = () => {
-			const amount = Math.abs(state.pending) < 0.002 ? state.pending : state.pending * 0.3;
-			state.pending -= amount;
-			state.frame = state.pending === 0 ? 0 : requestAnimationFrame(step);
-			setView((current) => {
-				const zoom = Math.min(4, Math.max(0.05, current.zoom * Math.exp(amount)));
-				if (zoom === current.zoom) {
-					state.pending = 0;
-					return current;
-				}
-				return { zoom, x: state.x - (state.x - current.x) * (zoom / current.zoom), y: state.y - (state.y - current.y) * (zoom / current.zoom) };
-			});
-		};
-		state.frame = requestAnimationFrame(step);
+		const v = pending.current ?? view.current;
+		const x = (clientX ?? rect.left + rect.width / 2) - rect.left,
+			y = (clientY ?? rect.top + rect.height / 2) - rect.top;
+		const zoom = Math.max(0.05, Math.min(4, v.zoom * factor));
+		queueView({ zoom, x: x - ((x - v.x) * zoom) / v.zoom, y: y - ((y - v.y) * zoom) / v.zoom });
 	}
-
-	useEffect(
-		() => () => {
-			cancelAnimationFrame(easing.current.frame);
-			cancelAnimationFrame(panQueue.current.frame);
-		},
-		[],
-	);
-
 	function handleWheel({ deltaX, deltaY, zoom, pinch, clientX, clientY }: WheelInput) {
 		if (useStore.getState().following) useStore.setState({ following: null });
 		if (useCollab.getState().following) useCollab.setState({ following: null });
@@ -861,8 +548,6 @@ export function Canvas() {
 	wheel.current = handleWheel;
 	const pan = useRef(handlePan);
 	pan.current = handlePan;
-	const onFramePainted = useRef(() => {});
-	onFramePainted.current = () => syncBitmapLayer(view.current);
 	const [frameEvents] = useState(() => ({
 		onWheel: (input: WheelInput) => {
 			setMenu((current) => (current.open ? { ...current, open: false } : current));
@@ -870,7 +555,7 @@ export function Canvas() {
 		},
 		onPan: (input: PanInput) => pan.current(input),
 		onMenu: (point: { x: number; y: number }) => setMenu({ open: true, ...point }),
-		onPainted: () => onFramePainted.current(),
+		onActivate: setActive,
 	}));
 
 	useEffect(() => {
@@ -939,14 +624,10 @@ export function Canvas() {
 	fitPage.current = () => fit();
 
 	useEffect(() => {
-		heavy.current = 0;
+		setActive("");
 		if (!restored.current) return fitPage.current();
 		restored.current = false;
 	}, [page]);
-
-	useEffect(() => {
-		views.set(projectId, settled);
-	}, [projectId, settled]);
 
 	useEffect(() => {
 		const frame = reveal && useStore.getState().snapshot.nodes.get(reveal.id)?.frame;
@@ -955,9 +636,11 @@ export function Canvas() {
 		const from = view.current;
 		const zoom = Math.max(0.05, Math.min(from.zoom, (rect.width - 160) / frame.width, (rect.height - 160) / Math.max(frame.height, 400)));
 		const to = { zoom, x: rect.width / 2 - (frame.x + frame.width / 2) * zoom, y: rect.height / 2 - (frame.y + Math.max(frame.height, 400) / 2) * zoom };
+		const generation = ++navigation.current;
 		const start = performance.now();
 		let animation = 0;
 		const step = (now: number) => {
+			if (navigation.current !== generation) return;
 			const t = Math.min(1, (now - start) / 400);
 			const eased = 1 - (1 - t) ** 3;
 			setView({ zoom: from.zoom + (to.zoom - from.zoom) * eased, x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased });
@@ -995,9 +678,11 @@ export function Canvas() {
 		} else if (leader.x != null && leader.y != null) {
 			to = { zoom: from.zoom, x: rect.width / 2 - leader.x * from.zoom, y: rect.height / 2 - leader.y * from.zoom };
 		} else return;
+		const generation = ++navigation.current;
 		const start = performance.now();
 		let animation = 0;
 		const step = (now: number) => {
+			if (navigation.current !== generation) return;
 			const t = Math.min(1, (now - start) / 300);
 			const eased = 1 - (1 - t) ** 3;
 			setView({ zoom: from.zoom + (to.zoom - from.zoom) * eased, x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased });
@@ -1008,18 +693,13 @@ export function Canvas() {
 	}, [leaderTarget]);
 
 	function fit() {
+		navigation.current++;
+		pending.current = null;
 		const rect = ref.current?.getBoundingClientRect();
-		const frames = roots.flatMap((id) => {
-			const node = snapshot.nodes.get(id);
-			return node?.frame ? [{ ...node.frame, width: canvasWidth(node) }] : [];
-		});
-		if (!rect || frames.length === 0) return setView({ x: 80, y: 80, zoom: 0.5 });
-		const left = Math.min(...frames.map((frame) => frame.x));
-		const top = Math.min(...frames.map((frame) => frame.y));
-		const width = Math.max(...frames.map((frame) => frame.x + frame.width)) - left;
-		const height = Math.max(...frames.map((frame) => frame.y + Math.max(frame.height, 600))) - top;
-		const zoom = Math.min(1, (rect.width - 160) / width, (rect.height - 160) / height);
-		setView({ zoom, x: 80 - left * zoom, y: 80 - top * zoom });
+		const bounds = geometry.extent;
+		if (!rect || !bounds) return setView({ x: 80, y: 80, zoom: 0.5 });
+		const zoom = Math.max(0.05, Math.min(1, (rect.width - 100) / Math.max(1, bounds.width), (rect.height - 100) / Math.max(1, bounds.height)));
+		setView({ zoom, x: (rect.width - bounds.width * zoom) / 2 - bounds.x * zoom, y: (rect.height - bounds.height * zoom) / 2 - bounds.y * zoom });
 	}
 
 	function finishMarquee(box: NonNullable<typeof marquee>) {
@@ -1033,7 +713,7 @@ export function Canvas() {
 		if (right - left < 3 && bottom - top < 3) {
 			const wx = (box.x - x) / zoom;
 			const wy = (box.y - y) / zoom;
-			const hit = bitmapLayer.hit(wx, wy) ?? spriteLayer.hit(wx, wy);
+			const hit = spriteLayer.hit(wx, wy);
 			if (hit) select(hit, null, box.additive);
 			else if (!box.additive) select(null);
 			return;
@@ -1042,20 +722,7 @@ export function Canvas() {
 		const worldRight = (Math.max(box.x, box.toX) - x) / zoom;
 		const worldTop = (Math.min(box.y, box.toY) - y) / zoom;
 		const worldBottom = (Math.max(box.y, box.toY) - y) / zoom;
-		const hits = roots.filter((id) => {
-			if (!drawn.has(id) && (live.has(id) || shown.has(id))) {
-				const rect = document.querySelector(`[data-frame="${id}"]`)?.getBoundingClientRect();
-				if (rect) return rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top;
-			}
-			const frame = snapshot.nodes.get(id)?.frame;
-			return (
-				frame !== undefined &&
-				frame.x < worldRight &&
-				frame.x + frame.width > worldLeft &&
-				frame.y < worldBottom &&
-				frame.y + Math.max(frame.height, 80) > worldTop
-			);
-		});
+		const hits = geometry.intersect(worldLeft, worldTop, worldRight, worldBottom);
 		selectMany(box.additive ? [...new Set([...useStore.getState().selection, ...hits])] : hits);
 	}
 
@@ -1086,7 +753,7 @@ export function Canvas() {
 				const { x, y, zoom } = view.current;
 				const wx = (event.clientX - rect.left - x) / zoom;
 				const wy = (event.clientY - rect.top - y) / zoom;
-				const hit = event.target === event.currentTarget ? (bitmapLayer.hit(wx, wy) ?? spriteLayer.hit(wx, wy)) : null;
+				const hit = event.target === event.currentTarget ? spriteLayer.hit(wx, wy) : null;
 				if (hit && !useStore.getState().selection.includes(hit)) select(hit);
 				setMenu({ open: true, x: event.clientX, y: event.clientY });
 			}}
@@ -1100,13 +767,6 @@ export function Canvas() {
 				}
 				if (event.button !== 0 || !background) return;
 				const point = local(event);
-				const { x: vx, y: vy, zoom: vz } = view.current;
-				const titleHit = bitmapLayer.hitTitle((point.x - vx) / vz, (point.y - vy) / vz);
-				if (titleHit) {
-					event.preventDefault();
-					startMove(event, titleHit, vz);
-					return;
-				}
 				useComments.setState({ draft: null, open: null });
 				event.currentTarget.setPointerCapture(event.pointerId);
 				setMarquee({ x: point.x, y: point.y, toX: point.x, toY: point.y, additive: event.shiftKey || event.metaKey });
@@ -1167,25 +827,18 @@ export function Canvas() {
 					))}
 				</div>
 				<canvas ref={spriteCanvasRef} className="absolute inset-0 size-full" />
-				<canvas ref={bitmapCanvasRef} className="absolute inset-0 size-full" />
-				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
+
+				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left">
 					<div className="pointer-events-auto">
-						<div ref={framesRef} data-frames className="[&[data-lod]>:not([data-warm])]:hidden">
-							{mounted.map((id) =>
-								live.has(id) ? (
-									<Fragment key={id}>
-										<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} warm={warm.has(id)} {...frameEvents} />
-										{isResponsive(snapshot.nodes.get(id)) && (
-											<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} warm={warm.has(id)} mobile {...frameEvents} />
-										)}
-									</Fragment>
-								) : (
-									<Fragment key={id}>
-										<Tile id={id} zoom={settled.zoom} titled={settled.zoom >= 0.15} />
-										{isResponsive(snapshot.nodes.get(id)) && <Tile id={id} zoom={settled.zoom} titled={settled.zoom >= 0.15} mobile />}
-									</Fragment>
-								),
-							)}
+						<div data-frames>
+							{mounted.map((id) => (
+								<Fragment key={id}>
+									<Frame id={id} zoom={detailZoom} interactive={id === editing || id === active} {...frameEvents} />
+									{isResponsive(snapshot.nodes.get(id)) && (
+										<Frame mobile id={id} zoom={detailZoom} interactive={id === editing || id === active} {...frameEvents} />
+									)}
+								</Fragment>
+							))}
 						</div>
 						{ghost?.map((box, index) => (
 							<div
@@ -1629,7 +1282,7 @@ function FrameRate() {
 			slowest = Math.max(slowest, now - last);
 			last = now;
 			if (now - since >= 500) {
-				const view = document.querySelector<HTMLElement>("[data-world]")?.style.transform.replace(" rotate(0deg)", "") ?? "";
+				const view = document.querySelector<HTMLElement>("[data-world]")?.style.transform ?? "";
 				if (ref.current && view !== seen) ref.current.textContent = `${Math.round((count * 1000) / (now - since))} fps · ${Math.round(slowest)} ms`;
 				seen = view;
 				count = 0;

@@ -1,3 +1,4 @@
+import { localBounds } from "@/canvas/geometry";
 import { memo, useEffect, useRef, useState } from "react";
 import { pointer } from "@/canvas/frame";
 import { useStore } from "@/lib/store";
@@ -28,21 +29,24 @@ export const Redlines = memo(function Redlines() {
 
 		const update = (x: number, y: number) => {
 			const frame = document.elementFromPoint(x, y);
-			const wrapper = frame?.parentElement?.parentElement;
-			if (!(frame instanceof HTMLIFrameElement) || !wrapper || !layer.contains(frame)) return hide();
-			const doc = frame.contentDocument;
-			const rect = frame.getBoundingClientRect();
-			const scale = rect.width / frame.offsetWidth;
-			const target = doc?.elementFromPoint((x - rect.left) / scale, (y - rect.top) / scale)?.closest("[data-node]");
-			if (!doc || !target) return hide();
+			const wrapper = frame?.closest<HTMLElement>("[data-frame],[data-mobile]");
+			if (!frame || !wrapper || !layer.contains(frame)) return hide();
+			const doc = frame.shadowRoot ?? (frame instanceof HTMLIFrameElement ? frame.contentDocument : null);
+			if (!doc) return hide();
+			const rect = frame.getBoundingClientRect(),
+				scale = rect.width / (frame as HTMLElement).offsetWidth;
+			const target = (
+				doc instanceof ShadowRoot ? doc.elementFromPoint(x, y) : doc.elementFromPoint((x - rect.left) / scale, (y - rect.top) / scale)
+			)?.closest("[data-node]");
+			if (!target) return hide();
 			const { selected, part } = useStore.getState();
 			let anchor = selected ? doc.querySelector(`[data-id="${selected}"][data-node="${part ?? selected}"]`) : null;
 			if (!anchor || anchor === target) anchor = target.parentElement?.closest("[data-node]") ?? null;
 			if (target === hovered && anchor === anchored) return;
 			hovered = target;
 			anchored = anchor;
-			const b = target.getBoundingClientRect();
-			const a = anchor?.getBoundingClientRect() ?? null;
+			const b = localBounds(target);
+			const a = anchor ? localBounds(anchor) : null;
 			const lines: Line[] = [];
 			if (a) {
 				const apartX = a.right <= b.left || b.right <= a.left;

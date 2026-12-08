@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[tauri_runtime_cef::cef_entry_point]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let [_, flag, address, session, token] = args.as_slice()
