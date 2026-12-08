@@ -22,6 +22,7 @@ type Entry = {
 type Cached = {
 	signature: string;
 	css: string;
+	fonts: number;
 	width: number;
 	height: number;
 	pixels: number;
@@ -34,7 +35,7 @@ type Moving = { base: Record<string, { x: number; y: number }>; dx: number; dy: 
 
 const MAX_BITMAP_DIM = 8192;
 const MAX_BITMAP_AREA = 2_400_000;
-const TARGET_BITMAP_SCALE = 0.56;
+const TARGET_BITMAP_SCALE = 0.6;
 const BITMAP_LIMIT = 140;
 const MAX_CACHE_PIXELS = 48_000_000;
 const IMAGE_CACHE_LIMIT = 400;
@@ -44,6 +45,8 @@ const BASE_CSS = `html,body{margin:0;overflow:hidden}textarea{overflow:clip!impo
 const serializer = new XMLSerializer();
 const cache = new Map<string, Cached>();
 const inlinedImages = new Map<string, Promise<string | null>>();
+const inlinedFontFiles = new Map<string, Promise<string | null>>();
+const inlinedFontSheets = new Map<string, Promise<string>>();
 export const measuredHeights = new Map<string, number>();
 
 const state: {
@@ -54,14 +57,18 @@ const state: {
 	css: string | null;
 	cleanCss: string;
 	cleanCssSource: string;
+	fontCss: string;
+	fontCssSource: string;
+	fontVersion: number;
 	entries: Entry[];
 	byKey: Map<string, Entry>;
 	selection: string[];
 	moving: Moving;
 	mounted: Set<string>;
 	live: Set<string>;
+	warm: Set<string>;
+	overview: boolean;
 	active: boolean;
-	lod: boolean;
 	interacting: boolean;
 	view: View;
 	size: { width: number; height: number };
@@ -81,14 +88,18 @@ const state: {
 	css: null,
 	cleanCss: "",
 	cleanCssSource: "",
+	fontCss: "",
+	fontCssSource: "",
+	fontVersion: 0,
 	entries: [],
 	byKey: new Map(),
 	selection: [],
 	moving: null,
 	mounted: new Set(),
 	live: new Set(),
+	warm: new Set(),
+	overview: false,
 	active: false,
-	lod: false,
 	interacting: false,
 	view: { x: 0, y: 0, zoom: 1 },
 	size: { width: 0, height: 0 },
@@ -140,14 +151,118 @@ function inlineImage(src: string): Promise<string | null> {
 	return promise;
 }
 
+function inlineFontFile(src: string): Promise<string | null> {
+	if (!src || src.startsWith("data:")) return Promise.resolve(src || null);
+	const cached = inlinedFontFiles.get(src);
+	if (cached) return cached;
+	const promise = fetch(src)
+		.then((response) => (response.ok ? response.blob() : null))
+		.then(
+			(blob) =>
+				blob &&
+				new Promise<string | null>((resolve) => {
+					const reader = new FileReader();
+					reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+					reader.onerror = () => resolve(null);
+					reader.readAsDataURL(blob);
+				}),
+		)
+		.catch(() => null);
+	inlinedFontFiles.set(src, promise);
+	return promise;
+}
+
+function inlineFontSheet(url: string): Promise<string> {
+	const cached = inlinedFontSheets.get(url);
+	if (cached) return cached;
+	const promise = fetch(url)
+		.then((response) => (response.ok ? response.text() : ""))
+		.then(async (sheet) => {
+			if (!sheet) return "";
+			// Keep latin and latin-ext subsets (or unlabelled @font-face blocks) so SVG stays compact and fast.
+			const blocks = sheet.match(/(?:\/\*[^*]*\*\/\s*)?@font-face\s*\{[^}]*\}/g) ?? [];
+			const kept = blocks.filter((block) => {
+				const comment = block
+					.match(/^\/\*\s*([^*]+?)\s*\*\//)?.[1]
+					?.trim()
+					.toLowerCase();
+				return !comment || comment === "latin" || comment === "latin-ext";
+			});
+			const source = kept.length > 0 ? kept.join("\n") : sheet;
+			const urls = new Set<string>();
+			for (const match of source.matchAll(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)]+))\s*\)/g)) {
+				const raw = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+				if (raw && !raw.startsWith("data:")) urls.add(raw);
+			}
+			const resolved = new Map<string, string>();
+			await Promise.all(
+				[...urls].map(async (raw) => {
+					let absolute = raw;
+					try {
+						absolute = new URL(raw, url).href;
+					} catch {
+						// Keep raw URL if relative resolution fails.
+					}
+					const data = await inlineFontFile(absolute);
+					if (data) resolved.set(raw, data);
+				}),
+			);
+			return source.replace(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)]+))\s*\)/g, (full, a?: string, b?: string, c?: string) => {
+				const raw = (a ?? b ?? c ?? "").trim();
+				const data = resolved.get(raw);
+				return data ? `url("${data}")` : full;
+			});
+		})
+		.catch(() => "");
+	inlinedFontSheets.set(url, promise);
+	return promise;
+}
+
+function loadFontsForCss(css: string) {
+	const urls: string[] = [];
+	for (const match of css.matchAll(/@import\s+url\(\s*(?:"([^"]+)"|'([^']+)'|([^)]+))\s*\)[^;]*;/g)) {
+		const raw = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+		if (raw) urls.push(raw);
+	}
+	const key = urls.join("\n");
+	if (key === state.fontCssSource) return;
+	state.fontCssSource = key;
+	if (urls.length === 0) {
+		if (state.fontCss) {
+			state.fontCss = "";
+			state.fontVersion++;
+			state.cleanCssSource = "";
+		}
+		return;
+	}
+	Promise.all(urls.map(inlineFontSheet)).then((sheets) => {
+		if (state.fontCssSource !== key) return;
+		const next = sheets.filter(Boolean).join("\n").replaceAll("]]>", "");
+		if (next !== state.fontCss) {
+			state.fontCss = next;
+			state.fontVersion++;
+			state.cleanCssSource = "";
+			if (!state.interacting) scheduleWork(state.active ? 16 : 200);
+		}
+	});
+}
+
 function getCleanCss(css: string) {
 	if (state.cleanCssSource === css) return state.cleanCss;
 	state.cleanCssSource = css;
-	state.cleanCss = `${BASE_CSS}\n${css}`.replace(/@import url\([^)]*\)[^;]*;/g, "").replaceAll("]]>", "");
+	const stripped = `${BASE_CSS}\n${css}`.replace(/@import url\([^)]*\)[^;]*;/g, "").replaceAll("]]>", "");
+	state.cleanCss = state.fontCss ? `${state.fontCss}\n${stripped}` : stripped;
 	return state.cleanCss;
 }
 
-async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: string, versions: Record<string, number>) {
+async function rasterize(
+	entry: Entry,
+	snapshot: Snapshot,
+	css: string,
+	path: string,
+	versions: Record<string, number>,
+): Promise<{ image: ImageBitmap; width: number; height: number } | null> {
+	if (state.interacting) return null;
 	const root = snapshot.nodes.get(entry.id);
 	if (!root?.frame) return null;
 	const element = build(document, entry.id, {
@@ -174,10 +289,13 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 				if (data) img.setAttribute("src", data);
 			}),
 		);
+		if (state.interacting) return null;
 	}
 
 	const width = entry.width;
-	if (!entry.fixed) {
+	const needsMeasure = entry.mobile || entry.component || root.frame.height <= 0;
+	const hasLiveMeasure = (measuredHeights.get(entry.key) ?? 0) > 0;
+	if (!entry.fixed && needsMeasure && !hasLiveMeasure) {
 		const host = document.createElement("div");
 		host.style.cssText = `position:fixed;left:-100000px;top:0;width:${width}px;visibility:hidden;pointer-events:none`;
 		const shadow = host.attachShadow({ mode: "open" });
@@ -192,8 +310,9 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 		const measured = Math.ceil(mount.offsetHeight);
 		host.remove();
 		if (measured > 0) {
-			measuredHeights.set(entry.key, measured);
-			entry.height = entry.component ? measured : Math.max(root.frame.height, measured, entry.mobile ? MOBILE_HEIGHT : 0);
+			const nextHeight = entry.mobile ? Math.max(measured, MOBILE_HEIGHT) : entry.component ? measured : Math.max(root.frame.height, measured);
+			measuredHeights.set(entry.key, nextHeight);
+			entry.height = nextHeight;
 		}
 	}
 	const height = entry.height;
@@ -203,7 +322,7 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 	const darkAttr = entry.dark ? ' class="dark"' : "";
 	const screenAttr = entry.fixed ? ' data-screen=""' : "";
 	const bg = entry.component ? "transparent" : entry.dark ? "#0d0d0f" : "#ffffff";
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><style><![CDATA[${cleanCss}]]></style><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"${darkAttr}${screenAttr} style="--screen-h:${screenHeight}px;--screen-w:${width}px;width:${width}px;height:${height}px;overflow:hidden;background:${bg}"><div id="root">${xhtml}</div></div></foreignObject></svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><style><![CDATA[${cleanCss}]]></style><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"${darkAttr}${screenAttr} style="--screen-h:${screenHeight}px;--screen-w:${width}px;width:${width}px;height:${height}px;overflow:hidden;background:${bg}"><div id="root">${xhtml}</div></div></foreignObject></svg>`;
 
 	const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
 	const url = URL.createObjectURL(blob);
@@ -215,6 +334,7 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 			img.src = url;
 		});
 		await img.decode().catch(() => undefined);
+		if (state.interacting) return null;
 		const areaScale = Math.sqrt(MAX_BITMAP_AREA / Math.max(1, width * height));
 		const scale = Math.min(1, TARGET_BITMAP_SCALE, MAX_BITMAP_DIM / width, MAX_BITMAP_DIM / height, areaScale);
 		const targetW = Math.max(1, Math.round(width * scale));
@@ -227,9 +347,15 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 		ctx.imageSmoothingQuality = "high";
 		ctx.drawImage(img, 0, 0, targetW, targetH);
 		if (images.length > 0) {
-			// WebKit starts decoding embedded data: images inside SVG <foreignObject> on the first drawImage.
-			for (let pass = 0; pass < 2; pass++) {
+			// WebKit decodes embedded data: images inside SVG <foreignObject> asynchronously after the first drawImage.
+			// Note: blob: SVG <foreignObject> taints the 2D canvas in WebKit, so do not read back with getImageData.
+			for (let pass = 0; pass < 3; pass++) {
 				await new Promise((resolve) => setTimeout(resolve, 120));
+				if (state.interacting) {
+					offscreen.width = 0;
+					offscreen.height = 0;
+					return null;
+				}
 				ctx.clearRect(0, 0, targetW, targetH);
 				ctx.drawImage(img, 0, 0, targetW, targetH);
 			}
@@ -237,7 +363,7 @@ async function rasterize(entry: Entry, snapshot: Snapshot, css: string, path: st
 		const bitmap = await createImageBitmap(offscreen);
 		offscreen.width = 0;
 		offscreen.height = 0;
-		return bitmap;
+		return { image: bitmap, width, height };
 	} catch {
 		return null;
 	} finally {
@@ -255,6 +381,7 @@ function isFresh(entry: Entry, css: string) {
 		existing !== undefined &&
 		existing.signature === entry.signature &&
 		existing.css === css &&
+		existing.fonts === state.fontVersion &&
 		existing.width === entry.width &&
 		existing.height === entry.height &&
 		existing.dark === entry.dark
@@ -265,19 +392,39 @@ function pickNext(): Entry | null {
 	const css = state.css;
 	if (!css || state.entries.length === 0) return null;
 	const { view, size } = state;
-	const centerX = size.width > 0 ? (size.width / 2 - view.x) / view.zoom : 0;
-	const centerY = size.height > 0 ? (size.height / 2 - view.y) / view.zoom : 0;
-	let best: Entry | null = null;
-	let bestDist = Infinity;
+	const cssWidth = size.width || state.canvas?.clientWidth || 0;
+	const cssHeight = size.height || state.canvas?.clientHeight || 0;
+	const centerX = cssWidth > 0 ? (cssWidth / 2 - view.x) / view.zoom : 0;
+	const centerY = cssHeight > 0 ? (cssHeight / 2 - view.y) / view.zoom : 0;
+	const padX = cssWidth * (state.active ? 0.5 : 0.25);
+	const padY = cssHeight * (state.active ? 0.5 : 0.25);
+	let bestVisible: Entry | null = null;
+	let bestVisibleDist = Infinity;
+	let bestNear: Entry | null = null;
+	let bestNearDist = Infinity;
 	for (const entry of state.entries) {
 		if (isFresh(entry, css)) continue;
-		const dist = Math.hypot(entry.x + entry.width / 2 - centerX, entry.y + entry.height / 2 - centerY);
-		if (dist < bestDist) {
-			bestDist = dist;
-			best = entry;
+		const left = entry.x * view.zoom + view.x;
+		const top = entry.y * view.zoom + view.y;
+		const right = left + entry.width * view.zoom;
+		const bottom = top + entry.height * view.zoom;
+		const onScreen = cssWidth > 0 && left < cssWidth && right > 0 && top < cssHeight && bottom > 0;
+		const nearScreen = cssWidth > 0 && left < cssWidth + padX && right > -padX && top < cssHeight + padY && bottom > -padY;
+		if (!onScreen && !nearScreen) continue;
+		const dx = Math.max(0, entry.x - centerX, centerX - (entry.x + entry.width));
+		const dy = Math.max(0, entry.y - centerY, centerY - (entry.y + entry.height));
+		const dist = Math.hypot(dx, dy);
+		if (onScreen) {
+			if (dist < bestVisibleDist) {
+				bestVisibleDist = dist;
+				bestVisible = entry;
+			}
+		} else if (dist < bestNearDist) {
+			bestNearDist = dist;
+			bestNear = entry;
 		}
 	}
-	return best;
+	return bestVisible ?? bestNear;
 }
 
 function scheduleWork(delay = 16) {
@@ -296,24 +443,28 @@ async function runNext() {
 	state.busy = true;
 	const path = state.path;
 	const versions = state.versions;
-	let image: ImageBitmap | null = null;
+	const signature = next.signature;
+	const dark = next.dark;
+	const fonts = state.fontVersion;
+	let rendered: { image: ImageBitmap; width: number; height: number } | null = null;
 	try {
-		image = await rasterize(next, snapshot, css, path, versions);
+		rendered = await rasterize(next, snapshot, css, path, versions);
 	} finally {
 		state.busy = false;
 	}
-	if (image) {
+	if (rendered) {
 		const key = `${path}:${next.key}`;
 		const previous = cache.get(key);
-		if (previous && previous.image !== image) previous.image.close();
+		if (previous && previous.image !== rendered.image) previous.image.close();
 		cache.set(key, {
-			signature: next.signature,
+			signature,
 			css,
-			width: next.width,
-			height: next.height,
-			pixels: image.width * image.height,
-			dark: next.dark,
-			image,
+			fonts,
+			width: rendered.width,
+			height: rendered.height,
+			pixels: rendered.image.width * rendered.image.height,
+			dark,
+			image: rendered.image,
 			used: ++state.drawn,
 		});
 		let totalPixels = 0;
@@ -329,7 +480,11 @@ async function runNext() {
 		}
 		if (state.active) scheduleDraw();
 	}
-	scheduleWork(state.active ? 8 : 32);
+	if (!state.interacting) scheduleWork(state.active ? 24 : 250);
+}
+
+function inDom(id: string) {
+	return state.mounted.has(id) && (!state.overview || state.warm.has(id));
 }
 
 function scheduleDraw() {
@@ -404,7 +559,7 @@ function draw() {
 
 	const drawEdge = state.frameEdge !== "transparent" && state.frameEdge !== "rgba(0, 0, 0, 0)";
 	for (const entry of state.entries) {
-		const hasDom = !state.lod && state.mounted.has(entry.id);
+		const hasDom = inDom(entry.id);
 		if (hasDom && (!state.live.has(entry.id) || paintedFrames.has(entry.key))) continue;
 		const shift = shiftOf(entry);
 		const left = Math.round((entry.x + shift.x) * scale) + originX;
@@ -448,7 +603,7 @@ function draw() {
 			const label = truncateText(context, entry.name, width);
 			if (label) {
 				context.fillStyle = picked ? state.primary : state.muted;
-				context.fillText(label, left, top - 8 * ratio);
+				context.fillText(label, left, top - 10 * ratio);
 			}
 		}
 	}
@@ -485,6 +640,7 @@ export const bitmapLayer = {
 		state.path = path;
 		state.versions = versions;
 		state.css = css ?? designCss(snapshot);
+		if (state.css) loadFontsForCss(state.css);
 		const entries: Entry[] = [];
 		const byKey = new Map<string, Entry>();
 		for (const id of roots) {
@@ -529,7 +685,7 @@ export const bitmapLayer = {
 					name: `${node.name || id} · Mobile`,
 					component: false,
 					dark: node.mode === "dark",
-					fixed: true,
+					fixed: false,
 					signature: sig,
 				};
 				entries.push(mobile);
@@ -552,16 +708,17 @@ export const bitmapLayer = {
 			scheduleWork(32);
 		}
 	},
-	mask(mounted: Set<string>, live: Set<string>) {
+	mask(mounted: Set<string>, live: Set<string>, warm: Set<string>) {
 		state.mounted = mounted;
 		state.live = live;
+		state.warm = warm;
 		if (state.active) scheduleDraw();
 	},
-	setActive(active: boolean, view?: View, lod = false) {
-		if (view) state.view = view;
-		const changed = state.active !== active || state.lod !== lod;
+	setActive(active: boolean, view: View, overview: boolean) {
+		state.view = view;
+		const changed = state.active !== active || state.overview !== overview;
 		state.active = active;
-		state.lod = lod;
+		state.overview = overview;
 		if (changed || active) {
 			if (state.frame) {
 				cancelAnimationFrame(state.frame);
@@ -577,7 +734,7 @@ export const bitmapLayer = {
 			clearTimeout(state.timer);
 			state.timer = 0;
 		} else {
-			scheduleWork(32);
+			scheduleWork(state.active ? 60 : 1500);
 		}
 	},
 	select(selection: string[]) {
@@ -602,7 +759,7 @@ export const bitmapLayer = {
 		if (!state.active) return null;
 		for (let index = state.entries.length - 1; index >= 0; index--) {
 			const entry = state.entries[index];
-			if (!state.lod && state.mounted.has(entry.id)) continue;
+			if (inDom(entry.id)) continue;
 			if (x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height) return entry.id;
 		}
 		return null;
@@ -612,7 +769,7 @@ export const bitmapLayer = {
 		const titleHeight = 20 / state.view.zoom;
 		for (let index = state.entries.length - 1; index >= 0; index--) {
 			const entry = state.entries[index];
-			if (!state.lod && state.mounted.has(entry.id)) continue;
+			if (inDom(entry.id)) continue;
 			if (x >= entry.x && x <= entry.x + entry.width && y >= entry.y - titleHeight && y <= entry.y) return entry.id;
 		}
 		return null;

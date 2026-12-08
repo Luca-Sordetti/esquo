@@ -3,10 +3,11 @@ import { toSvg } from "html-to-image";
 import { BookmarkPlusIcon } from "@/components/icons";
 import { MoonIcon, SunIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
 import { memo, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentColors } from "@/agent/chat";
-import { bitmapLayer } from "@/canvas/bitmaps";
+import { bitmapLayer, measuredHeights } from "@/canvas/bitmaps";
 import { useComments } from "@/canvas/comments";
 import { LayoutGrid } from "@/canvas/grid";
 import { canvasCss, designCss, loadDesignCss, useDesignCss } from "@/canvas/styles";
@@ -589,12 +590,14 @@ export const Frame = memo(function Frame({
 	onPan,
 	onMenu,
 	cover,
+	warm,
 	onPainted,
 	mobile = false,
 }: {
 	id: string;
 	zoom: number;
 	cover: boolean;
+	warm: boolean;
 	mobile?: boolean;
 	onPainted?: () => void;
 	onWheel: (input: WheelInput) => void;
@@ -605,7 +608,7 @@ export const Frame = memo(function Frame({
 	const [ready, setReady] = useState(0);
 	const [bitmapUnderlay] = useState(() => !cover && bitmapLayer.has(id, mobile));
 	const [painted, setPainted] = useState(() => !cover && !bitmapLayer.has(id, mobile));
-	const [contentHeight, setContentHeight] = useState(0);
+	const [contentHeight, setContentHeight] = useState(() => measuredHeights.get(`${id}:${mobile ? "m" : "d"}`) ?? 0);
 	const [background, setBackground] = useState("");
 	const snapshot = useStore((state) => state.snapshot);
 	const assetVersions = useStore((state) => state.assetVersions);
@@ -686,7 +689,6 @@ export const Frame = memo(function Frame({
 		html.toggleAttribute("data-screen", isFixed(root));
 		html.classList.toggle("dark", root.mode === "dark");
 		html.style.setProperty("--screen-w", `${mobile ? MOBILE_WIDTH : root.frame.width}px`);
-		syncBackground();
 	}, [ready, mobile, root?.kind, root?.frame?.width, root?.frame?.height, root?.mode]);
 
 	useDesignCss((state) => state.version);
@@ -696,10 +698,7 @@ export const Frame = memo(function Frame({
 		const design = ref.current?.contentDocument?.getElementById("design");
 		if (ready && design && css !== null) {
 			const next = canvasCss(css);
-			if (design.textContent !== next) {
-				design.textContent = next;
-				syncBackground();
-			}
+			if (design.textContent !== next) design.textContent = next;
 		}
 	}, [ready, css]);
 
@@ -718,8 +717,8 @@ export const Frame = memo(function Frame({
 		if (!ready || !doc || !mount || typing.current || css === null) return;
 		const { selected, selection, part } = useStore.getState();
 		const element = build(doc, id, { snapshot, selected, selection, part, assets: project?.path ?? "", versions: assetVersions, svg: false, depth: 0 });
+		if (element) for (const image of element.querySelectorAll("img")) image.loading = "eager";
 		mount.replaceChildren(...(element ? [element] : []));
-		syncBackground();
 		const boxes = [...doc.querySelectorAll<HTMLElement>("[data-selected]")].map((target) => {
 			const box = doc.createElement("div");
 			box.setAttribute("data-selection-box", "");
@@ -732,7 +731,7 @@ export const Frame = memo(function Frame({
 				Object.assign(box.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
 			}
 		};
-		place();
+		if (boxes.length > 0) place();
 		const observer = new ResizeObserver(place);
 		if (boxes.length > 0) observer.observe(mount);
 		for (const { target } of boxes) observer.observe(target);
@@ -743,7 +742,10 @@ export const Frame = memo(function Frame({
 			frame = requestAnimationFrame(() => {
 				if (cancelled) return;
 				paintedFrames.add(frameKey);
-				setPainted(true);
+				flushSync(() => {
+					syncBackground();
+					setPainted(true);
+				});
 				notifyPainted.current?.();
 			});
 		};
@@ -927,10 +929,12 @@ export const Frame = memo(function Frame({
 	let shown = isFixed(root) ? (root?.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
 	if (mobile) shown = Math.max(contentHeight, MOBILE_HEIGHT);
 
+	const measured = contentHeight > 0 || (!mobile && isFixed(root));
 	useEffect(() => {
-		if (shown > 0) bitmapLayer.reportHeight(id, mobile, shown);
-		if (project && shown > 0) api.reportHeight(project.id, mobile ? `${id}:mobile` : id, shown).catch(() => undefined);
-	}, [project, id, shown, mobile]);
+		if (!measured || shown <= 0) return;
+		bitmapLayer.reportHeight(id, mobile, shown);
+		if (project) api.reportHeight(project.id, mobile ? `${id}:mobile` : id, shown).catch(() => undefined);
+	}, [project, id, shown, mobile, measured]);
 
 	if (!root?.frame) return null;
 
@@ -967,6 +971,7 @@ export const Frame = memo(function Frame({
 		<div
 			data-frame={mobile ? undefined : id}
 			data-mobile={mobile ? id : undefined}
+			data-warm={warm ? "" : undefined}
 			className={cn("group/frame absolute", shift && "z-10")}
 			style={{ left, top, width, height }}
 		>

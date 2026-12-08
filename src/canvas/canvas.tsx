@@ -359,12 +359,16 @@ export function Canvas() {
 		[projectId],
 	);
 
-	const isLod = (zoom: number) =>
-		designFrameCount.current >= 24 ? zoom < 0.26 : designFrameCount.current >= 16 ? zoom < LOD_ZOOM : designFrameCount.current >= 6 ? zoom < 0.14 : false;
+	const lodThreshold = () => (designFrameCount.current >= 24 ? 0.26 : designFrameCount.current >= 8 ? LOD_ZOOM : designFrameCount.current >= 6 ? 0.14 : 0);
+	const isLod = (zoom: number) => {
+		const threshold = lodThreshold();
+		return threshold > 0 && zoom < threshold;
+	};
 
+	const overviewRef = useRef(false);
 	const needsBitmapUnderlay = (state: View) => {
 		if (designBoxes.current.length === 0) return false;
-		if (isLod(state.zoom)) return true;
+		if (overviewRef.current) return true;
 		const { width, height } = canvasRect.current;
 		if (width === 0 || height === 0) return true;
 		const mountedSet = mountedSetRef.current;
@@ -381,18 +385,11 @@ export function Canvas() {
 	};
 
 	const syncBitmapLayer = (state: View) => {
-		const lod = isLod(state.zoom);
-		const framesEl = framesRef.current;
-		if (framesEl) {
-			if (lod) {
-				if (!("lod" in framesEl.dataset)) framesEl.dataset.lod = "";
-			} else if ("lod" in framesEl.dataset) {
-				delete framesEl.dataset.lod;
-			}
-		}
+		if (isLod(state.zoom)) overviewRef.current = true;
+		else if (!interacting.current) overviewRef.current = false;
+		framesRef.current?.toggleAttribute("data-lod", overviewRef.current);
 		if (bitmapCanvasRef.current) bitmapLayer.attach(bitmapCanvasRef.current);
-		const active = lod || needsBitmapUnderlay(state);
-		bitmapLayer.setActive(active, state, lod);
+		bitmapLayer.setActive(needsBitmapUnderlay(state), state, overviewRef.current);
 	};
 
 	const paint = (next: View) => {
@@ -437,7 +434,6 @@ export function Canvas() {
 	const queueSharpen = useRef(() => {});
 
 	const visibleFrames = (state: View) => {
-		if (isLod(state.zoom)) return 0;
 		const { width, height } = canvasRect.current;
 		if (width === 0 || height === 0) return 0;
 		let total = 0;
@@ -459,9 +455,9 @@ export function Canvas() {
 			const gap = now - zoomed.current;
 			zoomed.current = now;
 			slow.current = gap > 22 && gap < 200 ? slow.current + 1 : 0;
-			if (slow.current >= 2 && visible >= 6 && next.zoom <= 0.6) heavy.current = Math.min(0.6, Math.max(heavy.current, view.current.zoom * 1.15));
-			if (visible >= 6 && next.zoom <= heavy.current) worldEl.dataset.zooming = "";
-			else if ((visible < 6 || next.zoom > 0.6) && "zooming" in worldEl.dataset) delete worldEl.dataset.zooming;
+			if (slow.current >= 2 && next.zoom <= 0.6) heavy.current = 0.6;
+			if (visible >= 1 && next.zoom <= 0.6 && (overviewRef.current || next.zoom <= heavy.current)) worldEl.dataset.zooming = "";
+			else if ((visible < 1 || next.zoom > 0.6) && "zooming" in worldEl.dataset) delete worldEl.dataset.zooming;
 		}
 		interacting.current = true;
 		bitmapLayer.setInteracting(true);
@@ -663,33 +659,77 @@ export function Canvas() {
 		);
 	};
 
+	const [aim, setAim] = useState("");
+	const [warm, setWarm] = useState<Set<string>>(new Set());
+	const overview = isLod(settled.zoom);
+	useEffect(() => {
+		if (!overview) return;
+		let timer = 0;
+		const retarget = () => {
+			clearTimeout(timer);
+			timer = window.setTimeout(() => {
+				const at = pointer.at?.();
+				if (!at || interacting.current) return;
+				let nearest = "";
+				let best = Infinity;
+				for (const box of designBoxes.current) {
+					const dx = Math.max(0, box.x - at.x, at.x - (box.x + box.width));
+					const dy = Math.max(0, box.y - at.y, at.y - (box.y + Math.max(box.height, measuredHeights.get(box.key) ?? 0)));
+					const reach = Math.hypot(dx, dy);
+					if (reach < best) {
+						best = reach;
+						nearest = box.id;
+					}
+				}
+				setAim(nearest);
+			}, 200);
+		};
+		window.addEventListener("pointermove", retarget);
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener("pointermove", retarget);
+		};
+	}, [overview]);
+
 	useEffect(() => {
 		if (size.width === 0 || interacting.current) return;
-		const frame = requestAnimationFrame(() => {
+		const lod = overview;
+		let frame = 0;
+		const sync = () => {
 			if (interacting.current) return;
-			const lod = isLod(settled.zoom);
 			const centerX = (size.width / 2 - settled.x) / settled.zoom;
 			const centerY = (size.height / 2 - settled.y) / settled.zoom;
-			const far = (id: string) => {
+			const distance = (id: string, x: number, y: number) => {
 				const node = snapshot.nodes.get(id);
 				const box = node?.frame;
 				if (!box) return Infinity;
-				const w = canvasWidth(node);
-				const h = boxHeight(id, node);
-				const dx = Math.max(0, box.x - centerX, centerX - (box.x + w));
-				const dy = Math.max(0, box.y - centerY, centerY - (box.y + h));
+				const dx = Math.max(0, box.x - x, x - (box.x + canvasWidth(node)));
+				const dy = Math.max(0, box.y - y, y - (box.y + boxHeight(id, node)));
 				return Math.hypot(dx, dy);
 			};
+			const far = (id: string) => distance(id, centerX, centerY);
 			const distances = new Map<string, number>();
 			for (const id of roots) {
 				const box = snapshot.nodes.get(id)?.frame;
-				if (box && !drawn.has(id) && (!lod || photoOf(snapshot, id) !== null) && near(id, settled, 0.2)) distances.set(id, far(id));
+				if (box && !drawn.has(id) && near(id, settled, 0.2)) distances.set(id, far(id));
 			}
 			const visible = [...distances.keys()].sort((a, b) => (distances.get(a) ?? 0) - (distances.get(b) ?? 0));
 			const onPage = rootSet;
 			const kept = [...live].filter((id) => onPage.has(id) && !drawn.has(id));
-			const fresh = !lod && (settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT) ? visible.filter((id) => !live.has(id)) : [];
-			const wanted = new Set([...kept, ...fresh].sort((a, b) => far(a) - far(b)).slice(0, LIVE_LIMIT));
+			const anchor = (lod && pointer.at?.()) || { x: centerX, y: centerY };
+			const rank = (id: string) => distance(id, anchor.x, anchor.y);
+			let fresh: string[] = [];
+			if (lod) {
+				const targets = visible
+					.filter((id) => photoOf(snapshot, id) === null)
+					.sort((a, b) => rank(a) - rank(b))
+					.slice(0, 1);
+				fresh = targets.filter((id) => !live.has(id));
+				setWarm((current) => (current.size === targets.length && targets.every((id) => current.has(id)) ? current : new Set(targets)));
+			} else if (settled.zoom >= LIVE_ZOOM || visible.length <= LIVE_LIMIT) {
+				fresh = visible.filter((id) => !live.has(id));
+			}
+			const wanted = new Set([...kept, ...fresh].sort((a, b) => rank(a) - rank(b)).slice(0, LIVE_LIMIT));
 			const added = fresh.filter((id) => wanted.has(id)).slice(0, 1);
 			// Drop excess/drawn live frames gradually (max 4 per frame) to avoid large unmount hitches
 			const dropped = [...live].filter((id) => !onPage.has(id) || drawn.has(id) || !wanted.has(id));
@@ -706,9 +746,14 @@ export function Canvas() {
 			};
 			setShown(grow(lod ? [] : visible.filter((id) => !direct.has(id)), 400));
 			syncBitmapLayer(view.current);
-		});
-		return () => cancelAnimationFrame(frame);
-	}, [roots, rootSet, snapshot, settled, size, drawn, live, shown]);
+		};
+		const timer = lod ? window.setTimeout(() => (frame = requestAnimationFrame(sync)), 250) : 0;
+		if (!lod) frame = requestAnimationFrame(sync);
+		return () => {
+			clearTimeout(timer);
+			cancelAnimationFrame(frame);
+		};
+	}, [roots, rootSet, snapshot, settled, size, drawn, live, shown, aim]);
 
 	const mounted = useMemo(() => {
 		const ids: string[] = [];
@@ -733,10 +778,10 @@ export function Canvas() {
 		return ids;
 	}, [live, shown, snapshot]);
 
-	useEffect(() => {
-		bitmapLayer.mask(mountedSetRef.current, live);
+	useLayoutEffect(() => {
+		bitmapLayer.mask(mountedSetRef.current, live, warm);
 		syncBitmapLayer(view.current);
-	}, [mounted, live]);
+	}, [mounted, live, warm]);
 
 	function panBy(dx: number, dy: number) {
 		const state = panQueue.current;
@@ -1125,19 +1170,19 @@ export function Canvas() {
 				<canvas ref={bitmapCanvasRef} className="absolute inset-0 size-full" />
 				<div ref={world} data-world className="pointer-events-none absolute top-0 left-0 origin-top-left data-zooming:will-change-transform">
 					<div className="pointer-events-auto">
-						<div ref={framesRef} data-frames className="data-lod:hidden">
+						<div ref={framesRef} data-frames className="[&[data-lod]>:not([data-warm])]:hidden">
 							{mounted.map((id) =>
 								live.has(id) ? (
 									<Fragment key={id}>
-										<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} {...frameEvents} />
+										<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} warm={warm.has(id)} {...frameEvents} />
 										{isResponsive(snapshot.nodes.get(id)) && (
-											<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} mobile {...frameEvents} />
+											<Frame id={id} zoom={settled.zoom} cover={shown.has(id)} warm={warm.has(id)} mobile {...frameEvents} />
 										)}
 									</Fragment>
 								) : (
 									<Fragment key={id}>
-										<Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} />
-										{isResponsive(snapshot.nodes.get(id)) && <Tile id={id} zoom={settled.zoom} titled={settled.zoom >= LIVE_ZOOM} mobile />}
+										<Tile id={id} zoom={settled.zoom} titled={settled.zoom >= 0.15} />
+										{isResponsive(snapshot.nodes.get(id)) && <Tile id={id} zoom={settled.zoom} titled={settled.zoom >= 0.15} mobile />}
 									</Fragment>
 								),
 							)}

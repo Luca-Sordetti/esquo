@@ -115,7 +115,9 @@ export const Tile = memo(function Tile({ id, mobile = false, zoom, titled }: { i
 	const moving = useStore((state) => (state.moving?.base[id] ? state.moving : null));
 	const [contentHeight, setContentHeight] = useState(0);
 	useEffect(() => {
-		if (contentHeight > 0) bitmapLayer.reportHeight(id, mobile, Math.max(root.height ?? 0, contentHeight));
+		if (contentHeight <= 0) return;
+		const reported = mobile ? Math.max(contentHeight, MOBILE_HEIGHT) : Math.max(root.height ?? 0, contentHeight);
+		bitmapLayer.reportHeight(id, mobile, reported);
 	}, [id, mobile, root.height, contentHeight]);
 	if (root.x === undefined || root.y === undefined || root.width === undefined || root.height === undefined) return null;
 	const frame = { x: root.x, y: root.y, width: root.width, height: root.height };
@@ -145,7 +147,7 @@ export const Tile = memo(function Tile({ id, mobile = false, zoom, titled }: { i
 		>
 			{titled && (
 				<div
-					className="absolute bottom-full left-0 flex origin-bottom-left pb-1"
+					className="absolute bottom-full left-0 flex min-h-6 origin-bottom-left items-center gap-1 pb-1"
 					style={{ transform: "scale(calc(1 / var(--zoom)))", width: `calc(${width}px * var(--zoom))` }}
 				>
 					<button
@@ -161,7 +163,10 @@ export const Tile = memo(function Tile({ id, mobile = false, zoom, titled }: { i
 					</button>
 				</div>
 			)}
-			<div className={cn("absolute inset-0 overflow-clip", !component && "bg-white")} style={{ boxShadow: `0 0 0 ${(picked ? 2 : 1) / zoom}px ${ring}` }}>
+			<div
+				className={cn("absolute inset-0 overflow-clip", !component && "bg-white")}
+				style={{ boxShadow: `0 0 0 calc(${picked ? 2 : 1}px / var(--zoom)) ${ring}` }}
+			>
 				<TileContent id={id} mobile={mobile} width={width} thumb={component ? 0 : thumbWidth(width, zoom)} onHeight={setContentHeight} />
 			</div>
 		</div>
