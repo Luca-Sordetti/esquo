@@ -109,9 +109,12 @@ export type NodeInput = {
 	tag: string;
 	class?: string;
 	text?: string;
-	attrs?: Record<string, string>;
+	attrs?: Record<string, unknown>;
 	style?: Record<string, string>;
 	children?: NodeInput[];
+	component?: string;
+	overrides?: Record<string, unknown>;
+	props?: Record<string, unknown>;
 };
 
 export type Op =
@@ -132,6 +135,7 @@ export type Op =
 	| { op: "insert"; parent: string; index?: number; node: NodeInput }
 	| { op: "move"; id: string; parent: string | null; index?: number }
 	| { op: "delete"; id: string }
+	| { op: "make_component"; id: string; name: string; replace?: string[] }
 	| { op: "add_page"; name: string }
 	| { op: "rename_page"; id: string; name: string }
 	| { op: "delete_page"; id: string }
@@ -142,6 +146,8 @@ export type GoogleFont = { family: string; category: string; spec: string };
 export type Bounds = { x: number; y: number; width: number; height: number };
 
 export type Checkpoint = { id: string; label: string; created: number };
+
+export const editHooks: { edit?: (projectId: string) => void; undo?: (projectId: string, redo: boolean) => (() => void) | undefined } = {};
 
 export const api = {
 	listProjects: () => invoke<ProjectMeta[]>("list_projects"),
@@ -217,10 +223,18 @@ export const api = {
 	previewUrl: (projectId: string, root: string, checkpoint: string | null) => invoke<string>("preview_url", { projectId, root, checkpoint }),
 	searchSkills: (query: string) => invoke<SkillHit[]>("search_skills", { query }),
 	installSkill: (source: string, skill: string) => invoke<string>("install_skill", { source, skill }),
-	applyOps: (projectId: string, ops: Op[]) => invoke<EditReport>("apply_ops", { projectId, ops }),
+	applyOps: (projectId: string, ops: Op[]) => {
+		editHooks.edit?.(projectId);
+		return invoke<EditReport>("apply_ops", { projectId, ops });
+	},
 	pasteFrames: (sourceId: string, ids: string[], projectId: string, page: string, at: [number, number] | null) =>
 		invoke<string[]>("paste_frames", { sourceId, ids, projectId, page, at }),
-	undo: (projectId: string, redo: boolean) => invoke<boolean>("undo", { projectId, redo }),
+	undo: async (projectId: string, redo: boolean) => {
+		const restore = editHooks.undo?.(projectId, redo);
+		const done = await invoke<boolean>("undo", { projectId, redo });
+		if (done) restore?.();
+		return done;
+	},
 	exportCode: (projectId: string, root: string, format: "react" | "vue" | "html", folder: string | null) =>
 		invoke<{ dir: string | null; files: { path: string; content: string }[] }>("export_code", { projectId, root, format, folder }),
 	listComments: <T>(projectId: string) => invoke<T[]>("list_comments", { projectId }),

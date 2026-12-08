@@ -36,6 +36,7 @@ import {
 } from "@/canvas/actions";
 import { useBrandDialog } from "@/canvas/brand";
 import { canvasCommands, type Vision, visions } from "@/canvas/canvas";
+import { layerCommands } from "@/canvas/commands";
 import { toggleComments } from "@/canvas/comments";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
 import { croppable, startCrop } from "@/canvas/crop";
@@ -310,6 +311,9 @@ export function CommandPalette() {
 				shortcut: "⌥⌘A",
 				run: selectMatching,
 			});
+			for (const item of layerCommands.flat())
+				if (!["copy", "cut", "paste"].includes(item.id))
+					add(item.enabled(), { group: selected, label: item.label, shortcut: item.shortcut, run: item.run });
 			add(count > 0, { group: selected, label: t("Delete"), icon: <Trash2Icon />, shortcut: "⌫", run: deleteSelection });
 
 			add(true, { group: t("Project"), label: t("Preview in browser"), icon: <PlayIcon />, run: previewScreen });

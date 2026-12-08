@@ -1,6 +1,7 @@
 import { readImage, readText, writeImage, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { send } from "@/agent/chat";
+import { clipboardMarker, pasteElements } from "@/canvas/commands";
 import { canvasWidth, capture, isResponsive, MOBILE_HEIGHT, pointer } from "@/canvas/frame";
 import { svgToHtml } from "@/canvas/svg-html";
 import { toast } from "@/components/ui/toast";
@@ -512,9 +513,11 @@ export async function pasteClipboard(data: DataTransfer | null) {
 		const text = data?.getData("text/plain") ?? "";
 		if (isSvg(text)) return await pasteSvg(text, t("Pasted SVG"));
 		if (copied && text === copied.marker) return await pasteFrames();
+		if (text && text === clipboardMarker()) return await pasteElements();
 		const plain = data ? text : await readText().catch(() => "");
 		if (isSvg(plain)) return await pasteSvg(plain, t("Pasted SVG"));
 		if (copied && plain === copied.marker) return await pasteFrames();
+		if (plain && plain === clipboardMarker()) return await pasteElements();
 		const image = await readImage().catch(() => null);
 		if (image) {
 			const { width, height } = await image.size();

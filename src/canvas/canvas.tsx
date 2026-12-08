@@ -33,6 +33,7 @@ import { TranslateDialog } from "@/canvas/translate";
 import { VideoDialog } from "@/canvas/video";
 import { exportStoreShots, refreshStoreShots, StoreDialog, storeShots } from "@/canvas/store-shots";
 import { AccessibilityPanel, checkAccessibility, checkConsistency } from "@/canvas/accessibility";
+import { layerCommands } from "@/canvas/commands";
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	copySelection,
@@ -109,6 +110,7 @@ export const canvasCommands: {
 		compare: (comparison: Comparison) => void;
 		toggleFlows: () => void;
 		changeVision: (vision: Vision) => void;
+		openMenu: (x: number, y: number) => void;
 	} | null;
 } = { current: null };
 
@@ -268,7 +270,15 @@ export function Canvas() {
 	};
 
 	useEffect(() => {
-		canvasCommands.current = { translate: setTranslating, film: setFilming, market: setMarketing, compare: setComparison, toggleFlows, changeVision };
+		canvasCommands.current = {
+			translate: setTranslating,
+			film: setFilming,
+			market: setMarketing,
+			compare: setComparison,
+			toggleFlows,
+			changeVision,
+			openMenu: (x, y) => setMenu({ open: true, x, y }),
+		};
 		return () => {
 			canvasCommands.current = null;
 		};
@@ -776,6 +786,7 @@ export function Canvas() {
 	const gridTargets = pickedRoots.length > 0 ? pickedRoots : roots;
 	const slides = useMemo(() => roots.filter((id) => snapshot.nodes.get(id)?.kind === "slide"), [roots, snapshot]);
 	const versionRoot = count === 1 && pickedRoots.length === 1 ? pickedRoots[0] : null;
+	const layer = count > 0 && pickedRoots.length === 0;
 	const pdfTargets = pickedRoots.length > 0 ? pickedRoots : slides;
 	const store = menu.open ? storeShots(snapshot) : { sources: [], frames: [] };
 	const filmable = pickedRoots.filter((id) => isFixed(snapshot.nodes.get(id)));
@@ -934,14 +945,34 @@ export function Canvas() {
 						<>
 							<DropdownMenuGroup>
 								<DropdownMenuLabel>{count === 1 ? t("1 selected") : t("{count} selected", { count })}</DropdownMenuLabel>
-								<DropdownMenuItem disabled={count !== 1} onClick={previewScreen}>
-									<PlayIcon />
-									{t("Preview")}
-								</DropdownMenuItem>
-								<DropdownMenuItem disabled={count !== 1} onClick={viewOnPhone}>
-									<QrCodeIcon />
-									{t("View on phone")}
-								</DropdownMenuItem>
+								{menu.open &&
+									layerCommands
+										.filter((group) => group.some((item) => item.enabled()))
+										.map((group) => (
+											<Fragment key={group[0].id}>
+												{group
+													.filter((item) => group[0].id === "copy" || item.enabled())
+													.map((item) => (
+														<DropdownMenuItem key={item.id} disabled={!item.enabled()} onClick={() => item.run()}>
+															{item.label}
+															{item.shortcut && <DropdownMenuShortcut>{item.shortcut}</DropdownMenuShortcut>}
+														</DropdownMenuItem>
+													))}
+												<DropdownMenuSeparator />
+											</Fragment>
+										))}
+								{!layer && (
+									<DropdownMenuItem disabled={count !== 1} onClick={previewScreen}>
+										<PlayIcon />
+										{t("Preview")}
+									</DropdownMenuItem>
+								)}
+								{!layer && (
+									<DropdownMenuItem disabled={count !== 1} onClick={viewOnPhone}>
+										<QrCodeIcon />
+										{t("View on phone")}
+									</DropdownMenuItem>
+								)}
 								{matching.length > 0 && (
 									<DropdownMenuItem disabled={matching.length < 2} onClick={selectMatching}>
 										<MousePointerClickIcon />
@@ -1140,18 +1171,22 @@ export function Canvas() {
 							{pdfTargets === slides ? t("Export slides as PDF") : t("Export as PDF")}
 						</DropdownMenuItem>
 					)}
-					<DropdownMenuItem disabled={tidyTargets.length < 2} onClick={() => tidyUp(tidyTargets)}>
-						<LayoutGridIcon />
-						{tidyTargets === roots ? t("Tidy up page") : t("Tidy up selection")}
-					</DropdownMenuItem>
-					<DropdownMenuItem disabled={gridTargets.length === 0} onClick={() => toggleLayoutGrid(gridTargets)}>
-						<Columns3Icon />
-						{gridShown(gridTargets) ? t("Hide layout grid") : t("Show layout grid")}
-						<DropdownMenuShortcut>⌃G</DropdownMenuShortcut>
-					</DropdownMenuItem>
+					{!layer && (
+						<DropdownMenuItem disabled={tidyTargets.length < 2} onClick={() => tidyUp(tidyTargets)}>
+							<LayoutGridIcon />
+							{tidyTargets === roots ? t("Tidy up page") : t("Tidy up selection")}
+						</DropdownMenuItem>
+					)}
+					{!layer && (
+						<DropdownMenuItem disabled={gridTargets.length === 0} onClick={() => toggleLayoutGrid(gridTargets)}>
+							<Columns3Icon />
+							{gridShown(gridTargets) ? t("Hide layout grid") : t("Show layout grid")}
+							<DropdownMenuShortcut>⌃G</DropdownMenuShortcut>
+						</DropdownMenuItem>
+					)}
 					{count > 0 && (
 						<>
-							<DropdownMenuSeparator />
+							{!layer && <DropdownMenuSeparator />}
 							<DropdownMenuItem variant="destructive" onClick={deleteSelection}>
 								<Trash2Icon />
 								{t("Delete")}

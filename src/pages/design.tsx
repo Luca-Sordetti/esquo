@@ -25,6 +25,7 @@ import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
+import { copyElements, runShortcut } from "@/canvas/commands";
 import {
 	copyFrames,
 	deleteSelection,
@@ -371,6 +372,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				event.preventDefault();
 				return startCrop();
 			}
+			if (runShortcut(event)) return;
 			if (event.key === "Escape" && useComments.getState().active) return toggleComments(false);
 			if (event.key === "Escape") return useStore.getState().select(null);
 			const key = event.key.toLowerCase();
@@ -380,7 +382,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				return transformSelection(transform);
 			}
 			if (key === "c" && !event.metaKey && !event.ctrlKey && !event.altKey) return toggleComments();
-			if ((event.metaKey || event.ctrlKey) && key === "c" && copyFrames()) return event.preventDefault();
+			if ((event.metaKey || event.ctrlKey) && key === "c" && (copyFrames() || copyElements())) return event.preventDefault();
 			if ((event.metaKey || event.ctrlKey) && key === "v" && !event.shiftKey) {
 				clearTimeout(fallback);
 				fallback = window.setTimeout(() => pasteClipboard(null), 100);

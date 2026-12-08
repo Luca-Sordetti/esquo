@@ -9,6 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { copyFrames, deleteSelection, pasteClipboard } from "@/canvas/actions";
+import { copyElements } from "@/canvas/commands";
 import { ErrorBoundary, reportError } from "@/components/error-boundary";
 
 addEventListener("error", (event) => reportError("error", event.error ?? event.message));
@@ -56,7 +57,7 @@ listen<"cut" | "copy" | "paste">("menu-edit", async ({ payload: action }) => {
 		(selection && !selection.isCollapsed);
 	if (!text && useStore.getState().project) {
 		if (action === "paste") return pasteClipboard(null);
-		if (copyFrames()) {
+		if (copyFrames() || copyElements()) {
 			if (action === "cut") await deleteSelection();
 			return;
 		}

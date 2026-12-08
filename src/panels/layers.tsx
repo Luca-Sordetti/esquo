@@ -28,11 +28,15 @@ import { toast } from "@/components/ui/toast";
 import { api, type DesignSystem, errorMessage, type GoogleFont, type Op } from "@/lib/api";
 import { DesignSystemPreview } from "@/components/design-system-preview";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { create } from "zustand";
 import { pageOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Truncated } from "@/components/truncated";
 import { isRunning, send } from "@/agent/chat";
 import { darkTheme, tidyUp } from "@/canvas/actions";
+import { canvasCommands } from "@/canvas/canvas";
+import { isHidden, isLocked, renameLayer, rootOf, toggleHidden, toggleLocked, useRename } from "@/canvas/commands";
+import { EyeIcon, EyeOffIcon, LockIcon, UnlockIcon } from "lucide-react";
 import { t } from "@/lib/i18n";
 
 const ROW = 34;
@@ -47,30 +51,59 @@ async function apply(ops: Op[]) {
 	return report.applied;
 }
 
+const useExpanded = create<{ ids: Set<string> }>(() => ({ ids: new Set() }));
+
+function toggleExpanded(id: string) {
+	const ids = new Set(useExpanded.getState().ids);
+	if (!ids.delete(id)) ids.add(id);
+	useExpanded.setState({ ids });
+}
+
+function revealAncestors() {
+	const { snapshot, selection } = useStore.getState();
+	const current = useExpanded.getState().ids;
+	const ids = new Set(current);
+	for (const id of selection) {
+		let parent = snapshot.nodes.get(id)?.parent;
+		while (parent) {
+			ids.add(parent);
+			parent = snapshot.nodes.get(parent)?.parent;
+		}
+	}
+	if (ids.size !== current.size) useExpanded.setState({ ids });
+}
+
 function Layer({ id, depth }: { id: string; depth: number }) {
 	const nodes = useStore((state) => state.snapshot.nodes);
 	const node = nodes.get(id);
-	const selected = useStore((state) => state.selected);
 	const picked = useStore((state) => state.selection.includes(id));
 	const pages = useStore((state) => state.snapshot.pages);
 	const select = useStore((state) => state.select);
 	const revealNode = useStore((state) => state.revealNode);
-	const [open, setOpen] = useState<boolean | null>(null);
+	const renaming = useRename((state) => state.id === id);
+	const expanded = useExpanded((state) => state.ids.has(id));
 	if (!node) return null;
 	let Icon = node.kind ? rootIcons[node.kind] : SquareDashedIcon;
 	if (node.tag === "instance") Icon = ComponentIcon;
 	if (!node.kind && node.text && node.children.length === 0) Icon = TypeIcon;
 	const component = node.tag === "instance" || node.kind === "component";
-	const label =
-		node.name || (node.tag === "instance" ? t("instance of {component}", { component: node.component ?? "" }) : node.text?.slice(0, 40) || node.tag);
-	let ancestor = selected === id ? null : selected;
-	while (ancestor && ancestor !== id) ancestor = nodes.get(ancestor)?.parent || null;
-	const expanded = open ?? ancestor === id;
+	const main = node.tag === "instance" ? nodes.get(node.component ?? "") : undefined;
+	const label = node.name || main?.name || node.text?.slice(0, 40) || node.tag;
+	const hint = !node.name && !node.text && node.tag !== "instance" ? (node.attrs["aria-label"] as string | undefined) : undefined;
 	const root = depth === 0;
+	const hidden = isHidden(node);
+	const locked = isLocked(node);
 
 	const row = (
 		<div
+			data-layer={id}
 			style={{ paddingLeft: 4 + depth * 16 }}
+			onContextMenu={(event) => {
+				if (root) return;
+				event.preventDefault();
+				if (!useStore.getState().selection.includes(id)) select(id);
+				canvasCommands.current?.openMenu(event.clientX, event.clientY);
+			}}
 			className={cn(
 				"group/layer flex h-8 w-full items-center gap-1.5 rounded-lg pr-2 text-sm transition-colors duration-150 ease-out hover:bg-muted",
 				root && "font-medium",
@@ -80,7 +113,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 			<button
 				type="button"
 				aria-label={expanded ? t("Collapse") : t("Expand")}
-				onClick={() => setOpen(!expanded)}
+				onClick={() => toggleExpanded(id)}
 				className={cn(
 					"flex size-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground",
 					picked && "text-selected-foreground",
@@ -89,19 +122,65 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 			>
 				<ChevronRightIcon className={cn("size-3 transition-transform duration-150", expanded && "rotate-90")} />
 			</button>
-			<button
-				type="button"
-				onClick={(event) => {
-					if (event.shiftKey || event.metaKey) return select(id, null, true);
-					if (root) return revealNode(id);
-					select(id);
-				}}
-				className="flex min-w-0 flex-1 items-center gap-2 text-left"
-			>
-				<Icon className={cn("size-4 shrink-0 text-muted-foreground", component && "text-violet-500", picked && "text-selected-foreground")} />
-				<Truncated text={label} />
-				{root && node.frame && <span className="ml-auto pl-2 text-xs font-normal text-muted-foreground tabular-nums">{node.frame.width}</span>}
-			</button>
+			{renaming ? (
+				<input
+					autoFocus
+					defaultValue={node.name ?? ""}
+					placeholder={label}
+					onFocus={(event) => event.target.select()}
+					onBlur={(event) => renameLayer(id, event.target.value)}
+					onKeyDown={(event) => {
+						event.stopPropagation();
+						if (event.key === "Enter") event.currentTarget.blur();
+						if (event.key === "Escape") useRename.setState({ id: null });
+					}}
+					className="h-6 min-w-0 flex-1 rounded-md border border-ring/60 bg-background px-1.5 text-sm text-foreground outline-none"
+				/>
+			) : (
+				<button
+					type="button"
+					onClick={(event) => {
+						if (event.shiftKey || event.metaKey) return select(id, null, true);
+						if (root) return revealNode(id);
+						select(id);
+					}}
+					onDoubleClick={() => useRename.setState({ id })}
+					className={cn("flex min-w-0 flex-1 items-center gap-2 text-left", hidden && "opacity-50")}
+				>
+					<Icon className={cn("size-4 shrink-0 text-muted-foreground", component && "text-violet-500", picked && "text-selected-foreground")} />
+					<Truncated text={label} />
+					{hint && <span className="truncate text-xs font-normal text-muted-foreground">{hint}</span>}
+					{root && node.frame && <span className="ml-auto pl-2 text-xs font-normal text-muted-foreground tabular-nums">{node.frame.width}</span>}
+				</button>
+			)}
+			{!root && !renaming && (
+				<div className={cn("ml-auto flex shrink-0 items-center", !hidden && !locked && "invisible group-hover/layer:visible")}>
+					<button
+						type="button"
+						aria-label={hidden ? t("Show") : t("Hide")}
+						onClick={() => toggleHidden([id])}
+						className={cn(
+							"flex size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground",
+							!hidden && locked && "invisible group-hover/layer:visible",
+							picked && "text-selected-foreground",
+						)}
+					>
+						{hidden ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
+					</button>
+					<button
+						type="button"
+						aria-label={locked ? t("Unlock") : t("Lock")}
+						onClick={() => toggleLocked([id])}
+						className={cn(
+							"flex size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground",
+							!locked && hidden && "invisible group-hover/layer:visible",
+							picked && "text-selected-foreground",
+						)}
+					>
+						{locked ? <LockIcon className="size-3.5" /> : <UnlockIcon className="size-3.5" />}
+					</button>
+				</div>
+			)}
 		</div>
 	);
 
@@ -111,24 +190,20 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 				<ContextMenu>
 					<ContextMenuTrigger render={<div />}>{row}</ContextMenuTrigger>
 					<ContextMenuContent className="w-48">
+						<ContextMenuItem onClick={() => useRename.setState({ id })}>{t("Rename")}</ContextMenuItem>
 						{pages.length > 1 && (
-							<>
-								<ContextMenuSub>
-									<ContextMenuSubTrigger>{t("Move to page")}</ContextMenuSubTrigger>
-									<ContextMenuSubContent>
-										{pages.map((page) => (
-											<ContextMenuItem
-												key={page.id}
-												onClick={() => apply([{ op: "update", id, page: page.id }]).then(() => revealNode(id))}
-											>
-												{page.name}
-											</ContextMenuItem>
-										))}
-									</ContextMenuSubContent>
-								</ContextMenuSub>
-								<ContextMenuSeparator />
-							</>
+							<ContextMenuSub>
+								<ContextMenuSubTrigger>{t("Move to page")}</ContextMenuSubTrigger>
+								<ContextMenuSubContent>
+									{pages.map((page) => (
+										<ContextMenuItem key={page.id} onClick={() => apply([{ op: "update", id, page: page.id }]).then(() => revealNode(id))}>
+											{page.name}
+										</ContextMenuItem>
+									))}
+								</ContextMenuSubContent>
+							</ContextMenuSub>
 						)}
+						<ContextMenuSeparator />
 						<ContextMenuItem variant="destructive" onClick={() => apply([{ op: "delete", id }]).then(() => select(null))}>
 							{t("Delete")}
 						</ContextMenuItem>
@@ -143,6 +218,13 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 }
 
 export function PagesTab() {
+	useEffect(() => {
+		revealAncestors();
+		return useStore.subscribe((state, previous) => {
+			if (state.selection !== previous.selection) revealAncestors();
+		});
+	}, []);
+
 	const snapshot = useStore((state) => state.snapshot);
 	const activePage = useStore((state) => state.page);
 	const setPage = useStore((state) => state.setPage);
@@ -166,6 +248,41 @@ export function PagesTab() {
 	const matches = search
 		? [...snapshot.nodes.values()].filter((node) => node.name?.toLowerCase().includes(search) || node.text?.toLowerCase().includes(search)).slice(0, 100)
 		: [];
+
+	const shownRoots = useRef(roots);
+	shownRoots.current = roots;
+
+	useEffect(() => {
+		let frame = 0;
+		const later = (run: () => void) => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				frame = requestAnimationFrame(run);
+			});
+		};
+		const reveal = (attempt: number) => {
+			const { selected, snapshot } = useStore.getState();
+			const element = list.current;
+			const scroller = element?.closest<HTMLElement>(".overflow-y-auto");
+			if (!selected || !element || !scroller) return;
+			const box = scroller.getBoundingClientRect();
+			const row = element.querySelector<HTMLElement>(`[data-layer="${CSS.escape(selected)}"]`);
+			if (!row) {
+				const index = shownRoots.current.indexOf(rootOf(snapshot, selected));
+				if (index < 0 || attempt > 2) return;
+				scroller.scrollTop += element.getBoundingClientRect().top + index * ROW - box.top - box.height / 2;
+				return later(() => reveal(attempt + 1));
+			}
+			const rect = row.getBoundingClientRect();
+			if (rect.top >= box.top && rect.bottom <= box.bottom) return;
+			scroller.scrollTop += rect.top - box.top - (box.height - rect.height) / 2;
+		};
+		const stop = useStore.subscribe((state, previous) => state.selected !== previous.selected && later(() => reveal(0)));
+		return () => {
+			stop();
+			cancelAnimationFrame(frame);
+		};
+	}, []);
 
 	useEffect(() => {
 		const element = list.current;

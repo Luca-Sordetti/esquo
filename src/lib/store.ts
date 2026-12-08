@@ -2,7 +2,7 @@ import { Channel } from "@tauri-apps/api/core";
 import * as Y from "yjs";
 import { create } from "zustand";
 import type { Chat } from "@/agent/chat";
-import { api, type Frame, type ModelOption, type ProjectMeta, type Provider, type RootKind, type Settings } from "@/lib/api";
+import { api, editHooks, type Frame, type ModelOption, type ProjectMeta, type Provider, type RootKind, type Settings } from "@/lib/api";
 import { t } from "@/lib/i18n";
 
 export type Override = { text?: string; class?: string; attrs?: Record<string, unknown>; hidden?: boolean };
@@ -184,7 +184,15 @@ async function subscribe(projectId: string) {
 	let frame = 0;
 	created.on("update", () => {
 		cancelAnimationFrame(frame);
-		frame = requestAnimationFrame(() => current === created && useStore.setState({ snapshot: read(created) }));
+		frame = requestAnimationFrame(() => {
+			if (current !== created) return;
+			const snapshot = read(created);
+			const { selection, selected } = useStore.getState();
+			const kept = selection.filter((id) => snapshot.nodes.has(id));
+			if (kept.length === selection.length) return useStore.setState({ snapshot });
+			const primary = selected && snapshot.nodes.has(selected) ? selected : (kept.at(-1) ?? null);
+			useStore.setState({ snapshot, selection: kept, selected: primary, part: primary === selected ? useStore.getState().part : null });
+		});
 	});
 	const updates = new Channel<ArrayBuffer>();
 	updates.onmessage = (update) => docs.get(projectId) === created && Y.applyUpdate(created, new Uint8Array(update));
@@ -348,3 +356,44 @@ export const useStore = create<State>((set, get) => ({
 		}));
 	},
 }));
+
+type Picked = { selection: string[]; selected: string | null; part: string | null };
+const selections = new Map<string, { undo: Picked[]; redo: Picked[] }>();
+
+function selectionHistory(projectId: string) {
+	let history = selections.get(projectId);
+	if (!history) {
+		history = { undo: [], redo: [] };
+		selections.set(projectId, history);
+	}
+	return history;
+}
+
+function picked(): Picked {
+	const { selection, selected, part } = useStore.getState();
+	return { selection, selected, part };
+}
+
+editHooks.edit = (projectId) => {
+	const history = selectionHistory(projectId);
+	history.undo.push(picked());
+	if (history.undo.length > 200) history.undo.shift();
+	history.redo = [];
+};
+
+editHooks.undo = (projectId, redo) => {
+	const history = selectionHistory(projectId);
+	const target = (redo ? history.redo : history.undo).pop();
+	if (!target) return undefined;
+	(redo ? history.undo : history.redo).push(picked());
+	return () =>
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				const { snapshot, project } = useStore.getState();
+				if (project?.id !== projectId) return;
+				const selection = target.selection.filter((id) => snapshot.nodes.has(id));
+				const selected = target.selected && snapshot.nodes.has(target.selected) ? target.selected : (selection.at(-1) ?? null);
+				useStore.setState({ selection, selected, part: selected === target.selected ? target.part : null });
+			}),
+		);
+};

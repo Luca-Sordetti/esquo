@@ -2,6 +2,7 @@ import { frameContent } from "@/canvas/geometry";
 import { BookmarkPlusIcon, DownloadIcon } from "@/components/icons";
 import { MousePointerClickIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "@/components/icons";
 import { deleteSelection, exportSelection } from "@/canvas/actions";
+import { useRename } from "@/canvas/commands";
 import { computedRows, isFixed } from "@/canvas/frame";
 import { croppable, startCrop } from "@/canvas/crop";
 import { SmileIcon } from "lucide-react";
@@ -539,6 +540,11 @@ export function SidePanel({ open }: { open: boolean }) {
 		return node?.name || node?.tag || "";
 	});
 	const [tab, setTab] = useState("layers");
+	const renaming = useRename((state) => state.id);
+
+	useEffect(() => {
+		if (renaming) setTab("layers");
+	}, [renaming]);
 
 	return (
 		<aside

@@ -65,7 +65,7 @@ export function build(doc: Document, id: string, context: Context): Element | nu
 	if (!context.overrides && node.props && node.kind === "component")
 		return build(doc, id, { ...context, overrides: resolveProps(id, node.props as Record<string, PropDef>, {}, {}) });
 	const patch = context.overrides?.[id];
-	if (patch?.hidden) return null;
+	if (patch?.hidden || isFlagged(node.attrs["data-hidden"])) return null;
 	const svg = context.svg || node.tag === "svg";
 	const element = svg ? doc.createElementNS(svgNamespace, node.tag) : doc.createElement(node.tag);
 	element.setAttribute("data-id", context.instance ?? id);
@@ -97,6 +97,20 @@ export function build(doc: Document, id: string, context: Context): Element | nu
 		if (built) element.append(built);
 	}
 	return element;
+}
+
+function isFlagged(value: unknown) {
+	return value !== undefined && value !== null && value !== false;
+}
+
+function pickTarget(path: EventTarget[]) {
+	const { snapshot } = useStore.getState();
+	for (const item of path) {
+		if (!(item instanceof Element) || !item.hasAttribute("data-id")) continue;
+		const node = snapshot.nodes.get(item.getAttribute("data-node") ?? "");
+		if (!isFlagged(node?.attrs["data-locked"])) return item;
+	}
+	return undefined;
 }
 
 const signatures = new WeakMap<Snapshot, Map<string, { versions: Record<string, number>; text: string; ids: Set<string> }>>();
@@ -598,6 +612,8 @@ export const Frame = memo(function Frame({
 	const activation = useRef(onActivate);
 	activation.current = onActivate;
 	const typing = useRef(false);
+	const hoverRef = useRef<HTMLDivElement | null>(null);
+	const hoverFrame = useRef(0);
 	const root = snapshot.nodes.get(id);
 	const cursor = useStore((state) => Object.values(state.cursors).find((item) => item.root === id));
 	const agent = cursor && agentColors[cursor.slot % agentColors.length];
@@ -635,15 +651,24 @@ export const Frame = memo(function Frame({
 			target.setAttribute("data-selected", "");
 			const overlay = document.createElement("div");
 			overlay.setAttribute("data-selection-box", "");
-			overlay.className = "pointer-events-none absolute z-20";
+			overlay.className = "pointer-events-none absolute z-40";
 			overlay.style.boxShadow = "inset 0 0 0 calc(2px / var(--zoom)) #3b82f6";
+			let badge: HTMLElement | null = null;
+			if (owner === selected) {
+				badge = document.createElement("div");
+				badge.className =
+					"absolute top-full left-1/2 mt-1 origin-top rounded bg-[#3b82f6] px-1 py-[3px] text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums [text-box:trim-both_cap_alphabetic]";
+				badge.style.transform = "translateX(-50%) scale(calc(1 / var(--zoom)))";
+				overlay.append(badge);
+			}
 			box.append(overlay);
-			return [{ target, overlay }];
+			return [{ target, overlay, badge }];
 		});
 		const place = () => {
-			for (const { target, overlay } of boxes) {
+			for (const { target, overlay, badge } of boxes) {
 				const rect = localBounds(target);
 				Object.assign(overlay.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+				if (badge) badge.textContent = `${Math.round(rect.width * 10) / 10} × ${Math.round(rect.height * 10) / 10}`;
 			}
 		};
 		if (boxes.length > 0) place();
@@ -696,9 +721,62 @@ export const Frame = memo(function Frame({
 		}
 	}
 
+	function hover(event: React.PointerEvent<HTMLDivElement>) {
+		const path = event.nativeEvent.composedPath();
+		if (hoverFrame.current) return;
+		hoverFrame.current = requestAnimationFrame(() => {
+			hoverFrame.current = 0;
+			const box = boxRef.current;
+			if (!box) return;
+			const { moving, snapshot } = useStore.getState();
+			const target = typing.current || moving || useComments.getState().active || event.buttons ? undefined : pickTarget(path);
+			const owner = target?.getAttribute("data-id");
+			const nodeId = target?.getAttribute("data-node");
+			let outline = hoverRef.current;
+			if (!target || !owner || (owner === id && nodeId === id) || target.hasAttribute("data-selected")) {
+				if (outline) outline.style.display = "none";
+				return;
+			}
+			if (!outline) {
+				outline = document.createElement("div");
+				outline.setAttribute("data-hover-box", "");
+				outline.className = "pointer-events-none absolute z-30";
+				outline.style.boxShadow = "inset 0 0 0 calc(1px / var(--zoom)) #3b82f6";
+				const label = document.createElement("div");
+				label.className =
+					"absolute left-0 rounded-sm bg-[#3b82f6] px-1 py-[3px] text-[10px] leading-none font-medium whitespace-nowrap text-white [text-box:trim-both_cap_alphabetic]";
+				label.style.transform = "scale(calc(1 / var(--zoom)))";
+				outline.append(label);
+				box.append(outline);
+				hoverRef.current = outline;
+			}
+			const node = snapshot.nodes.get(nodeId ?? "");
+			const instance = owner === nodeId ? snapshot.nodes.get(owner) : undefined;
+			const component = instance?.tag === "instance" ? snapshot.nodes.get(instance.component ?? "") : undefined;
+			const rect = localBounds(target);
+			(outline.firstChild as HTMLElement).textContent = instance?.name || component?.name || node?.name || node?.tag || target.tagName.toLowerCase();
+			Object.assign(outline.style, { display: "", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+			const label = outline.firstChild as HTMLElement;
+			Object.assign(label.style, { top: "", bottom: "100%", marginBottom: "1px", transformOrigin: "bottom left" });
+			const chip = label.getBoundingClientRect();
+			const blocked = [...box.querySelectorAll("[data-selection-box]")].some((selection) => {
+				const other = selection.getBoundingClientRect();
+				return chip.left < other.right && chip.right > other.left && chip.top < other.bottom + 1 && chip.bottom > other.top - 1;
+			});
+			if (blocked) Object.assign(label.style, { top: "0", bottom: "", marginBottom: "", transformOrigin: "top left" });
+		});
+	}
+
+	function unhover() {
+		cancelAnimationFrame(hoverFrame.current);
+		hoverFrame.current = 0;
+		if (hoverRef.current) hoverRef.current.style.display = "none";
+	}
+
 	function handleDoubleClick(event: React.MouseEvent<HTMLDivElement>) {
 		if (useComments.getState().active) return;
-		const target = event.nativeEvent.composedPath().find((el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute("data-node"));
+		const picked = pickTarget(event.nativeEvent.composedPath());
+		const target = picked instanceof HTMLElement ? picked : undefined;
 		const node = target?.getAttribute("data-node");
 		const owner = target?.getAttribute("data-id");
 		if (target?.tagName === "IMG") return startCrop();
@@ -828,7 +906,7 @@ export const Frame = memo(function Frame({
 				}}
 				onClick={(event) => {
 					if (typing.current) return;
-					const target = event.nativeEvent.composedPath().find((el): el is Element => el instanceof Element && el.hasAttribute("data-id"));
+					const target = pickTarget(event.nativeEvent.composedPath());
 					const owner = target?.getAttribute("data-id") ?? id,
 						node = target?.getAttribute("data-node") ?? owner;
 					event.preventDefault();
@@ -844,14 +922,18 @@ export const Frame = memo(function Frame({
 					}
 					activation.current(id);
 				}}
+				onPointerMove={hover}
+				onPointerLeave={unhover}
 				onDoubleClick={handleDoubleClick}
 				onAuxClick={(event) => event.preventDefault()}
 				onSubmit={(event) => event.preventDefault()}
 				onContextMenu={(event) => {
 					if (typing.current) return;
-					const target = event.nativeEvent.composedPath().find((el): el is Element => el instanceof Element && el.hasAttribute("data-id"));
-					const owner = target?.getAttribute("data-id") ?? id;
-					if (!useStore.getState().selection.includes(owner)) select(owner);
+					const target = pickTarget(event.nativeEvent.composedPath());
+					const owner = target?.getAttribute("data-id") ?? id,
+						node = target?.getAttribute("data-node") ?? owner;
+					const { selection, part } = useStore.getState();
+					if (!selection.includes(owner) || (node !== owner && part !== node)) select(owner, node === owner ? null : node);
 					activation.current(id);
 				}}
 				className={cn("relative isolate overflow-clip [transform:translateZ(0)]", !component && !previewBgRef.current && "bg-white")}

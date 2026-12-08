@@ -195,6 +195,9 @@ impl<T: ReadTxn> Writer<'_, T> {
         }
         let text = field("text");
         let mut attrs = Document::object(&map, self.txn, "attrs");
+        if super::hidden_attr(&attrs) {
+            return;
+        }
         if let Some(extra) = patch
             .and_then(|patch| patch.get("attrs"))
             .and_then(Value::as_object)
@@ -278,7 +281,7 @@ impl<T: ReadTxn> Writer<'_, T> {
         }
         for (key, value) in &attrs {
             let lower = key.to_ascii_lowercase();
-            if lower.starts_with("on") || lower == "data-link" {
+            if lower.starts_with("on") || lower == "data-link" || lower == "data-locked" {
                 continue;
             }
             let key = match jsx {

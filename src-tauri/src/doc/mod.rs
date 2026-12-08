@@ -1046,14 +1046,9 @@ impl Document {
             } => {
                 let map = self.require(txn, &id)?;
                 let root = self.is_root(txn, &id);
-                if (name.is_some()
-                    || frame.is_some()
-                    || page.is_some()
-                    || kind.is_some()
-                    || mode.is_some())
-                    && !root
+                if (frame.is_some() || page.is_some() || kind.is_some() || mode.is_some()) && !root
                 {
-                    bail!("`name`, `frame`, `page`, `kind` and `mode` only apply to root nodes");
+                    bail!("`frame`, `page`, `kind` and `mode` only apply to root nodes");
                 }
                 match mode.as_deref() {
                     Some("dark") => {
@@ -2068,6 +2063,10 @@ impl Document {
         if patch.and_then(|patch| patch.get("hidden")) == Some(&Value::Bool(true)) {
             return;
         }
+        let mut attrs = Self::object(&map, txn, "attrs");
+        if !ids && hidden_attr(&attrs) {
+            return;
+        }
         let class = patch
             .and_then(|patch| patch.get("class"))
             .and_then(Value::as_str)
@@ -2079,7 +2078,6 @@ impl Document {
             .and_then(Value::as_str)
             .map(str::to_string)
             .or_else(|| Self::string(&map, txn, "text"));
-        let mut attrs = Self::object(&map, txn, "attrs");
         if let Some(extra) = patch
             .and_then(|patch| patch.get("attrs"))
             .and_then(Value::as_object)
@@ -2089,6 +2087,11 @@ impl Document {
         out.push_str(&format!("{indent}<{tag}"));
         if ids {
             out.push_str(&format!(" data-id=\"{id}\""));
+            if let Some(name) = Self::string(&map, txn, "name").filter(|_| {
+                Self::string(&map, txn, "parent").is_some_and(|parent| !parent.is_empty())
+            }) {
+                out.push_str(&format!(" data-name=\"{}\"", escape(&name)));
+            }
             if !props.is_empty() {
                 out.push_str(&format!(
                     " props=\"{}\"",
@@ -2117,7 +2120,7 @@ impl Document {
             out.push_str(&format!(" style=\"{}\"", escape(&css)));
         }
         for (key, value) in &attrs {
-            if key.to_ascii_lowercase().starts_with("on") {
+            if key.to_ascii_lowercase().starts_with("on") || (!ids && key == "data-locked") {
                 continue;
             }
             match value {
@@ -2175,4 +2178,10 @@ impl Document {
             }
         }
     }
+}
+
+pub(crate) fn hidden_attr(attrs: &JsonMap<String, Value>) -> bool {
+    attrs
+        .get("data-hidden")
+        .is_some_and(|value| !matches!(value, Value::Bool(false) | Value::Null))
 }
