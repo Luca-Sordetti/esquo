@@ -56,7 +56,8 @@ addEventListener(
 	"keydown",
 	(event) => {
 		const command = event.metaKey || event.ctrlKey;
-		const editing = (event.target as Element | null)?.closest?.("input, textarea, [contenteditable=true]");
+		const origin = event.composedPath()[0];
+		const editing = origin instanceof Element && Boolean(origin.closest("input, textarea, [contenteditable]"));
 		const key = event.key.toLowerCase();
 		if (!(command && (key === "," || key === "k")) && !(key === "c" && !command && !editing)) return;
 		event.preventDefault();
