@@ -177,6 +177,7 @@ const fr: Record<string, string> = {
 	"Presentation slide": "Diapositive",
 	Section: "Section",
 	"Could not move the layer": "Impossible de déplacer le calque",
+	"Could not resize the layer": "Impossible de redimensionner le calque",
 	"Could not open the page": "Impossible d’ouvrir la page",
 	"Could not open the preview": "Impossible d’ouvrir l’aperçu",
 	"Could not open the project": "Impossible d’ouvrir le projet",

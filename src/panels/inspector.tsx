@@ -15,6 +15,7 @@ import {
 	round,
 	setClasses,
 	SHADOWS,
+	sized,
 	spacing,
 	spacingUnit,
 	textSizeClass,
@@ -418,15 +419,8 @@ export function StyleSections({
 		return "fixed";
 	};
 	const setSize = (axis: "w" | "h", mode: string, pixels?: number) => {
-		const other = axis === "w" ? "h" : "w";
-		const size = own(groups.size);
 		const grows = parentFlex && (axis === "w") === !parentColumn;
-		const test = (name: string) => name.startsWith(`${axis}-`) || name.startsWith("size-") || (grows && (name === "flex-1" || name === "grow"));
-		const keep = size ? `${other}-${size.slice(5)}` : null;
-		if (mode === "auto") return set(test, [keep]);
-		if (mode === "hug") return set(test, [keep, `${axis}-fit`]);
-		if (mode === "fill") return set(test, [keep, grows ? "flex-1" : `${axis}-full`]);
-		return set(test, [keep, spacing(axis, pixels ?? (axis === "w" ? measured.width : measured.height), unit)]);
+		onChange(sized(className, axis, mode, pixels ?? (axis === "w" ? measured.width : measured.height), grows, measured.screen, tokens));
 	};
 
 	const justify = SPREAD[measured.justifyContent] ?? JUSTIFY[measured.justifyContent] ?? "start";

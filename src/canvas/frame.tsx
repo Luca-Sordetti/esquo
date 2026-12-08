@@ -21,6 +21,7 @@ import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, pageOf, type PropDef, resolveProps, type Snapshot, snapshotOf, themeClass, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { cropDrag, startCrop } from "@/canvas/crop";
+import { addResizeHandles } from "@/canvas/resize";
 import { t } from "@/lib/i18n";
 
 export type WheelInput = { deltaX: number; deltaY: number; zoom: boolean; pinch: boolean; clientX: number; clientY: number };
@@ -719,6 +720,8 @@ export const Frame = memo(function Frame({
 					"absolute top-full left-1/2 mt-1 origin-top rounded bg-[#3b82f6] px-1 py-[3px] text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums [text-box:trim-both_cap_alphabetic]";
 				badge.style.transform = "translateX(-50%) scale(calc(1 / var(--zoom)))";
 				overlay.append(badge);
+				if (selection.length === 1 && target instanceof HTMLElement && !target.closest("[data-locked]"))
+					addResizeHandles(overlay, target, owner, instancePart, badge);
 			}
 			box.append(overlay);
 			return [{ target, overlay, badge }];
@@ -727,7 +730,8 @@ export const Frame = memo(function Frame({
 			for (const { target, overlay, badge } of boxes) {
 				const rect = localBounds(target);
 				Object.assign(overlay.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-				if (badge) badge.textContent = `${Math.round(rect.width * 10) / 10} × ${Math.round(rect.height * 10) / 10}`;
+				if (badge && !overlay.hasAttribute("data-resizing"))
+					badge.textContent = `${Math.round(rect.width * 10) / 10} × ${Math.round(rect.height * 10) / 10}`;
 			}
 		};
 		if (boxes.length > 0) place();

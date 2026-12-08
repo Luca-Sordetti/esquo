@@ -139,6 +139,20 @@ export const groups = {
 	shadow: (name: string) => /^shadow(-(2xs|xs|sm|md|lg|xl|2xl|none|\[.+\]))?$/.test(name),
 };
 
+export function sized(className: string, axis: "w" | "h", mode: string, pixels: number, grows: boolean, screen: number, tokens: Tokens) {
+	const other = axis === "w" ? "h" : "w";
+	const size = baseClass(className, groups.size, activeVariant(className, groups.size, screen, tokens));
+	const test = (name: string) => name.startsWith(`${axis}-`) || name.startsWith("size-") || (grows && (name === "flex-1" || name === "grow"));
+	const keep = size ? `${other}-${size.slice(5)}` : null;
+	const modes: Record<string, (string | null)[]> = {
+		auto: [keep],
+		hug: [keep, `${axis}-fit`],
+		fill: [keep, grows ? "flex-1" : `${axis}-full`],
+		fixed: [keep, spacing(axis, pixels, spacingUnit(tokens))],
+	};
+	return setClasses(className, test, modes[mode] ?? modes.fixed, activeVariant(className, test, screen, tokens));
+}
+
 export function textSizeTest(tokens: Tokens) {
 	const names = new Set(Object.keys({ ...TEXT, ...tokenScale(tokens, "--text-") }));
 	return (name: string) => name.startsWith("text-") && (names.has(name.slice(5)) || /^text-\[\d[\d.]*(px|rem|em)\]$/.test(name));
