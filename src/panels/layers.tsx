@@ -40,13 +40,15 @@ import { isHidden, isLocked, renameLayer, rootOf, toggleHidden, toggleLocked, us
 import { cancels, canContain, dragIds, drop, gesture, indicator, isInside, place, type Slot, swallowClick } from "@/canvas/drag";
 import { EyeIcon, EyeOffIcon, LockIcon, UnlockIcon } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { isResponsive } from "@/canvas/geometry";
 
 const ROW = 34;
 
-const rootKinds = [
-	["screen", "App screen"],
-	["slide", "Presentation slide"],
-	["section", "Section"],
+const rootTypes = [
+	{ name: "Web page", kind: "screen", web: true },
+	{ name: "App screen", kind: "screen", web: false },
+	{ name: "Slides", kind: "slide" },
+	{ name: "Frame", kind: "section" },
 ] as const;
 const rootIcons = { screen: FrameIcon, slide: PresentationIcon, section: RectangleHorizontalIcon, component: ComponentIcon };
 
@@ -295,12 +297,25 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 							<ContextMenuSub>
 								<ContextMenuSubTrigger>{t("Type")}</ContextMenuSubTrigger>
 								<ContextMenuSubContent>
-									{rootKinds.map(([kind, name]) => (
-										<ContextMenuItem key={kind} onClick={() => node.kind !== kind && apply([{ op: "update", id, kind }])}>
-											{t(name)}
-											{node.kind === kind && <CheckIcon className="ml-auto size-4" />}
-										</ContextMenuItem>
-									))}
+									{rootTypes.map((type) => {
+										const active = node.kind === type.kind && (!("web" in type) || type.web === isResponsive(node));
+										const frame = node.frame;
+										let size: { width: number; height: number } | undefined;
+										if ("web" in type && type.web && (frame?.width ?? 0) < 1024) size = { width: 1440, height: 900 };
+										if ("web" in type && !type.web && (frame?.width ?? 0) >= 1024) size = { width: 390, height: 844 };
+										return (
+											<ContextMenuItem
+												key={type.name}
+												onClick={() => {
+													if (active) return;
+													apply([{ op: "update", id, kind: type.kind, ...(frame && size ? { frame: { ...frame, ...size } } : {}) }]);
+												}}
+											>
+												{t(type.name)}
+												{active && <CheckIcon className="ml-auto size-4" />}
+											</ContextMenuItem>
+										);
+									})}
 								</ContextMenuSubContent>
 							</ContextMenuSub>
 						)}

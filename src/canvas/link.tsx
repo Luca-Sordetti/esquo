@@ -136,7 +136,7 @@ export function SyncPill() {
 			type="button"
 			onClick={() => useLink.setState({ review: "" })}
 			title={status.path}
-			className="absolute bottom-4 left-4 z-10 flex h-9 max-w-[calc(50%-6rem)] transform-gpu items-center gap-2 rounded-full border bg-background pr-1 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
+			className="absolute bottom-4 left-4 z-10 flex h-9 max-w-[calc(50%-15rem)] transform-gpu items-center gap-2 rounded-full border bg-background pr-1 pl-3 text-sm transition-colors duration-150 ease-out hover:bg-muted dark:bg-card"
 		>
 			<FolderCodeIcon className="size-4 shrink-0 text-muted-foreground" />
 			<span className="truncate font-medium">{status.path.split(/[\\/]/).filter(Boolean).pop() ?? status.path}</span>

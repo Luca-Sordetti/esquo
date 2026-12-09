@@ -21,7 +21,8 @@ import { api, errorMessage, type Op } from "@/lib/api";
 import { type Override, pageOf, type PropDef, resolveProps, type Snapshot, snapshotOf, themeClass, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { cropDrag, startCrop } from "@/canvas/crop";
-import { addResizeHandles, addSpacingHandles } from "@/canvas/resize";
+import { addFrameHandles, addResizeHandles, addSpacingHandles } from "@/canvas/resize";
+import { isLocked } from "@/canvas/commands";
 import { t } from "@/lib/i18n";
 
 export type WheelInput = { deltaX: number; deltaY: number; zoom: boolean; pinch: boolean; clientX: number; clientY: number };
@@ -681,6 +682,8 @@ export const Frame = memo(function Frame({
 	const commenting = useComments((state) => state.active);
 	const content = contentSignature(snapshot, id, assetVersions);
 	const picked = useStore((state) => state.selection.includes(id));
+	const sole = useStore((state) => state.selection.length === 1 && state.selected === id && !state.part);
+	const outerRef = useRef<HTMLDivElement>(null);
 	const markKey = useStore((state) => {
 		let marks = "";
 		for (const item of state.selection) {
@@ -748,6 +751,12 @@ export const Frame = memo(function Frame({
 			}
 		};
 	}, [signature, markKey, id, css === null]);
+
+	const resizable = sole && interactive && !mobile && !holder && root?.kind !== "component" && !isLocked(root);
+	useEffect(() => {
+		if (!resizable || !outerRef.current || !boxRef.current) return;
+		return addFrameHandles(outerRef.current, boxRef.current, id);
+	}, [resizable, id]);
 
 	let shown = isFixed(root) ? (root?.frame?.height ?? 0) : Math.max(root?.frame?.height ?? 0, contentHeight);
 	if (mobile) shown = Math.max(contentHeight, MOBILE_HEIGHT);
@@ -903,6 +912,7 @@ export const Frame = memo(function Frame({
 
 	return (
 		<div
+			ref={outerRef}
 			data-frame={mobile ? undefined : id}
 			data-mobile={mobile ? id : undefined}
 			className={cn("group/frame absolute", holder && "-z-10", shift && !holder && "z-10")}

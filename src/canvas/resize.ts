@@ -389,3 +389,89 @@ function startSpacing(
 	);
 	window.addEventListener("pointerup", () => !badge.parentElement?.hasAttribute("data-resizing") && highlight(false), { once: true });
 }
+
+export function addFrameHandles(outer: HTMLElement, box: HTMLElement, id: string) {
+	const overlay = document.createElement("div");
+	overlay.className = "pointer-events-none absolute inset-0 z-40";
+	const badge = document.createElement("div");
+	badge.className =
+		"absolute top-full left-1/2 mt-1 hidden origin-top rounded bg-[#3b82f6] px-1 py-[3px] text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums [text-box:trim-both_cap_alphabetic] in-data-resizing:block";
+	badge.style.transform = "translateX(-50%) scale(calc(1 / var(--zoom)))";
+	overlay.append(badge);
+	for (const [name, [x, y]] of Object.entries(HANDLES) as [keyof typeof HANDLES, readonly [number, number]][]) {
+		const corner = x !== 0 && y !== 0;
+		const className = corner
+			? "pointer-events-auto absolute size-[calc(8px/var(--zoom))] -translate-1/2 rounded-[calc(1px/var(--zoom))] border-[length:calc(1px/var(--zoom))] border-[#3b82f6] bg-white"
+			: "pointer-events-auto absolute -translate-1/2";
+		let width = "";
+		if (!corner) width = x === 0 ? "100%" : "calc(8px / var(--zoom))";
+		let height = "";
+		if (!corner) height = y === 0 ? "100%" : "calc(8px / var(--zoom))";
+		grip(
+			overlay,
+			className,
+			{ left: `${(x + 1) * 50}%`, top: `${(y + 1) * 50}%`, cursor: CURSORS[name], zIndex: corner ? "2" : "1", width, height },
+			(event) => {
+				const { snapshot, project } = useStore.getState();
+				const frame = snapshot.nodes.get(id)?.frame;
+				if (!project || !frame) return;
+				const styles = [outer.getAttribute("style"), box.getAttribute("style")];
+				const restore = () => {
+					for (const [element, style] of [
+						[outer, styles[0]],
+						[box, styles[1]],
+					] as const) {
+						if (style === null) element.removeAttribute("style");
+						else element.setAttribute("style", style);
+					}
+				};
+				const start = { width: outer.offsetWidth, height: outer.offsetHeight };
+				let next = frame;
+				track(
+					event,
+					badge,
+					(dx, dy, keys) => {
+						const scale = outer.getBoundingClientRect().width / outer.offsetWidth || 1;
+						let width = x === 0 ? start.width : Math.max(1, start.width + (x * dx) / scale);
+						let height = y === 0 ? start.height : Math.max(1, start.height + (y * dy) / scale);
+						if (keys.shiftKey && corner) {
+							const factor = Math.max(width / start.width, height / start.height);
+							width = start.width * factor;
+							height = start.height * factor;
+						}
+						width = Math.round(width);
+						height = Math.round(height);
+						next = {
+							...frame,
+							x: x < 0 ? frame.x + start.width - width : frame.x,
+							y: y < 0 ? frame.y + start.height - height : frame.y,
+							width: x === 0 ? frame.width : width,
+							height: y === 0 ? frame.height : height,
+						};
+						Object.assign(outer.style, { width: `${width}px`, height: `${height}px` });
+						if (x < 0) outer.style.left = `${next.x}px`;
+						if (y < 0) outer.style.top = `${next.y}px`;
+						Object.assign(box.style, { width: `${width}px`, height: `${height}px` });
+						badge.textContent = `${width} × ${height}`;
+					},
+					(commit) => {
+						const same = next.x === frame.x && next.y === frame.y && next.width === frame.width && next.height === frame.height;
+						if (!commit || same) return restore();
+						const title = t("Could not resize the layer");
+						api.applyOps(project.id, [{ op: "update", id, frame: next }])
+							.then((report) => {
+								if (report.failed.length > 0) restore();
+								for (const failed of report.failed) toast.add({ title, description: failed.error, type: "error" });
+							})
+							.catch((error) => {
+								restore();
+								toast.add({ title, description: errorMessage(error), type: "error" });
+							});
+					},
+				);
+			},
+		);
+	}
+	outer.append(overlay);
+	return () => overlay.remove();
+}

@@ -319,7 +319,7 @@ export function CommentBar() {
 	const working = useComments((state) => state.working);
 	if (!active && count === 0 && !working) return null;
 	return (
-		<div className="absolute bottom-4 left-1/2 z-10 flex h-9 -translate-x-1/2 transform-gpu items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-sm whitespace-nowrap dark:bg-card">
+		<div className="absolute bottom-16 left-1/2 z-10 flex h-9 -translate-x-1/2 transform-gpu items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-sm whitespace-nowrap dark:bg-card">
 			<span className="flex items-center gap-2 pr-1 text-muted-foreground">
 				{working && <Spinner className="size-3.5" />}
 				{working && t("Agent is on your comments")}

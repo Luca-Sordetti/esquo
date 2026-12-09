@@ -1,4 +1,4 @@
-import { round, setClasses } from "@/canvas/classes";
+import { round, setClasses, sized } from "@/canvas/classes";
 import { elementOf, elements, isLocked, newId, sortedByIndex, toInput } from "@/canvas/commands";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Op } from "@/lib/api";
@@ -87,6 +87,14 @@ export async function drop(ids: string[], slot: Slot, copy: boolean) {
 		const component = dragged.kind === "component";
 		const input = component ? { tag: "instance", component: dragged.id } : toInput(snapshot, dragged.id);
 		if (!input) return;
+		if (!component && dragged.frame) {
+			const names = (input.class ?? "").split(/\s+/);
+			let className = input.class ?? "";
+			if (!names.some((name) => /^(w|size)-/.test(name))) className = sized(className, "w", "fixed", dragged.frame.width, false, 0, snapshot.tokens);
+			if (!names.some((name) => /^(h|size)-/.test(name))) className = sized(className, "h", "fixed", dragged.frame.height, false, 0, snapshot.tokens);
+			if (!names.includes("shrink-0")) className = `${className} shrink-0`;
+			input.class = className.trim();
+		}
 		const copyId = newId("n");
 		created.push(copyId);
 		ops = [{ op: "insert", parent: slot.parent, index: slot.before ? children.indexOf(slot.before) : children.length, node: { ...input, id: copyId } }];
@@ -121,7 +129,7 @@ export async function drop(ids: string[], slot: Slot, copy: boolean) {
 	if (report.failed.length === 0) selectMany(created);
 }
 
-function slotAt(x: number, y: number, skip: Set<string>) {
+export function slotAt(x: number, y: number, skip: Set<string>) {
 	const shadow = document.elementFromPoint(x, y)?.closest("[data-frame], [data-mobile]")?.querySelector("[data-frame-preview]")?.shadowRoot;
 	if (!shadow) return null;
 	const { snapshot } = useStore.getState();
@@ -160,6 +168,7 @@ function slotAt(x: number, y: number, skip: Set<string>) {
 		const top = box.top + parseFloat(style.paddingTop);
 		return {
 			slot: { parent, before: null },
+			element: container,
 			box,
 			line: { left, top: top - 1, width: Math.max(box.right - parseFloat(style.paddingRight) - left, 2), height: 2 },
 		};
@@ -181,7 +190,7 @@ function slotAt(x: number, y: number, skip: Set<string>) {
 			best = { score, before, line };
 		}
 	});
-	return { slot: { parent, before: best.before }, box, line: best.line };
+	return { slot: { parent, before: best.before }, element: container, box, line: best.line };
 }
 
 export function startElementDrag(event: PointerEvent, pressed: Element, owner: string) {
@@ -274,6 +283,12 @@ export function startElementDrag(event: PointerEvent, pressed: Element, owner: s
 		const node = snapshot.nodes.get(ids[0]);
 		if (!project || !node || !offset || (dx === 0 && dy === 0)) return;
 		const className = setClasses(node.class, OFFSETS, [`left-[${round(offset.left)}px]`, `top-[${round(offset.top)}px]`]);
+		const { element, style } = previews[0];
+		if (!copy) Object.assign(element.style, { left: `${offset.left}px`, top: `${offset.top}px`, right: "auto", bottom: "auto" });
+		const restore = () => {
+			if (style === null) element.removeAttribute("style");
+			else element.setAttribute("style", style);
+		};
 		const input = toInput(snapshot, node.id);
 		const copyId = newId("n");
 		let op: Op = { op: "update", id: node.id, class: className };
@@ -286,10 +301,14 @@ export function startElementDrag(event: PointerEvent, pressed: Element, owner: s
 			};
 		api.applyOps(project.id, [op])
 			.then((report) => {
+				if (report.failed.length > 0) restore();
 				for (const failed of report.failed) toast.add({ title: t("Could not move the layer"), description: failed.error, type: "error" });
 				if (report.failed.length === 0) selectMany([op.op === "insert" ? copyId : node.id]);
 			})
-			.catch((error) => toast.add({ title: t("Could not move the layer"), description: errorMessage(error), type: "error" }));
+			.catch((error) => {
+				restore();
+				toast.add({ title: t("Could not move the layer"), description: errorMessage(error), type: "error" });
+			});
 	};
 
 	const move = (next: PointerEvent) => {

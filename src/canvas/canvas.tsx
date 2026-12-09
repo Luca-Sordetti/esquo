@@ -55,6 +55,7 @@ import { FlowArrows } from "@/canvas/flows";
 import { PeerCursors, peerColor, type Presence, useCollab } from "@/canvas/collab";
 import { CompareDialog, type Comparison } from "@/canvas/compare";
 import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/comments";
+import { DrawLayer, setTool, ToolButtons, useTool } from "@/canvas/tools";
 import { Redlines } from "@/canvas/redlines";
 import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget, vectorizeImage } from "@/canvas/image-actions";
 import { ImageIcon } from "@/components/icons";
@@ -210,6 +211,7 @@ export function Canvas() {
 	const [marketing, setMarketing] = useState<string[] | null>(null);
 	const project = useStore((state) => state.project);
 	const commenting = useComments((state) => state.active);
+	const hand = useTool((state) => state.tool === "hand");
 	const running = useStore((state) => isRunning(state.chat));
 	const [flows, setFlows] = useState(() => {
 		try {
@@ -774,7 +776,7 @@ export function Canvas() {
 	return (
 		<div
 			ref={ref}
-			className={cn("relative min-h-0 flex-1 cursor-default overflow-hidden bg-stage [contain:layout_paint]", space && "cursor-grab")}
+			className={cn("relative isolate min-h-0 flex-1 cursor-default overflow-hidden bg-stage [contain:layout_paint]", space && "cursor-grab")}
 			onContextMenu={(event) => {
 				event.preventDefault();
 				const rect = event.currentTarget.getBoundingClientRect();
@@ -878,9 +880,17 @@ export function Canvas() {
 				/>
 			)}
 
-			{(panning || space) && (
+			<DrawLayer
+				toWorld={(clientX, clientY) => {
+					const rect = ref.current?.getBoundingClientRect();
+					const { x, y, zoom } = view.current;
+					return { x: (clientX - (rect?.left ?? 0) - x) / zoom, y: (clientY - (rect?.top ?? 0) - y) / zoom };
+				}}
+			/>
+
+			{(panning || space || hand) && (
 				<div
-					className={cn("absolute inset-0 z-20", panning ? "cursor-grabbing" : "cursor-grab")}
+					className={cn("absolute inset-0 z-5", panning ? "cursor-grabbing" : "cursor-grab")}
 					onPointerDown={(event) => {
 						if (event.button !== 0 && event.button !== 1) return;
 						event.preventDefault();
@@ -1236,7 +1246,8 @@ export function Canvas() {
 			<StoreDialog roots={marketing} onClose={() => setMarketing(null)} />
 			<ImageVariationsDialog />
 
-			<div className="absolute right-4 bottom-4 z-10 flex h-9 transform-gpu items-center gap-0.5 rounded-full border bg-background px-1 text-sm dark:bg-card">
+			<div className="absolute bottom-4 left-1/2 z-10 flex h-9 -translate-x-1/2 transform-gpu items-center gap-0.5 rounded-full border bg-background px-1 text-sm whitespace-nowrap dark:bg-card">
+				<ToolButtons commenting={commenting} />
 				<Button
 					variant="ghost"
 					size="icon-sm"
@@ -1244,10 +1255,14 @@ export function Canvas() {
 					aria-label={t("Comment (C)")}
 					aria-pressed={commenting}
 					title={t("Comment (C)")}
-					onClick={() => toggleComments()}
+					onClick={() => {
+						setTool("move");
+						toggleComments();
+					}}
 				>
 					<MessageSquarePlusIcon />
 				</Button>
+				<span className="mx-0.5 h-4 w-px bg-border" />
 				<Button
 					variant="ghost"
 					size="icon-sm"

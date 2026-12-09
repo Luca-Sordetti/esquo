@@ -24,6 +24,7 @@ import { TitleBar, TitleBarButton } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { listen } from "@tauri-apps/api/event";
 import { Canvas } from "@/canvas/canvas";
+import { setTool, toolForKey, useTool } from "@/canvas/tools";
 import { copyElements, runShortcut } from "@/canvas/commands";
 import {
 	copyFrames,
@@ -370,6 +371,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				return startCrop();
 			}
 			if (runShortcut(event)) return;
+			if (event.key === "Escape" && useTool.getState().tool !== "move") return setTool("move");
 			if (event.key === "Escape" && useComments.getState().active) return toggleComments(false);
 			if (event.key === "Escape") return useStore.getState().select(null);
 			const key = event.key.toLowerCase();
@@ -378,7 +380,13 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 				event.preventDefault();
 				return transformSelection(transform);
 			}
-			if (key === "c" && !event.metaKey && !event.ctrlKey && !event.altKey) return toggleComments();
+			const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+			const tool = plain ? toolForKey(key) : null;
+			if (tool) return setTool(tool);
+			if (key === "c" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+				setTool("move");
+				return toggleComments();
+			}
 			if ((event.metaKey || event.ctrlKey) && key === "c" && (copyFrames() || copyElements())) return event.preventDefault();
 			if ((event.metaKey || event.ctrlKey) && key === "v" && !event.shiftKey) {
 				clearTimeout(fallback);
