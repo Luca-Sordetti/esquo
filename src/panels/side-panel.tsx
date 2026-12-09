@@ -16,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ComponentsTab, PagesTab, TokensTab } from "@/panels/layers";
 import { FillControls } from "@/panels/fill";
 import { ShaderControls } from "@/panels/shader";
-import { StyleSections } from "@/panels/inspector";
+import { StyleSections, type StyleTarget } from "@/panels/inspector";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -133,9 +133,32 @@ function Inspector({ selected, part, selection, onClose }: Inspected & { onClose
 	const setSignalDraft = useStore((state) => state.setSignalDraft);
 
 	if (selection.length > 1) {
+		const nodes = selection.flatMap((id) => {
+			const found = snapshot.nodes.get(id);
+			return found && found.tag !== "instance" ? [found] : [];
+		});
+		const targets: StyleTarget[] = nodes.map((found) => {
+			let top = found.id;
+			while (snapshot.nodes.get(top)?.parent) top = snapshot.nodes.get(top)?.parent ?? "";
+			return {
+				root: top,
+				id: found.id,
+				part: null,
+				className: found.class,
+				element: () =>
+					frameContent(top)?.querySelector<HTMLElement>(`[data-id="${CSS.escape(found.id)}"][data-node="${CSS.escape(found.id)}"]`) ?? null,
+			};
+		});
+		const restyle = async (classes: string[]) => {
+			if (!project) return;
+			const ops: Op[] = nodes.flatMap((found, index) => (classes[index] === found.class ? [] : [{ op: "update", id: found.id, class: classes[index] }]));
+			if (ops.length === 0) return;
+			const report = await api.applyOps(project.id, ops).catch((error) => ({ applied: [], failed: [{ index: 0, error: errorMessage(error) }] }));
+			for (const failed of report.failed) toast.add({ title: t("Could not apply the change"), description: failed.error, type: "error" });
+		};
 		return (
-			<div className="flex flex-col gap-3 px-3 pb-3">
-				<div className="flex h-11 items-center gap-2">
+			<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4">
+				<div className="sticky top-0 z-10 -mx-3 flex h-11 shrink-0 items-center gap-2 bg-popover px-3">
 					<p className="text-sm">{t("{count} layers selected", { count: selection.length })}</p>
 					<Button variant="ghost" size="icon-xs" className="ml-auto" aria-label={t("Close")} onClick={onClose}>
 						<XIcon />
@@ -155,6 +178,9 @@ function Inspector({ selected, part, selection, onClose }: Inspected & { onClose
 						{t("Delete")}
 					</Button>
 				</div>
+				{targets.length > 0 && (
+					<StyleSections key={selection.join(" ")} targets={targets} text={nodes.every((found) => found.text !== undefined)} onChange={restyle} />
+				)}
 			</div>
 		);
 	}
@@ -367,13 +393,9 @@ function Inspector({ selected, part, selection, onClose }: Inspected & { onClose
 			</FieldGroup>
 			{node.tag !== "instance" && (
 				<StyleSections
-					root={root}
-					id={selected}
-					part={part}
-					className={className}
+					targets={[{ root, id: selected, part, className, element: frameElement }]}
 					text={patch?.text !== undefined || node.text !== undefined}
-					element={frameElement}
-					onChange={(value) => change("class", value)}
+					onChange={([value]) => change("class", value)}
 				/>
 			)}
 			{node.tag !== "instance" && <FillControls className={className} onChange={(value) => change("class", value)} element={frameElement} />}

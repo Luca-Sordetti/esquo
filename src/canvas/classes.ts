@@ -127,6 +127,7 @@ export const groups = {
 	items: (name: string) => /^items-(start|center|end|stretch|baseline)$/.test(name),
 	gap: (name: string) => /^gap(-[xy])?-/.test(name),
 	padding: (name: string) => /^p[xytrblse]?-/.test(name),
+	margin: (name: string) => /^-?m[xytrblse]?-/.test(name),
 	size: (name: string) => /^size-/.test(name),
 	opacity: (name: string) => /^opacity-/.test(name),
 	radius: (name: string) => /^rounded(-|$)/.test(name),
