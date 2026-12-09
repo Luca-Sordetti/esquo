@@ -122,6 +122,50 @@ function IconPicker({ onPick }: { onPick: (name: string) => Promise<void> }) {
 	);
 }
 
+const EXPORT_FORMATS = { png: "PNG", jpeg: "JPG", svg: "SVG" };
+
+function ExportSection() {
+	const [format, setFormat] = useState<keyof typeof EXPORT_FORMATS>("png");
+	const [scale, setScale] = useState(2);
+	return (
+		<section className="flex flex-col gap-2">
+			<h3 className="text-[13px] font-medium text-muted-foreground">{t("Export")}</h3>
+			<div className="flex gap-2">
+				{format !== "svg" && (
+					<Select value={scale} onValueChange={(value) => value !== null && setScale(value)}>
+						<SelectTrigger size="sm" className="w-16 text-xs" aria-label={t("Scale")}>
+							<SelectValue>{`${scale}x`}</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{[1, 2, 3, 4].map((option) => (
+								<SelectItem key={option} value={option}>
+									{`${option}x`}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				)}
+				<Select value={format} onValueChange={(value) => value !== null && setFormat(value)}>
+					<SelectTrigger size="sm" className="flex-1 text-xs" aria-label={t("Format")}>
+						<SelectValue>{EXPORT_FORMATS[format]}</SelectValue>
+					</SelectTrigger>
+					<SelectContent>
+						{Object.entries(EXPORT_FORMATS).map(([option, label]) => (
+							<SelectItem key={option} value={option}>
+								{label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<Button variant="outline" size="sm" onClick={() => exportSelection(format, scale)}>
+					<DownloadIcon />
+					{t("Export")}
+				</Button>
+			</div>
+		</section>
+	);
+}
+
 type Inspected = { selected: string | null; part: string | null; selection: string[] };
 
 function Inspector({ selected, part, selection, onClose }: Inspected & { onClose: () => void }) {
@@ -165,14 +209,6 @@ function Inspector({ selected, part, selection, onClose }: Inspected & { onClose
 					</Button>
 				</div>
 				<div className="flex flex-wrap gap-1.5">
-					<Button variant="outline" size="sm" onClick={() => exportSelection("png")}>
-						<DownloadIcon />
-						{t("Export PNG")}
-					</Button>
-					<Button variant="outline" size="sm" onClick={() => exportSelection("jpeg")}>
-						<DownloadIcon />
-						{t("Export JPG")}
-					</Button>
 					<Button variant="ghost" size="sm" className="text-destructive" onClick={deleteSelection}>
 						<Trash2Icon />
 						{t("Delete")}
@@ -181,6 +217,7 @@ function Inspector({ selected, part, selection, onClose }: Inspected & { onClose
 				{targets.length > 0 && (
 					<StyleSections key={selection.join(" ")} targets={targets} text={nodes.every((found) => found.text !== undefined)} onChange={restyle} />
 				)}
+				<ExportSection />
 			</div>
 		);
 	}
@@ -447,6 +484,7 @@ function Inspector({ selected, part, selection, onClose }: Inspected & { onClose
 					</div>
 				</section>
 			)}
+			<ExportSection />
 			<div className="flex flex-wrap gap-1.5">
 				{!part && node.tag !== "instance" && !node.text && <IconPicker onPick={insertIcon} />}
 				<Button variant="outline" size="sm" onClick={() => setSignalDraft({ nodeId: node.id, verdict: "like" })}>

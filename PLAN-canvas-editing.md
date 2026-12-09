@@ -53,9 +53,9 @@ Core work:
 - Corner and edge grips on the selected element with W×H badge; ⇧ keeps ratio. Writes `w-*`/`h-*`: snaps to the Tailwind scale when within 2 px, otherwise `w-[123px]`. Drag to the parent's edge offers Fill (`w-full` / `flex-1`).
 - Padding and gap handles (roadmap had "Drag spacing on the canvas" rejected; reopen only if Phase 5 fields are not enough).
 
-## Phase 5: inspector rework (v1 done)
+## Phase 5: inspector rework (done)
 
-v1 shipped: Layout (display, position, W/H with Auto/Fixed/Hug/Fill, clip content), Auto layout (direction, wrap, 3×3 alignment, spacing, gap), Padding (H/V or per side), Appearance (opacity, radius, fill color, stroke, shadow), Text (font, weight, size, line height, tracking, color, align), Classes collapsed. Single selection and base classes only. Since then: variant-aware edits (`activeVariant`), margin (negative and `auto` kept), min/max, multi-select with "Mixed" values. Still to do: per-corner radius, grid columns, Export section.
+v1 shipped: Layout (display, position, W/H with Auto/Fixed/Hug/Fill, clip content), Auto layout (direction, wrap, 3×3 alignment, spacing, gap), Padding (H/V or per side), Appearance (opacity, radius, fill color, stroke, shadow), Text (font, weight, size, line height, tracking, color, align), Classes collapsed. Single selection and base classes only. Since then: variant-aware edits (`activeVariant`), margin (negative and `auto` kept), min/max, multi-select with "Mixed" values, radius per corner, grid columns and gap, Export section (scale and format). Phase 5 is complete.
 
 Foundation: `src/canvas/classes.ts`, a Tailwind class reader/writer per property group (padding, gap, size, flex, radius, colors, typography, opacity, shadow) that respects variants. Edits go to the variant of the view being edited: base classes on the mobile view, `lg:` on the desktop view of a responsive screen when the base differs; states (`hover:`) only through an explicit state switch. Values snap to the scale and theme tokens, falling back to arbitrary values.
 

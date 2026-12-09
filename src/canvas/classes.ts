@@ -126,6 +126,7 @@ export const groups = {
 	justify: (name: string) => /^justify-(start|center|end|between|around|evenly|stretch|normal)$/.test(name),
 	items: (name: string) => /^items-(start|center|end|stretch|baseline)$/.test(name),
 	gap: (name: string) => /^gap(-[xy])?-/.test(name),
+	columns: (name: string) => /^grid-cols-/.test(name),
 	padding: (name: string) => /^p[xytrblse]?-/.test(name),
 	margin: (name: string) => /^-?m[xytrblse]?-/.test(name),
 	size: (name: string) => /^size-/.test(name),

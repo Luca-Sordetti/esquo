@@ -8,6 +8,7 @@ import {
 	ArrowRightIcon,
 	Maximize2Icon,
 	RulerIcon,
+	SquareRoundCornerIcon,
 	WrapTextIcon,
 } from "lucide-react";
 import { PlusIcon } from "@/components/icons";
@@ -67,6 +68,10 @@ const PROPERTIES = [
 	"maxHeight",
 	"opacity",
 	"borderTopLeftRadius",
+	"borderTopRightRadius",
+	"borderBottomRightRadius",
+	"borderBottomLeftRadius",
+	"gridTemplateColumns",
 	"overflow",
 	"borderTopWidth",
 	"borderRightWidth",
@@ -120,6 +125,9 @@ const LIMITS = [
 	{ prefix: "max-h", property: "maxHeight", css: "max-height", label: t("Max H") },
 ] as const;
 const MARGIN_SIDES = ["yt", "xr", "yb", "xl"];
+const CORNERS = ["tl", "tr", "br", "bl"] as const;
+const CORNER_LABELS = ["↖", "↗", "↘", "↙"];
+const CORNER_PROPERTIES = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"];
 const SECTION = "flex flex-col gap-2";
 const HEADING = "text-[13px] font-medium text-muted-foreground";
 const ROW = "grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 text-xs";
@@ -427,6 +435,7 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 	const [sides, setSides] = useState(false);
 	const [margins, setMargins] = useState(false);
 	const [limits, setLimits] = useState(false);
+	const [corners, setCorners] = useState(false);
 	if (measured.length !== targets.length || measured.some((item) => !item)) return null;
 
 	const unit = spacingUnit(tokens);
@@ -440,7 +449,9 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 		const own = (test: (name: string) => boolean) => baseClass(className, test, variant(test));
 		const set = (test: (name: string) => boolean, add: (string | false | null | undefined)[]) => {
 			const prefix = variant(test);
-			const kept = prefix ? add : add.filter((item) => !item || !/^(([pm][xytrblse]?|gap(-[xy])?|border(-[xytrblse])?)-0|rounded-none)$/.test(item));
+			const kept = prefix
+				? add
+				: add.filter((item) => !item || !/^(([pm][xytrblse]?|gap(-[xy])?|border(-[xytrblse])?)-0|rounded(-(tl|tr|br|bl))?-none)$/.test(item));
 			return setClasses(className, test, kept, prefix);
 		};
 		const display = measured.display === "none" ? "hidden" : measured.display;
@@ -479,7 +490,19 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 					four("p", values, (prefix, value) => spacing(prefix, value, unit)),
 				),
 			setMargin: (values: (number | "auto")[]) => set(groups.margin, four("m", values, signed)),
-			radius: parseFloat(measured.borderTopLeftRadius) || 0,
+			corners: [measured.borderTopLeftRadius, measured.borderTopRightRadius, measured.borderBottomRightRadius, measured.borderBottomLeftRadius].map(
+				(value) => parseFloat(value) || 0,
+			),
+			setCorners: (values: number[]) => {
+				if (values.every((value) => value === values[0])) return set(groups.radius, [radiusClass(values[0], tokens)]);
+				return set(
+					groups.radius,
+					values.map((value, index) => radiusClass(value, tokens).replace(/^rounded/, `rounded-${CORNERS[index]}`)),
+				);
+			},
+			grid: display === "grid" || display === "inline-grid",
+			columns: measured.gridTemplateColumns === "none" ? 0 : measured.gridTemplateColumns.trim().split(/\s+/).length,
+			columnGap: parseFloat(measured.columnGap) || 0,
 			border: Math.max(
 				...[measured.borderTopWidth, measured.borderRightWidth, measured.borderBottomWidth, measured.borderLeftWidth].map(
 					(width) => parseFloat(width) || 0,
@@ -725,6 +748,27 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 				)}
 			</section>
 
+			{views.every((view) => view.grid) && (
+				<section className={SECTION}>
+					<h3 className={HEADING}>{t("Grid")}</h3>
+					<div className="grid grid-cols-2 gap-2">
+						<NumberField
+							label={t("Columns")}
+							min={1}
+							max={12}
+							value={same((view) => view.columns)}
+							onCommit={(value) => edit((view) => view.set(groups.columns, [`grid-cols-${Math.round(value)}`]))}
+						/>
+						<NumberField
+							label={t("Gap")}
+							value={same((view) => view.columnGap)}
+							onPreview={preview("gap")}
+							onCommit={(value) => edit((view) => view.set(groups.gap, [spacing("gap", value, unit)]))}
+						/>
+					</div>
+				</section>
+			)}
+
 			<section className={SECTION}>
 				<div className="flex items-center">
 					<h3 className={`flex-1 ${HEADING}`}>{t("Padding")}</h3>
@@ -819,7 +863,19 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 			</section>
 
 			<section className={SECTION}>
-				<h3 className={HEADING}>{t("Appearance")}</h3>
+				<div className="flex items-center">
+					<h3 className={`flex-1 ${HEADING}`}>{t("Appearance")}</h3>
+					<Button
+						variant="ghost"
+						size="icon-xs"
+						aria-label={t("Radius per corner")}
+						aria-pressed={corners}
+						className="aria-pressed:bg-muted"
+						onClick={() => setCorners(!corners)}
+					>
+						<SquareRoundCornerIcon />
+					</Button>
+				</div>
 				<div className="grid grid-cols-2 gap-2">
 					<NumberField
 						label={t("Opacity")}
@@ -833,11 +889,24 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 					/>
 					<NumberField
 						label={t("Radius")}
-						value={same((view) => view.radius)}
+						value={same((view) => (view.corners.every((corner) => corner === view.corners[0]) ? view.corners[0] : null))}
 						onPreview={preview("border-radius")}
-						onCommit={(value) => edit((view) => view.set(groups.radius, [radiusClass(value, tokens)]))}
+						onCommit={(value) => edit((view) => view.setCorners([value, value, value, value]))}
 					/>
 				</div>
+				{corners && (
+					<div className="grid grid-cols-2 gap-2">
+						{CORNERS.map((corner, index) => (
+							<NumberField
+								key={corner}
+								label={CORNER_LABELS[index]}
+								value={same((view) => view.corners[index])}
+								onPreview={preview(CORNER_PROPERTIES[index])}
+								onCommit={(value) => edit((view) => view.setCorners(view.corners.map((current, at) => (at === index ? value : current))))}
+							/>
+						))}
+					</div>
+				)}
 				<ColorField
 					label={t("Fill")}
 					value={same((view) => view.measured.backgroundColor)}

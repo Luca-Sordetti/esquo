@@ -1096,6 +1096,8 @@ const fr: Record<string, string> = {
 	"Max W": "L max",
 	"Min H": "H min",
 	"Max H": "H max",
+	"Radius per corner": "Rayon par coin",
+	Columns: "Colonnes",
 	Mixed: "Mixte",
 	Appearance: "Apparence",
 	Stroke: "Contour",

@@ -63,7 +63,7 @@ export async function pasteFrames() {
 	return true;
 }
 
-export async function exportSelection(format: "png" | "jpeg" | "svg") {
+export async function exportSelection(format: "png" | "jpeg" | "svg", scale = 2) {
 	const { snapshot, selection } = useStore.getState();
 	if (selection.length === 0) return;
 	const extension = format === "jpeg" ? "jpg" : format;
@@ -88,7 +88,7 @@ export async function exportSelection(format: "png" | "jpeg" | "svg") {
 		}
 		for (const [index, file] of files.entries()) {
 			if (format !== "svg") {
-				await api.writeExport(paths[index], await capture(file.id, format, 2));
+				await api.writeExport(paths[index], await capture(file.id, format, scale));
 				continue;
 			}
 			const svg = await capture(file.id, "png", 2, false, { vector: true });
