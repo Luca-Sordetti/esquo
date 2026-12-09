@@ -293,7 +293,7 @@ function Layer({ id, depth }: { id: string; depth: number }) {
 					<ContextMenuTrigger render={<div />}>{row}</ContextMenuTrigger>
 					<ContextMenuContent className="w-48">
 						<ContextMenuItem onClick={() => useRename.setState({ id })}>{t("Rename")}</ContextMenuItem>
-						{node.kind !== "component" && (
+						{node.kind !== "component" && !members && (
 							<ContextMenuSub>
 								<ContextMenuSubTrigger>{t("Type")}</ContextMenuSubTrigger>
 								<ContextMenuSubContent>
