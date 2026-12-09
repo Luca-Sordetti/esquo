@@ -25,6 +25,7 @@ import { Markdown } from "@/agent/markdown";
 import { restoreCheckpoint } from "@/canvas/actions";
 import { useCollab } from "@/canvas/collab";
 import { Logo } from "@/components/logo";
+import { ArrowDownIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -273,6 +274,8 @@ export function Messages() {
 	const projectId = useStore((state) => state.project?.id);
 	const lastRunning = last?.runs.some((run) => run.running) ?? false;
 	const [kept, setKept] = useState<Set<string>>(new Set());
+	const [away, setAway] = useState(false);
+	const jumping = useRef(false);
 
 	useEffect(() => {
 		if (!projectId || lastRunning) return;
@@ -283,6 +286,7 @@ export function Messages() {
 
 	useLayoutEffect(() => {
 		pinned.current = true;
+		setAway(false);
 	}, [turns.length, chatId]);
 
 	useEffect(() => {
@@ -331,17 +335,44 @@ export function Messages() {
 	}
 
 	return (
-		<div
-			ref={list}
-			onScroll={(event) => {
-				const element = event.currentTarget;
-				pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-			}}
-			className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-6 pb-4 contain-content [scrollbar-width:none]"
-		>
-			{turns.map((turn, index) => (
-				<TurnView key={turn.id} turn={turn} distant={index < turns.length - 3} restorable={kept.has(turn.id)} />
-			))}
+		<div className="relative flex min-h-0 flex-1 flex-col">
+			<div
+				ref={list}
+				onScroll={(event) => {
+					const element = event.currentTarget;
+					const bottom = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+					if (jumping.current && !bottom) return;
+					jumping.current = false;
+					pinned.current = bottom;
+					setAway(!bottom);
+				}}
+				onWheel={() => (jumping.current = false)}
+				onPointerDown={() => (jumping.current = false)}
+				className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-6 pb-4 contain-content [scrollbar-width:none]"
+			>
+				{turns.map((turn, index) => (
+					<TurnView key={turn.id} turn={turn} distant={index < turns.length - 3} restorable={kept.has(turn.id)} />
+				))}
+			</div>
+			<button
+				type="button"
+				aria-label={t("Scroll to bottom")}
+				tabIndex={away ? 0 : -1}
+				onClick={() => {
+					const element = list.current;
+					if (!element) return;
+					pinned.current = true;
+					jumping.current = true;
+					setAway(false);
+					element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
+				}}
+				className={cn(
+					"absolute bottom-3 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border bg-background text-foreground shadow-sm transition-[opacity,translate,background-color] duration-200 ease-out hover:bg-muted [&_svg]:size-4",
+					away ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0",
+				)}
+			>
+				<ArrowDownIcon />
+			</button>
 		</div>
 	);
 }

@@ -436,6 +436,7 @@ const fr: Record<string, string> = {
 	"Move to page": "Déplacer vers la page",
 	Name: "Nom",
 	"New chat": "Nouvelle discussion",
+	"Scroll to bottom": "Aller en bas",
 	"New comment": "Nouveau commentaire",
 	"New memories are listed below or in the inbox.": "Les nouveaux souvenirs sont listés ci-dessous ou dans la boîte de réception.",
 	"New memory": "Nouveau souvenir",
