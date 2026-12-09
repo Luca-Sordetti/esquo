@@ -274,7 +274,8 @@ export async function addFlexLayout() {
 export function canMakeComponent() {
 	const { snapshot } = useStore.getState();
 	const ids = elements();
-	return ids.length === 1 && snapshot.nodes.get(ids[0])?.tag !== "instance";
+	const node = snapshot.nodes.get(ids[0]);
+	return ids.length === 1 && node?.tag !== "instance" && node?.kind !== "component";
 }
 
 export async function makeComponent() {

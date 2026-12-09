@@ -1272,17 +1272,11 @@ fn paste_frames(
     let project = projects.get(&paths.data, &project_id).map_err(fail)?;
     let mut ops: Vec<Value> = Vec::new();
     if source_id != project_id {
-        let existing: Vec<String> = project
-            .document
-            .roots()
-            .into_iter()
-            .map(|(id, _, _)| id)
-            .collect();
         let missing: Vec<String> = source
             .document
             .components_used(&ids)
             .into_iter()
-            .filter(|id| !existing.contains(id))
+            .filter(|id| !project.document.has_node(id))
             .collect();
         ops.extend(source.document.copy_ops(&missing, false));
     }

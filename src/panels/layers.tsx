@@ -908,7 +908,10 @@ export function TokensTab() {
 		apply([{ op: "set_tokens", tokens: { [`theme:${id}`]: t("Theme {number}", { number: index }) } }]).then(() => setEditing(id));
 	};
 	const running = useStore((state) => isRunning(state.chat));
-	const components = snapshot.roots.filter((id) => snapshot.nodes.get(id)?.kind === "component");
+	const components = [
+		...snapshot.roots.filter((id) => snapshot.nodes.get(id)?.kind === "component"),
+		...[...snapshot.nodes.values()].filter((node) => node.kind === "component" && node.parent).map((node) => node.id),
+	];
 	const groups = [
 		{ title: "Colors", label: t("Colors"), tokens: snapshot.tokens.filter(([name]) => name.startsWith("--color-")) },
 		{ title: "Typography", label: t("Typography"), tokens: snapshot.tokens.filter(([name]) => /^--(font|text|tracking|leading)/.test(name)) },
@@ -1075,7 +1078,10 @@ export function ComponentsTab() {
 	const snapshot = useStore((state) => state.snapshot);
 	const selected = useStore((state) => state.selected);
 	const revealNode = useStore((state) => state.revealNode);
-	const components = snapshot.roots.filter((id) => snapshot.nodes.get(id)?.kind === "component");
+	const components = [
+		...snapshot.roots.filter((id) => snapshot.nodes.get(id)?.kind === "component"),
+		...[...snapshot.nodes.values()].filter((node) => node.kind === "component" && node.parent).map((node) => node.id),
+	];
 	const uses = new Map<string, number>();
 	for (const node of snapshot.nodes.values()) {
 		if (node.component) uses.set(node.component, (uses.get(node.component) ?? 0) + 1);
@@ -1102,7 +1108,7 @@ export function ComponentsTab() {
 							<Truncated text={node?.name || id} className="text-sm" />
 							<span className="truncate text-xs text-muted-foreground">
 								{count === 1 ? t("1 instance") : t("{count} instances", { count })} ·{" "}
-								{snapshot.pages.find((page) => page.id === pageOf(snapshot, id))?.name}
+								{snapshot.pages.find((page) => page.id === pageOf(snapshot, rootOf(snapshot, id)))?.name}
 							</span>
 						</span>
 					</button>

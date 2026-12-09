@@ -76,7 +76,7 @@ Sections (shown only when they apply, collapsed state remembered):
 
 Controls: a `NumberField` with scrub on its icon (⇧ ×10, ⌥ ×0.1, ↑/↓ nudge, Esc cancels, `calculate` arithmetic), token chips for colors and spacing, "Mixed" for multi-select, skeletons with the exact layout while a selection loads. A scrub previews in the shadow DOM and commits one op on release.
 
-## Phase 6: components inside frames (decided: option A; component roots now live in a `Components` section, see `section` in AGENTS.md)
+## Phase 6: components inside frames (option A done: `make_component` keeps the element in place; component roots still work and live in a `Components` section)
 
 Today a component is a root frame. Two options:
 

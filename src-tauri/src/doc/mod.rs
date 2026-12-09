@@ -75,6 +75,8 @@ pub struct NodeInput {
     #[serde(default)]
     pub children: Vec<NodeInput>,
     pub component: Option<String>,
+    pub kind: Option<String>,
+    pub name: Option<String>,
     #[serde(default)]
     pub overrides: JsonMap<String, Value>,
     #[serde(default)]
@@ -273,18 +275,23 @@ fn new_id() -> String {
 }
 
 fn renew(node: &mut Value) {
-    fn walk(node: &mut Value, ids: &mut HashMap<String, String>) {
+    fn walk(node: &mut Value, ids: &mut HashMap<String, String>, nested: bool) {
         let fresh = new_id();
+        if nested && node["kind"].as_str() == Some("component") {
+            let main = node["id"].as_str().unwrap_or_default().to_string();
+            *node = serde_json::json!({ "id": fresh, "tag": "instance", "component": main });
+            return;
+        }
         if let Some(old) = node["id"].as_str() {
             ids.insert(old.to_string(), fresh.clone());
         }
         node["id"] = Value::String(fresh);
         if let Some(children) = node["children"].as_array_mut() {
-            children.iter_mut().for_each(|child| walk(child, ids));
+            children.iter_mut().for_each(|child| walk(child, ids, true));
         }
     }
     let mut ids = HashMap::new();
-    walk(node, &mut ids);
+    walk(node, &mut ids, false);
     if let Some(props) = node.get_mut("props").and_then(Value::as_object_mut) {
         for prop in props.values_mut() {
             if let Some(target) = prop.get_mut("node")
@@ -794,11 +801,57 @@ impl Document {
         current
     }
 
+    fn mains_around<T: ReadTxn>(&self, txn: &T, id: &str) -> HashSet<String> {
+        let mut found = HashSet::new();
+        let mut current = Some(id.to_string()).filter(|id| !id.is_empty());
+        while let Some(node) = current {
+            let map = self.node(txn, &node);
+            if map
+                .as_ref()
+                .and_then(|map| Self::string(map, txn, "kind"))
+                .as_deref()
+                == Some("component")
+            {
+                found.insert(node.clone());
+            }
+            current = map
+                .and_then(|map| Self::string(&map, txn, "parent"))
+                .filter(|parent| !parent.is_empty());
+        }
+        found
+    }
+
+    fn renders_any<T: ReadTxn>(
+        &self,
+        txn: &T,
+        component: &str,
+        targets: &HashSet<String>,
+        seen: &mut HashSet<String>,
+    ) -> bool {
+        if !seen.insert(component.to_string()) {
+            return false;
+        }
+        let mut nodes = Vec::new();
+        self.descendants(txn, component, &mut nodes);
+        nodes.iter().any(|node| {
+            targets.contains(node)
+                || self
+                    .node(txn, node)
+                    .and_then(|map| Self::string(&map, txn, "component"))
+                    .is_some_and(|inner| self.renders_any(txn, &inner, targets, seen))
+        })
+    }
+
+    pub fn has_node(&self, id: &str) -> bool {
+        let txn = self.doc.transact();
+        self.node(&txn, id).is_some()
+    }
+
     fn validate<T: ReadTxn>(
         &self,
         txn: &T,
         input: &NodeInput,
-        host: &str,
+        parent: &str,
         seen: &mut HashSet<String>,
     ) -> Result<()> {
         let tag = check_tag(&input.tag)?;
@@ -819,24 +872,34 @@ impl Document {
                 .component
                 .as_deref()
                 .ok_or_else(|| anyhow!("An instance needs `component`"))?;
-            let root = self.require(txn, component)?;
-            if Self::string(&root, txn, "kind").as_deref() != Some("component") {
-                bail!("`{component}` is not a component root");
+            let main = self.require(txn, component)?;
+            if Self::string(&main, txn, "kind").as_deref() != Some("component") {
+                bail!("`{component}` is not a component");
             }
-            if component == host {
+            if self.renders_any(
+                txn,
+                component,
+                &self.mains_around(txn, parent),
+                &mut HashSet::new(),
+            ) {
                 bail!("A component cannot contain an instance of itself");
             }
             if !input.children.is_empty() {
                 bail!("An instance has no children; use `overrides` to change its content");
             }
             self.check_values(txn, component, &input.props)?;
-        } else if !input.props.is_empty() {
+        } else if !input.props.is_empty() && input.kind.as_deref() != Some("component") {
             bail!(
-                "Only instances and component roots take `props`; set a component's props on its root"
+                "Only instances and components take `props`; set a component's props on its main element"
             );
         }
+        match input.kind.as_deref() {
+            None => {}
+            Some("component") if tag != "instance" => {}
+            Some(other) => bail!("`kind` on an element can only be \"component\" (got `{other}`)"),
+        }
         for child in &input.children {
-            self.validate(txn, child, host, seen)?;
+            self.validate(txn, child, parent, seen)?;
         }
         Ok(())
     }
@@ -965,6 +1028,12 @@ impl Document {
         }
         if let Some(component) = input.component {
             fields.push(("component", any(component)));
+        }
+        if input.kind.as_deref() == Some("component") {
+            fields.push(("kind", any("component")));
+        }
+        if let Some(name) = input.name.filter(|name| !name.is_empty()) {
+            fields.push(("name", any(name)));
         }
         if !input.overrides.is_empty() {
             fields.push(("overrides", json_in(input.overrides)?));
@@ -1140,6 +1209,7 @@ impl Document {
             } => {
                 let page = page.unwrap_or_else(|| self.pages(txn)[0].0.clone());
                 self.require_page(txn, &page)?;
+                node.kind = None;
                 let definition = match kind {
                     RootKind::Component => std::mem::take(&mut node.props),
                     _ => JsonMap::new(),
@@ -1223,8 +1293,16 @@ impl Document {
                 if Self::string(&parent_map, txn, "tag").as_deref() == Some("instance") {
                     bail!("Cannot insert into an instance; edit its component or set overrides");
                 }
-                self.validate(txn, &node, &self.root_of(txn, &parent), &mut HashSet::new())?;
+                self.validate(txn, &node, &parent, &mut HashSet::new())?;
                 let id = self.write(txn, node, &parent, &mut created)?;
+                for main in &created {
+                    let Some(map) = self.node(txn, main) else {
+                        continue;
+                    };
+                    if Self::string(&map, txn, "kind").as_deref() == Some("component") {
+                        self.check_definition(txn, main, &Self::object(&map, txn, "props"))?;
+                    }
+                }
                 let children = Self::children_ref(&parent_map, txn)
                     .ok_or_else(|| anyhow!("`{parent}` has no children list"))?;
                 let position = index.unwrap_or(u32::MAX).min(children.len(txn));
@@ -1370,13 +1448,11 @@ impl Document {
                                 Self::string(&map, txn, "component").unwrap_or_default();
                             self.check_values(txn, &component, &props)?;
                         }
-                        _ if root
-                            && Self::string(&map, txn, "kind").as_deref() == Some("component") =>
-                        {
+                        _ if Self::string(&map, txn, "kind").as_deref() == Some("component") => {
                             self.check_definition(txn, &id, &props)?;
                         }
                         _ => bail!(
-                            "`props` applies to component roots (the definition) and instances (the values)"
+                            "`props` applies to components (the definition) and instances (the values)"
                         ),
                     }
                     if props.is_empty() {
@@ -1698,9 +1774,16 @@ impl Document {
                         .node(txn, &current)
                         .and_then(|node| Self::string(&node, txn, "parent"));
                 }
-                if Self::string(&map, txn, "component")
-                    .is_some_and(|component| component == self.root_of(txn, &parent))
-                {
+                let mut moved = Vec::new();
+                self.descendants(txn, &id, &mut moved);
+                let around = self.mains_around(txn, &parent);
+                if moved.iter().any(|node| {
+                    self.node(txn, node)
+                        .and_then(|map| Self::string(&map, txn, "component"))
+                        .is_some_and(|component| {
+                            self.renders_any(txn, &component, &around, &mut HashSet::new())
+                        })
+                }) {
                     bail!("A component cannot contain an instance of itself");
                 }
                 let old_parent = Self::string(&map, txn, "parent").unwrap_or_default();
@@ -1723,12 +1806,13 @@ impl Document {
             Op::MakeComponent { id, name, replace } => {
                 let map = self.require(txn, &id)?;
                 if self.is_root(txn, &id) {
-                    bail!(
-                        "`{id}` is already a root; make_component takes an element inside a screen"
-                    );
+                    bail!("`{id}` is a root; make_component takes an element inside a frame");
                 }
                 if Self::string(&map, txn, "tag").as_deref() == Some("instance") {
                     bail!("`{id}` is already an instance");
+                }
+                if Self::string(&map, txn, "kind").as_deref() == Some("component") {
+                    bail!("`{id}` is already a component");
                 }
                 let mut covered = Vec::new();
                 self.descendants(txn, &id, &mut covered);
@@ -1742,20 +1826,13 @@ impl Document {
                         || nested.iter().any(|node| targets.contains(node))
                     {
                         bail!(
-                            "`{other}` cannot be replaced: pass elements inside screens that do not contain each other"
+                            "`{other}` cannot be replaced: pass elements inside frames that do not contain each other or the component"
                         );
                     }
                     covered.extend(nested);
                     targets.push(other.clone());
                 }
-                let source = self.root_of(txn, &id);
-                let source_map = self.require(txn, &source)?;
-                let width = Self::frame(&source_map, txn).map_or(1440.0, |frame| frame.width);
-                let page = self.page_of(txn, &source_map);
-                let node = self
-                    .node_json(txn, &id)
-                    .ok_or_else(|| anyhow!("No node `{id}`"))?;
-                let slots: Vec<(String, u32)> = targets
+                let slots: Vec<(String, u32)> = replace
                     .iter()
                     .map(|target| {
                         let parent = self
@@ -1774,26 +1851,11 @@ impl Document {
                         (parent, index)
                     })
                     .collect();
-                for target in &targets {
+                for target in &replace {
                     self.apply_op(txn, Op::Delete { id: target.clone() })?;
                 }
-                self.apply_op(
-                    txn,
-                    Op::AddRoot {
-                        kind: RootKind::Component,
-                        name,
-                        frame: Some(Frame {
-                            x: 0.0,
-                            y: 0.0,
-                            width,
-                            height: 0.0,
-                        }),
-                        page: Some(page),
-                        beside: Some(source),
-                        below: None,
-                        node: serde_json::from_value(node)?,
-                    },
-                )?;
+                map.insert(txn, "kind", any("component"));
+                map.insert(txn, "name", any(name));
                 for (parent, index) in slots {
                     let instance = serde_json::from_value(
                         serde_json::json!({ "tag": "instance", "component": id }),
@@ -1925,6 +1987,47 @@ impl Document {
             ),
         };
         let theme = format!("{theme}{named}{loaded}");
+        let props_of = |map: &MapRef| {
+            let props = Self::object(map, &txn, "props")
+                .iter()
+                .map(
+                    |(name, prop)| match prop.get("type").and_then(Value::as_str) {
+                        Some("variant") => format!(
+                            "{name} ({})",
+                            prop.get("options")
+                                .and_then(Value::as_array)
+                                .map(|options| options
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .collect::<Vec<_>>()
+                                    .join("|"))
+                                .unwrap_or_default()
+                        ),
+                        Some(kind) => format!("{name} ({kind})"),
+                        None => name.clone(),
+                    },
+                )
+                .collect::<Vec<_>>();
+            let props = match props.is_empty() {
+                true => String::new(),
+                false => format!(", props: {}", props.join(", ")),
+            };
+            props
+        };
+        let mains: Vec<(String, String, MapRef)> = self
+            .nodes
+            .iter(&txn)
+            .filter_map(|(id, value)| match value {
+                Out::YMap(map)
+                    if Self::string(&map, &txn, "kind").as_deref() == Some("component")
+                        && Self::string(&map, &txn, "parent")
+                            .is_some_and(|parent| !parent.is_empty()) =>
+                {
+                    Some((id.to_string(), self.root_of(&txn, id), map))
+                }
+                _ => None,
+            })
+            .collect();
         let pages = self.pages(&txn);
         let outline = pages
             .iter()
@@ -1953,24 +2056,7 @@ impl Document {
                             (false, Some(slug)) => format!(", theme {slug}"),
                             (false, None) => String::new(),
                         };
-                        let props = Self::object(&map, &txn, "props")
-                            .iter()
-                            .map(|(name, prop)| match prop.get("type").and_then(Value::as_str) {
-                                Some("variant") => format!(
-                                    "{name} ({})",
-                                    prop.get("options")
-                                        .and_then(Value::as_array)
-                                        .map(|options| options.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("|"))
-                                        .unwrap_or_default()
-                                ),
-                                Some(kind) => format!("{name} ({kind})"),
-                                None => name.clone(),
-                            })
-                            .collect::<Vec<_>>();
-                        let props = match props.is_empty() {
-                            true => String::new(),
-                            false => format!(", props: {}", props.join(", ")),
-                        };
+                        let props = props_of(&map);
                         let section = match Self::string(&map, &txn, "section") {
                             Some(section) => format!(", laid out inside section {section}"),
                             None => String::new(),
@@ -1987,6 +2073,18 @@ impl Document {
                         ))
                     })
                     .collect();
+                let mut lines = lines;
+                lines.extend(mains.iter().filter_map(|(id, root, map)| {
+                    let root_map = self.node(&txn, root)?;
+                    if &self.page_of(&txn, &root_map) != page {
+                        return None;
+                    }
+                    Some(format!(
+                        "- {id} component \"{}\" in place inside {root}{} (instances use it like a component root)",
+                        Self::string(map, &txn, "name").unwrap_or_default(),
+                        props_of(map)
+                    ))
+                }));
                 format!(
                     "Page {page} \"{page_name}\":\n{}",
                     match lines.is_empty() {
@@ -2204,6 +2302,10 @@ impl Document {
             "attrs": Self::object(&map, txn, "attrs"),
             "style": Self::object(&map, txn, "style"),
             "component": Self::string(&map, txn, "component"),
+            "kind": Self::string(&map, txn, "kind").filter(|kind| {
+                kind == "component" && Self::string(&map, txn, "parent").is_some_and(|parent| !parent.is_empty())
+            }),
+            "name": Self::string(&map, txn, "name"),
             "overrides": Self::object(&map, txn, "overrides"),
             "props": Self::object(&map, txn, "props"),
             "children": children,
@@ -2369,7 +2471,10 @@ impl Document {
     pub fn copy_ops(&self, ids: &[String], fresh: bool) -> Vec<Value> {
         let txn = self.doc.transact();
         ids.iter()
-            .filter(|id| self.is_root(&txn, id))
+            .filter(|id| {
+                self.is_root(&txn, id)
+                    || self.node(&txn, id).and_then(|map| Self::string(&map, &txn, "kind")).as_deref() == Some("component")
+            })
             .filter_map(|id| {
                 let map = self.node(&txn, id)?;
                 let mut node = self.node_json(&txn, id)?;
@@ -2395,9 +2500,18 @@ impl Document {
             let mut nodes = Vec::new();
             self.descendants(&txn, &id, &mut nodes);
             for node in nodes {
-                let component = self
-                    .node(&txn, &node)
-                    .and_then(|map| Self::string(&map, &txn, "component"));
+                let main = node != id
+                    && self
+                        .node(&txn, &node)
+                        .and_then(|map| Self::string(&map, &txn, "kind"))
+                        .as_deref()
+                        == Some("component");
+                let component = match main {
+                    true => Some(node.clone()),
+                    false => self
+                        .node(&txn, &node)
+                        .and_then(|map| Self::string(&map, &txn, "component")),
+                };
                 if let Some(component) = component.filter(|component| !found.contains(component)) {
                     found.push(component.clone());
                     pending.push(component);
@@ -2415,7 +2529,20 @@ impl Document {
             .into_iter()
             .map(|(name, value)| (name, Value::String(value)))
             .collect();
-        let components: Vec<Value> = Self::ids(&self.root, &txn)
+        let mut ids = Self::ids(&self.root, &txn);
+        ids.extend(self.nodes.iter(&txn).filter_map(|(id, value)| {
+            match value {
+                Out::YMap(map)
+                    if Self::string(&map, &txn, "kind").as_deref() == Some("component")
+                        && Self::string(&map, &txn, "parent")
+                            .is_some_and(|parent| !parent.is_empty()) =>
+                {
+                    Some(id.to_string())
+                }
+                _ => None,
+            }
+        }));
+        let components: Vec<Value> = ids
             .iter()
             .filter_map(|id| {
                 let map = self.node(&txn, id)?;
@@ -2528,6 +2655,11 @@ impl Document {
                 Self::string(&map, txn, "parent").is_some_and(|parent| !parent.is_empty())
             }) {
                 out.push_str(&format!(" data-name=\"{}\"", escape(&name)));
+            }
+            if Self::string(&map, txn, "kind").as_deref() == Some("component")
+                && Self::string(&map, txn, "parent").is_some_and(|parent| !parent.is_empty())
+            {
+                out.push_str(" kind=\"component\"");
             }
             if !props.is_empty() {
                 out.push_str(&format!(
