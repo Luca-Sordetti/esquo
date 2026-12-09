@@ -16,6 +16,7 @@ export default defineConfig({
 			"@tauri-apps/api/core": shim("core"),
 			"@tauri-apps/api/event": shim("event"),
 			"@tauri-apps/api/webview": shim("webview"),
+			"@tauri-apps/api/window": shim("window"),
 			"@tauri-apps/plugin-clipboard-manager": shim("clipboard"),
 			"@tauri-apps/plugin-deep-link": shim("deep-link"),
 			"@tauri-apps/plugin-dialog": shim("dialog"),

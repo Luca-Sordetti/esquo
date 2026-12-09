@@ -1,5 +1,5 @@
 import { FolderCodeIcon, MessageSquarePlusIcon } from "@/components/icons";
-import { CheckIcon, ChevronDownIcon, PencilIcon, Trash2Icon } from "@/components/icons";
+import { CheckIcon, ChevronDownIcon, Trash2Icon } from "@/components/icons";
 import { useState } from "react";
 import { isRunning, newChat } from "@/agent/chat";
 import { Composer } from "@/agent/composer";
@@ -73,7 +73,6 @@ export function AgentPanel() {
 							{chat.turns.length > 0 && (
 								<>
 									<DropdownMenuItem onClick={() => setRenaming(true)}>
-										<PencilIcon />
 										{t("Rename chat")}
 									</DropdownMenuItem>
 									<DropdownMenuSeparator />
@@ -135,7 +134,7 @@ export function AgentPanel() {
 				</Tooltip>
 			</div>
 			{chat.codebase && (
-				<div className="mx-3 mb-2 flex items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5 text-xs text-muted-foreground">
+				<div className="mx-4 mt-2.5 mb-2 flex items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5 text-xs text-muted-foreground">
 					<FolderCodeIcon className="size-3.5 shrink-0" />
 					<Truncated text={chat.codebase.split("/").filter(Boolean).pop() ?? chat.codebase} className="text-foreground" />
 					<span className="ml-auto shrink-0">{t("read-only")}</span>

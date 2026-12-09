@@ -1,34 +1,15 @@
 import { SyncDialog, SyncPill } from "@/canvas/link";
 import { frameContent, localBounds } from "@/canvas/geometry";
-import { DownloadIcon, EyeIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
+import { EyeIcon, MessageSquarePlusIcon, MousePointer2Icon } from "@/components/icons";
 import {
 	CheckIcon,
 	ChevronDownIcon,
-	CopyIcon,
 	FileIcon,
-	LayoutGridIcon,
 	LinkIcon,
 	MinusIcon,
-	PlayIcon,
 	PlusIcon,
 	ScanIcon,
-	Trash2Icon,
-	MousePointerClickIcon,
 } from "@/components/icons";
-import {
-	AccessibilityIcon,
-	Columns3Icon,
-	CopyPlusIcon,
-	FlipHorizontal2Icon,
-	FlipVertical2Icon,
-	HistoryIcon,
-	LanguagesIcon,
-	RefreshCwIcon,
-	QrCodeIcon,
-	RotateCwIcon,
-	RulerIcon,
-	SmartphoneIcon,
-} from "lucide-react";
 import { viewOnPhone } from "@/canvas/phone";
 import { TranslateDialog } from "@/canvas/translate";
 import { VideoDialog } from "@/canvas/video";
@@ -58,7 +39,6 @@ import { CommentBar, CommentPins, toggleComments, useComments } from "@/canvas/c
 import { DrawLayer, setTool, ToolButtons, useTool } from "@/canvas/tools";
 import { Redlines } from "@/canvas/redlines";
 import { editImage, IMAGE_ASPECTS, ImageVariationsDialog, imageTarget, vectorizeImage } from "@/canvas/image-actions";
-import { ImageIcon } from "@/components/icons";
 import { CanvasGeometry, measuredHeights } from "@/canvas/geometry";
 import { gridShown, toggleLayoutGrid } from "@/canvas/grid";
 import { CropBar, croppable, startCrop } from "@/canvas/crop";
@@ -929,19 +909,16 @@ export function Canvas() {
 										))}
 								{!layer && (
 									<DropdownMenuItem disabled={count !== 1} onClick={previewScreen}>
-										<PlayIcon />
 										{t("Preview")}
 									</DropdownMenuItem>
 								)}
 								{!layer && (
 									<DropdownMenuItem disabled={count !== 1} onClick={viewOnPhone}>
-										<QrCodeIcon />
 										{t("View on phone")}
 									</DropdownMenuItem>
 								)}
 								{matching.length > 0 && (
 									<DropdownMenuItem disabled={matching.length < 2} onClick={selectMatching}>
-										<MousePointerClickIcon />
 										{t("Select matching layers")}
 										<DropdownMenuShortcut>⌥⌘A</DropdownMenuShortcut>
 									</DropdownMenuItem>
@@ -949,22 +926,18 @@ export function Canvas() {
 								{menu.open && transformable() && (
 									<DropdownMenuSub>
 										<DropdownMenuSubTrigger>
-											<RotateCwIcon />
 											{t("Transform")}
 										</DropdownMenuSubTrigger>
 										<DropdownMenuSubContent className="w-max min-w-48 whitespace-nowrap">
 											<DropdownMenuItem onClick={() => transformSelection("flip-x")}>
-												<FlipHorizontal2Icon />
 												{t("Flip horizontal")}
 												<DropdownMenuShortcut>⇧H</DropdownMenuShortcut>
 											</DropdownMenuItem>
 											<DropdownMenuItem onClick={() => transformSelection("flip-y")}>
-												<FlipVertical2Icon />
 												{t("Flip vertical")}
 												<DropdownMenuShortcut>⇧V</DropdownMenuShortcut>
 											</DropdownMenuItem>
 											<DropdownMenuItem onClick={() => transformSelection("rotate")}>
-												<RotateCwIcon />
 												{t("Rotate 90°")}
 												<DropdownMenuShortcut>⇧R</DropdownMenuShortcut>
 											</DropdownMenuItem>
@@ -973,7 +946,6 @@ export function Canvas() {
 								)}
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger>
-										<CopyIcon />
 										{t("Copy as")}
 									</DropdownMenuSubTrigger>
 									<DropdownMenuSubContent className="w-48">
@@ -1000,7 +972,6 @@ export function Canvas() {
 								</DropdownMenuSub>
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger>
-										<DownloadIcon />
 										{t("Export as")}
 									</DropdownMenuSubTrigger>
 									<DropdownMenuSubContent className="w-48">
@@ -1037,44 +1008,37 @@ export function Canvas() {
 								</DropdownMenuSub>
 								{versionRoot && (
 									<DropdownMenuItem onClick={() => checkAccessibility(versionRoot)}>
-										<AccessibilityIcon />
 										{t("Check accessibility")}
 									</DropdownMenuItem>
 								)}
 								{versionRoot && (
 									<DropdownMenuItem onClick={() => checkConsistency(versionRoot)}>
-										<RulerIcon />
 										{t("Check consistency")}
 									</DropdownMenuItem>
 								)}
 								{versionRoot && (
 									<DropdownMenuItem disabled={running} onClick={() => designStates(versionRoot)}>
-										<CopyPlusIcon />
 										{t("Design states")}
 									</DropdownMenuItem>
 								)}
 								{filmable.length > 0 && filmable.length === count && (
 									<DropdownMenuItem disabled={running} onClick={() => setMarketing(filmable)}>
-										<SmartphoneIcon />
 										{t("Store screenshots…")}
 									</DropdownMenuItem>
 								)}
 								{store.sources.length > 0 && (
 									<DropdownMenuItem onClick={refreshStoreShots}>
-										<RefreshCwIcon />
 										{t("Refresh store screenshots")}
 									</DropdownMenuItem>
 								)}
 								{translatable.length > 0 && translatable.length === count && (
 									<DropdownMenuItem disabled={running} onClick={() => setTranslating(translatable)}>
-										<LanguagesIcon />
 										{t("Translate…")}
 									</DropdownMenuItem>
 								)}
 								{menu.open && imageTarget() && (
 									<DropdownMenuSub>
 										<DropdownMenuSubTrigger>
-											<ImageIcon />
 											{t("Image")}
 										</DropdownMenuSubTrigger>
 										<DropdownMenuSubContent className="w-48">
@@ -1110,7 +1074,6 @@ export function Canvas() {
 										}}
 									>
 										<DropdownMenuSubTrigger>
-											<HistoryIcon />
 											{t("Version history")}
 										</DropdownMenuSubTrigger>
 										<DropdownMenuSubContent className="w-72">
@@ -1133,19 +1096,16 @@ export function Canvas() {
 					)}
 					{count === 0 && pdfTargets.length > 0 && (
 						<DropdownMenuItem onClick={() => exportPdf(pdfTargets)}>
-							<DownloadIcon />
 							{pdfTargets === slides ? t("Export slides as PDF") : t("Export as PDF")}
 						</DropdownMenuItem>
 					)}
 					{!layer && (
 						<DropdownMenuItem disabled={tidyTargets.length < 2} onClick={() => tidyUp(tidyTargets)}>
-							<LayoutGridIcon />
 							{tidyTargets === roots ? t("Tidy up page") : t("Tidy up selection")}
 						</DropdownMenuItem>
 					)}
 					{!layer && (
 						<DropdownMenuItem disabled={gridTargets.length === 0} onClick={() => toggleLayoutGrid(gridTargets)}>
-							<Columns3Icon />
 							{gridShown(gridTargets) ? t("Hide layout grid") : t("Show layout grid")}
 							<DropdownMenuShortcut>⌃G</DropdownMenuShortcut>
 						</DropdownMenuItem>
@@ -1154,7 +1114,6 @@ export function Canvas() {
 						<>
 							{!layer && <DropdownMenuSeparator />}
 							<DropdownMenuItem variant="destructive" onClick={deleteSelection}>
-								<Trash2Icon />
 								{t("Delete")}
 								<DropdownMenuShortcut>⌫</DropdownMenuShortcut>
 							</DropdownMenuItem>
@@ -1227,7 +1186,6 @@ export function Canvas() {
 						<DropdownMenuLabel>{t("Pages")}</DropdownMenuLabel>
 						{snapshot.pages.map((item) => (
 							<DropdownMenuItem key={item.id} onClick={() => setPage(item.id)}>
-								<FileIcon />
 								<span className="min-w-0 flex-1 truncate">{item.name}</span>
 								{item.id === page && <CheckIcon />}
 							</DropdownMenuItem>

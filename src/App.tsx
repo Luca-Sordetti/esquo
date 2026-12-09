@@ -6,7 +6,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { useEffect } from "react";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type ProjectMeta } from "@/lib/api";
-import { loadDoc, useStore } from "@/lib/store";
+import { loadDoc, restoreSession, useStore } from "@/lib/store";
 import { DesignPage } from "@/pages/design";
 import { HomePage } from "@/pages/home";
 import { SettingsDialog } from "@/settings/settings-dialog";
@@ -30,8 +30,7 @@ export default function App() {
 			useStore.getState().refreshProjects(),
 		])
 			.then(async () => {
-				const pending = await api.pendingOpen();
-				if (pending) useStore.getState().openProject(pending);
+				await restoreSession(await api.pendingOpen());
 				openJoinLinks(await getCurrent());
 			})
 			.catch((error) => toast.add({ title: t("Could not load your projects"), description: errorMessage(error), type: "error" }));

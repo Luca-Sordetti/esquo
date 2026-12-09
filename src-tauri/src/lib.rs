@@ -1906,11 +1906,15 @@ pub fn run() {
                 let view = SubmenuBuilder::new(handle, label("View", "Présentation"))
                     .fullscreen_with_text(label("Enter Full Screen", "Passer en plein écran"))
                     .build()?;
+                let close =
+                    MenuItemBuilder::with_id("close", label("Close Tab", "Fermer l’onglet"))
+                        .accelerator("CmdOrCtrl+W")
+                        .build(handle)?;
                 let window = SubmenuBuilder::new(handle, label("Window", "Fenêtre"))
                     .minimize_with_text(label("Minimize", "Placer dans le Dock"))
                     .maximize_with_text(label("Zoom", "Réduire/agrandir"))
                     .separator()
-                    .close_window_with_text(label("Close Window", "Fermer la fenêtre"))
+                    .item(&close)
                     .build()?;
                 app.set_menu(
                     MenuBuilder::new(handle)
@@ -1923,6 +1927,9 @@ pub fn run() {
                     }
                     "redo" => {
                         let _ = tauri::Emitter::emit(app, "menu-undo", true);
+                    }
+                    "close" => {
+                        let _ = tauri::Emitter::emit(app, "menu-close", ());
                     }
                     action @ ("cut" | "copy" | "paste") => {
                         let _ = tauri::Emitter::emit(app, "menu-edit", action);

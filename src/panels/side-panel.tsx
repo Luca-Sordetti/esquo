@@ -579,7 +579,7 @@ export function SidePanel({ open }: { open: boolean }) {
 			inert={!open}
 			className={cn(
 				"flex shrink-0 overflow-hidden bg-background transition-[width,border-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-				open ? "w-72 border-l" : "w-0 border-l border-transparent",
+				open ? "w-72 border-l" : "w-0 border-l-0 border-transparent",
 			)}
 		>
 			<div className="flex w-72 shrink-0 flex-col">

@@ -1,7 +1,5 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { GlobeIcon, PaletteIcon, PenToolIcon, UnlinkIcon, UsersIcon } from "@/components/icons";
-import { LogOutIcon } from "lucide-react";
-import { CopyIcon, LinkIcon, SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, SmartphoneIcon, Undo2Icon } from "@/components/icons";
+import { SidebarIcon, PlayIcon, Redo2Icon, ShareIcon, SmartphoneIcon, Undo2Icon } from "@/components/icons";
 import { PhoneDialog, viewOnPhone } from "@/canvas/phone";
 import { ProjectBrandDialog, useBrandDialog } from "@/canvas/brand";
 import { AgentPanel } from "@/agent/agent-panel";
@@ -151,7 +149,6 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-64">
 				<DropdownMenuItem onClick={publish}>
-					<LinkIcon />
 					<div className="flex flex-col">
 						<span>{share ? t("Update and copy link") : t("Publish and copy link")}</span>
 						<span className="text-xs text-muted-foreground">{t("Anyone with the link can view every screen")}</span>
@@ -171,7 +168,6 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 								)
 							}
 						>
-							<UsersIcon />
 							<div className="flex flex-col">
 								<span>{t("Copy invite link")}</span>
 								<span className="text-xs text-muted-foreground">{collabLabels[status ?? collab.status]}</span>
@@ -188,17 +184,14 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 								)
 							}
 						>
-							<CopyIcon />
 							{t("Copy invite code")}
 						</DropdownMenuItem>
 						<DropdownMenuItem variant="destructive" onClick={leave}>
-							<LogOutIcon />
 							{collab.owner ? t("Stop collaborating") : t("Leave collaboration")}
 						</DropdownMenuItem>
 					</>
 				) : (
 					<DropdownMenuItem onClick={invite}>
-						<UsersIcon />
 						<div className="flex flex-col">
 							<span>{t("Invite collaborators")}</span>
 							<span className="text-xs text-muted-foreground">{t("Edit this project together in real time")}</span>
@@ -211,7 +204,6 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 						<DropdownMenuItem
 							onClick={() => writeText(share.url).then(() => toast.add({ title: t("Link copied"), description: share.url, type: "success" }))}
 						>
-							<CopyIcon />
 							{t("Copy link")}
 						</DropdownMenuItem>
 						<DropdownMenuCheckboxItem checked={share.live} onCheckedChange={setLive}>
@@ -222,7 +214,6 @@ function ShareMenu({ project }: { project: ProjectMeta }) {
 						</DropdownMenuCheckboxItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem variant="destructive" onClick={unpublish}>
-							<UnlinkIcon />
 							{t("Stop sharing")}
 						</DropdownMenuItem>
 					</>
@@ -249,11 +240,9 @@ function DesignTitleBar({
 
 	return (
 		<TitleBar
-			leadingClassName={cn("transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none", chat ? "w-104" : "w-50")}
 			projectMenu={
 				<>
 					<DropdownMenuItem disabled={running} onClick={linkFolder}>
-						<LinkIcon />
 						<div className="flex flex-col">
 							<span>{t("Link codebase…")}</span>
 							<span className="text-xs text-muted-foreground">
@@ -267,21 +256,18 @@ function DesignTitleBar({
 							if (path) importFigma(project.id, path);
 						}}
 					>
-						<PenToolIcon />
 						<div className="flex flex-col">
 							<span>{t("Import Figma file…")}</span>
 							<span className="text-xs text-muted-foreground">{t("Add the pages and frames of a .fig file")}</span>
 						</div>
 					</DropdownMenuItem>
 					<DropdownMenuItem onClick={() => useBrowser.setState({ open: true })}>
-						<GlobeIcon />
 						<div className="flex flex-col">
 							<span>{t("Import from URL…")}</span>
 							<span className="text-xs text-muted-foreground">{t("Turn a live web page into an editable screen")}</span>
 						</div>
 					</DropdownMenuItem>
 					<DropdownMenuItem onClick={() => useBrandDialog.setState({ open: true })}>
-						<PaletteIcon />
 						<div className="flex flex-col">
 							<span>{t("Import brand kit…")}</span>
 							<span className="text-xs text-muted-foreground">{t("Colors, fonts and logo from a website or logo file")}</span>
@@ -415,9 +401,9 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 	}, [project.id]);
 
 	return (
-		<div className="flex h-svh min-h-0 flex-col animate-in fade-in-0 duration-300">
+		<div className="flex h-svh min-h-0 flex-col">
 			<DesignTitleBar project={project} chat={chat} panel={panel} onToggleChat={() => setChat(!chat)} onTogglePanel={() => setPanel(!panel)} />
-			<div className="relative flex min-h-0 flex-1 overflow-hidden">
+			<div className="relative flex min-h-0 flex-1 overflow-hidden animate-in fade-in-0 duration-300">
 				<Rail onAgent={() => setChat(true)} />
 				<section
 					aria-label={t("Agent")}
@@ -426,7 +412,7 @@ export function DesignPage({ project }: { project: ProjectMeta }) {
 						"flex shrink-0 justify-end overflow-hidden transition-[width,border-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
 						wide && "w-full border-r border-transparent",
 						chat && !wide && "w-90 border-r",
-						!chat && "w-0 border-r border-transparent",
+						!chat && "w-0 border-r-0 border-transparent",
 					)}
 				>
 					<div className="flex w-full min-w-90 shrink-0 flex-col">

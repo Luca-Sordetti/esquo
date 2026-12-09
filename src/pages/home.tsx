@@ -2,14 +2,10 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import {
 	FolderCodeIcon,
 	FolderOpenIcon,
-	FolderSearchIcon,
-	ImageIcon,
-	ImageOffIcon,
 	LayoutDashboardIcon,
 	LayoutTemplateIcon,
 	LibraryIcon,
 	MonitorIcon,
-	PencilIcon,
 	PresentationIcon,
 	SmartphoneIcon,
 } from "@/components/icons";
@@ -585,28 +581,23 @@ export function HomePage() {
 																})
 															}
 														>
-															<PencilIcon />
 															{t("Edit")}
 														</ContextMenuItem>
 														<ContextMenuItem onClick={() => changeIcon(project)}>
-															<ImageIcon />
 															{t("Change icon…")}
 														</ContextMenuItem>
 														{project.icon && (
 															<ContextMenuItem
 																onClick={() => run(() => api.setProjectIcon(project.id, null), t("Could not remove the icon"))}
 															>
-																<ImageOffIcon />
 																{t("Remove icon")}
 															</ContextMenuItem>
 														)}
 														<ContextMenuItem onClick={() => api.revealProject(project.id)}>
-															<FolderSearchIcon />
 															{t("Show in Finder")}
 														</ContextMenuItem>
 														<ContextMenuSeparator />
 														<ContextMenuItem variant="destructive" onClick={() => setEdit({ kind: "delete", project })}>
-															<Trash2Icon />
 															{t("Delete")}
 														</ContextMenuItem>
 													</ContextMenuContent>

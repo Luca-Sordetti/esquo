@@ -394,6 +394,40 @@ export const useStore = create<State>((set, get) => ({
 	},
 }));
 
+type Session = { tabs: string[]; active: string | null; parked: Record<string, { page: string | null; chat: string }> };
+let sessionReady = false;
+
+export async function restoreSession(open: ProjectMeta | null) {
+	let saved: Session | null = null;
+	try {
+		saved = JSON.parse(localStorage.getItem("session") ?? "null");
+	} catch {
+		saved = null;
+	}
+	sessionReady = true;
+	const { projects } = useStore.getState();
+	const tabs = (saved?.tabs ?? []).flatMap((id) => projects.find((item) => item.id === id) ?? []);
+	for (const tab of tabs) {
+		const entry = saved?.parked[tab.id];
+		if (entry) parked.set(tab.id, entry);
+	}
+	if (tabs.length > 0) useStore.setState({ tabs });
+	const target = open ?? tabs.find((tab) => tab.id === saved?.active);
+	if (target) await useStore.getState().openProject(target);
+}
+
+useStore.subscribe((state, previous) => {
+	if (!sessionReady) return;
+	if (state.tabs === previous.tabs && state.project === previous.project && state.page === previous.page && state.chat.id === previous.chat.id) return;
+	const entries: Session["parked"] = {};
+	for (const tab of state.tabs) {
+		const entry = state.project?.id === tab.id ? { page: state.page, chat: state.chat.id } : parked.get(tab.id);
+		if (entry) entries[tab.id] = entry;
+	}
+	const session: Session = { tabs: state.tabs.map((tab) => tab.id), active: state.project?.id ?? null, parked: entries };
+	localStorage.setItem("session", JSON.stringify(session));
+});
+
 type Picked = { selection: string[]; selected: string | null; part: string | null };
 const selections = new Map<string, { undo: Picked[]; redo: Picked[] }>();
 

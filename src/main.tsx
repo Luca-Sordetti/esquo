@@ -6,6 +6,7 @@ import "@/lib/theme";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { gesture } from "@/canvas/drag";
@@ -47,6 +48,21 @@ listen<boolean>("menu-undo", ({ payload: redo }) => {
 	const { project } = useStore.getState();
 	if (project) api.undo(project.id, redo);
 });
+
+function closeCurrent() {
+	const { project, closeTab } = useStore.getState();
+	if (project) return closeTab(project.id);
+	getCurrentWindow().close();
+}
+
+listen("menu-close", closeCurrent);
+
+if (!navigator.userAgent.includes("Mac"))
+	window.addEventListener("keydown", (event) => {
+		if (!event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "w") return;
+		event.preventDefault();
+		closeCurrent();
+	});
 
 listen<"cut" | "copy" | "paste">("menu-edit", async ({ payload: action }) => {
 	const active = deepActive();

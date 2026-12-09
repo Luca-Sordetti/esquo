@@ -92,20 +92,10 @@ function ProjectTabs({ projectMenu }: { projectMenu?: React.ReactNode }) {
 	);
 }
 
-export function TitleBar({
-	children,
-	actions,
-	projectMenu,
-	leadingClassName,
-}: {
-	children?: React.ReactNode;
-	actions?: React.ReactNode;
-	projectMenu?: React.ReactNode;
-	leadingClassName?: string;
-}) {
+export function TitleBar({ children, actions, projectMenu }: { children?: React.ReactNode; actions?: React.ReactNode; projectMenu?: React.ReactNode }) {
 	return (
 		<header data-tauri-drag-region className="flex h-(--titlebar-height) shrink-0 items-center border-b">
-			<div data-tauri-drag-region className={cn("flex shrink-0 items-center gap-1 pr-3 pl-21", leadingClassName)}>
+			<div data-tauri-drag-region className="flex w-50 shrink-0 items-center gap-1 pr-3 pl-21">
 				{children}
 			</div>
 			<div data-tauri-drag-region className="flex min-w-0 flex-1 items-center pl-2">
