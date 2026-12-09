@@ -21,7 +21,9 @@ import {
 	colorTest,
 	DISPLAYS,
 	fontFamilyTest,
+	gapped,
 	groups,
+	padded,
 	radiusClass,
 	round,
 	setClasses,
@@ -484,11 +486,8 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 			gap: parseFloat(column ? measured.rowGap : measured.columnGap) || 0,
 			padding,
 			margin,
-			setPadding: (values: number[]) =>
-				set(
-					groups.padding,
-					four("p", values, (prefix, value) => spacing(prefix, value, unit)),
-				),
+			setPadding: (values: number[]) => padded(className, values, measured.screen, tokens),
+			setGap: (value: number) => gapped(className, value, measured.screen, tokens),
 			setMargin: (values: (number | "auto")[]) => set(groups.margin, four("m", values, signed)),
 			corners: [measured.borderTopLeftRadius, measured.borderTopRightRadius, measured.borderBottomRightRadius, measured.borderBottomLeftRadius].map(
 				(value) => parseFloat(value) || 0,
@@ -741,7 +740,7 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 								label={column ? "↕" : "↔"}
 								value={same((view) => view.gap)}
 								onPreview={preview("gap")}
-								onCommit={(value) => edit((view) => view.set(groups.gap, [spacing("gap", value, unit)]))}
+								onCommit={(value) => edit((view) => view.setGap(value))}
 							/>
 						</div>
 					</>
@@ -763,7 +762,7 @@ export function StyleSections({ targets, text, onChange }: { targets: StyleTarge
 							label={t("Gap")}
 							value={same((view) => view.columnGap)}
 							onPreview={preview("gap")}
-							onCommit={(value) => edit((view) => view.set(groups.gap, [spacing("gap", value, unit)]))}
+							onCommit={(value) => edit((view) => view.setGap(value))}
 						/>
 					</div>
 				</section>

@@ -1097,6 +1097,7 @@ const fr: Record<string, string> = {
 	"Min H": "H min",
 	"Max H": "H max",
 	"Radius per corner": "Rayon par coin",
+	"Could not change the spacing": "Impossible de modifier l’espacement",
 	Columns: "Colonnes",
 	Mixed: "Mixte",
 	Appearance: "Apparence",

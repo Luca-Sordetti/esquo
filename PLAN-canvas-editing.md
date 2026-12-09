@@ -48,10 +48,10 @@ Core work:
 - Layers panel: pointer drag with a drop line (before / inside / after by row thirds), reparent across frames, same `move` op.
 - During any gesture add an adopted sheet with `* { transition: none !important }` so the design's own transitions do not animate the preview.
 
-## Phase 4: resize and spacing handles (resize v1 done)
+## Phase 4: resize and spacing handles (done)
 
 - Corner and edge grips on the selected element with W×H badge; ⇧ keeps ratio. Writes `w-*`/`h-*`: snaps to the Tailwind scale when within 2 px, otherwise `w-[123px]`. Drag to the parent's edge offers Fill (`w-full` / `flex-1`).
-- Padding and gap handles (roadmap had "Drag spacing on the canvas" rejected; reopen only if Phase 5 fields are not enough).
+- Padding and gap handles: pills per padding side and between flex children, drag writes `p*-`/`gap-` through `padded`/`gapped` (done).
 
 ## Phase 5: inspector rework (done)
 

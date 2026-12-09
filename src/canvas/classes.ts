@@ -155,6 +155,23 @@ export function sized(className: string, axis: "w" | "h", mode: string, pixels: 
 	return setClasses(className, test, modes[mode] ?? modes.fixed, activeVariant(className, test, screen, tokens));
 }
 
+function spaced(className: string, test: (name: string) => boolean, add: string[], screen: number, tokens: Tokens) {
+	const variant = activeVariant(className, test, screen, tokens);
+	return setClasses(className, test, variant ? add : add.filter((item) => !item.endsWith("-0")), variant);
+}
+
+export function padded(className: string, [top, right, bottom, left]: number[], screen: number, tokens: Tokens) {
+	const unit = spacingUnit(tokens);
+	let add = [spacing("pt", top, unit), spacing("pr", right, unit), spacing("pb", bottom, unit), spacing("pl", left, unit)];
+	if (top === bottom && left === right) add = [spacing("px", left, unit), spacing("py", top, unit)];
+	if (top === right && right === bottom && bottom === left) add = [spacing("p", top, unit)];
+	return spaced(className, groups.padding, add, screen, tokens);
+}
+
+export function gapped(className: string, value: number, screen: number, tokens: Tokens) {
+	return spaced(className, groups.gap, [spacing("gap", value, spacingUnit(tokens))], screen, tokens);
+}
+
 export function textSizeTest(tokens: Tokens) {
 	const names = new Set(Object.keys({ ...TEXT, ...tokenScale(tokens, "--text-") }));
 	return (name: string) => name.startsWith("text-") && (names.has(name.slice(5)) || /^text-\[\d[\d.]*(px|rem|em)\]$/.test(name));
