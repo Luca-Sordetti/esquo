@@ -2,7 +2,8 @@ import { Channel } from "@tauri-apps/api/core";
 import * as Y from "yjs";
 import { create } from "zustand";
 import type { Chat } from "@/agent/chat";
-import { api, editHooks, type Frame, type ModelOption, type ProjectMeta, type Provider, type RootKind, type Settings } from "@/lib/api";
+import { toast } from "@/components/ui/toast";
+import { api, editHooks, errorMessage, type Frame, type ModelOption, type ProjectMeta, type Provider, type RootKind, type Settings } from "@/lib/api";
 import { t } from "@/lib/i18n";
 
 export type Override = { text?: string; class?: string; attrs?: Record<string, unknown>; hidden?: boolean };
@@ -138,6 +139,23 @@ export const liveChats = new Map<string, { projectId: string; chat: Chat }>();
 
 const empty: Snapshot = { roots: [], nodes: new Map(), pages: defaultPages, tokens: [], darkTokens: {}, themes: [], fonts: [], theme: "" };
 
+let modelRequest = 0;
+let nextModelCheck = 0;
+
+export async function refreshModels(force = false) {
+	if (!force && Date.now() < nextModelCheck) return;
+	const request = ++modelRequest;
+	nextModelCheck = Date.now() + 5 * 60_000;
+	try {
+		const models = await api.agentModels();
+		if (request === modelRequest) useStore.setState({ models });
+	} catch (error) {
+		if (request !== modelRequest) return;
+		nextModelCheck = 0;
+		toast.add({ title: t("Could not check the providers"), description: errorMessage(error), type: "error" });
+	}
+}
+
 export function savedChoice(settings: Settings | null, provider: Provider) {
 	switch (provider) {
 		case "claude":
@@ -165,8 +183,8 @@ export function newChat(previous?: Chat): Chat {
 		created: Date.now(),
 		updated: Date.now(),
 		provider,
-		model: model?.id ?? previous?.model ?? "",
-		effort: effort ?? previous?.effort ?? "",
+		model: model?.id ?? saved.model ?? previous?.model ?? "",
+		effort: effort ?? saved.effort,
 		agents: previous?.agents ?? { count: 1, mode: "divide", explore: 0, focus: "style" },
 		resume: {},
 		turns: [],

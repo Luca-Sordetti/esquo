@@ -503,10 +503,10 @@ fn collab_presence(project_id: String, state: Value) {
     collab::presence(&project_id, state);
 }
 
-#[tauri::command(async)]
-fn agent_models(settings: State<SettingsState>) -> Value {
+#[tauri::command]
+async fn agent_models(settings: State<'_, SettingsState>) -> CommandResult<Value> {
     let settings = settings.lock().expect("settings poisoned").clone();
-    agent::models(&settings)
+    Ok(agent::models(&settings).await)
 }
 
 #[tauri::command]

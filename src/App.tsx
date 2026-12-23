@@ -6,7 +6,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { useEffect } from "react";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type ProjectMeta } from "@/lib/api";
-import { loadDoc, restoreSession, useStore } from "@/lib/store";
+import { loadDoc, refreshModels, restoreSession, useStore } from "@/lib/store";
 import { DesignPage } from "@/pages/design";
 import { HomePage } from "@/pages/home";
 import { SettingsDialog } from "@/settings/settings-dialog";
@@ -23,10 +23,10 @@ export default function App() {
 	const ready = useStore((state) => state.dataDir !== "");
 
 	useEffect(() => {
+		refreshModels();
 		boot ??= Promise.all([
 			api.dataDir().then((dataDir) => useStore.setState({ dataDir })),
 			api.getSettings().then((settings) => useStore.setState({ settings })),
-			api.agentModels().then((models) => useStore.setState({ models })),
 			useStore.getState().refreshProjects(),
 		])
 			.then(async () => {

@@ -8,13 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type Provider, type ProviderConfig, type ProviderStatus } from "@/lib/api";
-import { useStore } from "@/lib/store";
+import { refreshModels, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PROVIDERS, ProviderLogo } from "@/components/provider-logo";
 import { SettingsSection } from "@/settings/section";
 import { t } from "@/lib/i18n";
-
-let reload = 0;
 
 async function configure(provider: Provider, patch: ProviderConfig | null) {
 	const settings = useStore.getState().settings;
@@ -26,9 +24,7 @@ async function configure(provider: Provider, patch: ProviderConfig | null) {
 	useStore.setState({ settings: next });
 	try {
 		await api.saveSettings(next);
-		const request = ++reload;
-		const models = await api.agentModels();
-		if (request === reload) useStore.setState({ models });
+		await refreshModels(true);
 	} catch (error) {
 		toast.add({ title: t("Could not save the provider"), description: errorMessage(error), type: "error" });
 	}
@@ -40,10 +36,11 @@ export function ProvidersSettings() {
 	const [checking, setChecking] = useState(false);
 	const [open, setOpen] = useState<Provider | null>(null);
 
-	const check = useCallback(async () => {
+	const check = useCallback(async (refresh = false) => {
 		setChecking(true);
 		try {
-			setStatuses(await api.providerStatus());
+			const [statuses] = await Promise.all([api.providerStatus(), refreshModels(refresh)]);
+			setStatuses(statuses);
 		} catch (error) {
 			toast.add({ title: t("Could not check the providers"), description: errorMessage(error), type: "error" });
 		} finally {
@@ -65,7 +62,7 @@ export function ProvidersSettings() {
 			actions={
 				<>
 					<span className="text-xs text-muted-foreground">{checking ? t("Checking…") : t("Checked just now")}</span>
-					<Button variant="outline" size="sm" disabled={checking} onClick={check}>
+					<Button variant="outline" size="sm" disabled={checking} onClick={() => check(true)}>
 						{checking && <LoaderIcon className="animate-spin" />}
 						{t("Refresh")}
 					</Button>

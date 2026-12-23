@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import { api, errorMessage, type ModelOption, type Provider, type Settings } from "@/lib/api";
-import { savedChoice, useStore } from "@/lib/store";
+import { refreshModels, savedChoice, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 import { ProviderLogo } from "@/components/provider-logo";
@@ -163,20 +163,26 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 	const current = models?.[chat.provider].find((model) => model.id === chat.model);
 
 	useEffect(() => {
-		if (!models) return;
-		const provider = [chat.provider, ...(Object.keys(models) as Provider[])].find((item) => models[item]?.length);
-		const list = provider ? models[provider] : [];
-		if (!provider || (provider === chat.provider && list.some((model) => model.id === chat.model))) return;
+		if (!models || !settings) return;
+		if (current) {
+			if (chat.effort !== current.defaultEffort && !current.efforts.includes(chat.effort)) onChange({ effort: current.defaultEffort });
+			return;
+		}
+		const preferred = chat.model ? chat.provider : settings.provider;
+		const provider = [preferred, ...(Object.keys(models) as Provider[])].find((item) => models[item]?.length);
+		if (!provider) return;
+		const list = models[provider];
 		const saved = savedChoice(settings, provider);
 		const pick = list.find((model) => model.id === saved.model) ?? list[0];
 		onChange({ provider, model: pick.id, effort: pick.efforts.includes(saved.effort) ? saved.effort : pick.defaultEffort });
-	}, [models, chat.provider, chat.model, settings, onChange]);
+	}, [models, current, chat.provider, chat.model, chat.effort, settings, onChange]);
 
 	const effort = chat.effort || current?.defaultEffort;
 	const [open, setOpen] = useState(false);
-	const [tab, setTab] = useState<Provider>(chat.provider);
+	const [selectedTab, setTab] = useState<Provider>(chat.provider);
 	const [query, setQuery] = useState("");
 	const available = (Object.keys(providers) as Provider[]).filter((provider) => models?.[provider].length);
+	const tab = available.includes(selectedTab) ? selectedTab : (available[0] ?? chat.provider);
 	const search = query.trim().toLowerCase();
 	const results = (search ? available : [tab]).flatMap((provider) =>
 		(models?.[provider] ?? [])
@@ -196,6 +202,7 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 			onOpenChange={(next) => {
 				setOpen(next);
 				if (!next) return;
+				refreshModels();
 				setTab(chat.provider);
 				setQuery("");
 			}}
@@ -255,7 +262,7 @@ export function ModelPicker({ chat, onChange }: { chat: ChatOptions; onChange: (
 						/>
 					</label>
 					<div className="flex h-72 flex-col overflow-y-auto p-1">
-						{results.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("No models match.")}</p>}
+						{results.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{models ? t("No models match.") : t("Loading…")}</p>}
 						{results.map(({ provider, model }) => (
 							<button
 								key={`${provider}:${model.id}`}

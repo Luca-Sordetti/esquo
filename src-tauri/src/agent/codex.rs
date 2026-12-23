@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use tauri::ipc::Channel;
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use super::{AgentEvent, Launch, emit_text};
@@ -35,11 +36,14 @@ fn line(message: Value) -> String {
     format!("{message}\n")
 }
 
-fn user_servers(kept: &[&str]) -> Vec<String> {
-    let home = std::env::var_os("CODEX_HOME")
+fn home() -> Option<std::path::PathBuf> {
+    std::env::var_os("CODEX_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|home| home.join(".codex")));
-    let Some(config) = home
+        .or_else(|| std::env::home_dir().map(|home| home.join(".codex")))
+}
+
+fn user_servers(kept: &[&str]) -> Vec<String> {
+    let Some(config) = home()
         .and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok())
         .and_then(|text| text.parse::<toml::Table>().ok())
     else {
@@ -65,8 +69,105 @@ fn user_servers(kept: &[&str]) -> Vec<String> {
         .collect()
 }
 
-pub fn configure(command: &mut Command, launch: Launch) -> (String, Session) {
+fn app_server(command: &mut Command) -> String {
     command.arg("app-server");
+    for feature in DISABLED_FEATURES {
+        command.args(["-c", &format!("features.{feature}=false")]);
+    }
+    [
+        line(json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "esquo", "title": "Esquo", "version": env!("CARGO_PKG_VERSION") } } })),
+        line(json!({ "method": "initialized" })),
+    ]
+    .concat()
+}
+
+fn model_option(model: &Value) -> Option<Value> {
+    if model["hidden"] == true || model["visibility"] == "hide" {
+        return None;
+    }
+    let id = model["model"]
+        .as_str()
+        .or(model["slug"].as_str())
+        .or(model["id"].as_str())?
+        .trim();
+    if id.is_empty() {
+        return None;
+    }
+    let label = model["displayName"]
+        .as_str()
+        .or(model["display_name"].as_str())
+        .unwrap_or(id);
+    let efforts: Vec<_> = model["supportedReasoningEfforts"]
+        .as_array()
+        .or(model["supported_reasoning_levels"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|level| {
+            level["reasoningEffort"]
+                .as_str()
+                .or(level["effort"].as_str())
+        })
+        .collect();
+    let default = model["defaultReasoningEffort"]
+        .as_str()
+        .or(model["default_reasoning_level"].as_str())
+        .unwrap_or_default();
+    Some(json!({ "id": id, "label": label, "efforts": efforts, "defaultEffort": default }))
+}
+
+pub(super) fn cached_models() -> Vec<Value> {
+    let cache: Value = home()
+        .and_then(|home| crate::read_json(&home.join("models_cache.json")))
+        .unwrap_or_default();
+    cache["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(model_option)
+        .collect()
+}
+
+pub(super) async fn models(command: &mut Command) -> anyhow::Result<Vec<Value>> {
+    let start = app_server(command);
+    for entry in user_servers(&[]) {
+        command.args(["-c", &entry]);
+    }
+    let (_child, mut stdin, mut stdout) = super::model_process(command)?;
+    stdin.write_all(start.as_bytes()).await?;
+    let mut models = Vec::new();
+    let mut id = 1u64;
+    while let Some(message) = stdout.next_line().await? {
+        let event: Value = serde_json::from_str(&message)?;
+        if event["id"] != id {
+            continue;
+        }
+        let result = &event["result"];
+        if result.is_null() {
+            anyhow::bail!("Codex model discovery failed");
+        }
+        let mut params = json!({});
+        if id > 1 {
+            let Some(page) = result["data"].as_array() else {
+                anyhow::bail!("Codex did not return a model list");
+            };
+            models.extend(page.iter().filter_map(model_option));
+            let Some(next) = result["nextCursor"]
+                .as_str()
+                .filter(|next| !next.is_empty())
+            else {
+                return Ok(models);
+            };
+            params["cursor"] = json!(next);
+        }
+        id += 1;
+        let request = line(json!({ "id": id, "method": "model/list", "params": params }));
+        stdin.write_all(request.as_bytes()).await?;
+    }
+    anyhow::bail!("Codex closed before listing models")
+}
+
+pub fn configure(command: &mut Command, launch: Launch) -> (String, Session) {
+    let mut start = app_server(command);
     let mut config = vec![
         "web_search=\"live\"".to_string(),
         format!("mcp_servers.canvas.command={}", toml(&launch.exe)),
@@ -74,11 +175,6 @@ pub fn configure(command: &mut Command, launch: Launch) -> (String, Session) {
         "mcp_servers.canvas.tool_timeout_sec=600".to_string(),
         "mcp_servers.canvas.default_tools_approval_mode=\"approve\"".to_string(),
     ];
-    config.extend(
-        DISABLED_FEATURES
-            .iter()
-            .map(|feature| format!("features.{feature}=false")),
-    );
     if launch.isolate {
         let kept: Vec<&str> = launch
             .servers
@@ -149,12 +245,9 @@ pub fn configure(command: &mut Command, launch: Launch) -> (String, Session) {
         }
         None => "thread/start",
     };
-    let start = [
-        line(json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "esquo", "title": "Esquo", "version": env!("CARGO_PKG_VERSION") } } })),
-        line(json!({ "method": "initialized" })),
-        line(json!({ "id": 2, "method": method, "params": thread })),
-    ]
-    .concat();
+    start.push_str(&line(
+        json!({ "id": 2, "method": method, "params": thread }),
+    ));
     let session = Session {
         thread: None,
         turn: None,

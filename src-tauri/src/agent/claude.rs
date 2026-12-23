@@ -1,10 +1,79 @@
 use base64::Engine;
 use serde_json::{Value, json};
 use tauri::ipc::Channel;
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use super::stream::Streamer;
 use super::{AgentEvent, Launch, emit_text};
+
+const STREAM_ARGS: &[&str] = &[
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+];
+
+pub(super) async fn models(command: &mut Command) -> anyhow::Result<Vec<Value>> {
+    command
+        .args(STREAM_ARGS)
+        .args(["--no-session-persistence", "--tools", ""]);
+    let (_child, mut stdin, mut lines) = super::model_process(command)?;
+    let request = json!({ "type": "control_request", "request_id": "models", "request": { "subtype": "initialize" } });
+    stdin.write_all(format!("{request}\n").as_bytes()).await?;
+    while let Some(line) = lines.next_line().await? {
+        let Ok(mut event) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if event["type"] != "control_response" || event["response"]["request_id"] != "models" {
+            continue;
+        }
+        let Some(models) = event
+            .pointer_mut("/response/response/models")
+            .and_then(Value::as_array_mut)
+        else {
+            break;
+        };
+        models.sort_by_key(|model| model["value"] == "default");
+        let mut seen = std::collections::HashSet::new();
+        let mut options = Vec::new();
+        for model in models.iter() {
+            let Some(id) = model["resolvedModel"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .or_else(|| model["value"].as_str())
+            else {
+                continue;
+            };
+            if id.is_empty() || id == "default" || !seen.insert(id) {
+                continue;
+            }
+            let label = model["displayName"].as_str().unwrap_or(id);
+            let efforts: Vec<_> = model["supportedEffortLevels"]
+                .as_array()
+                .filter(|_| model["supportsEffort"] != false)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let default = if efforts.contains(&"high") {
+                "high"
+            } else {
+                ""
+            };
+            options.push(
+                json!({ "id": id, "label": label, "efforts": efforts, "defaultEffort": default }),
+            );
+        }
+        return Ok(options);
+    }
+    anyhow::bail!("Claude did not return its models")
+}
 
 pub fn configure(command: &mut Command, launch: Launch) -> String {
     let mut servers = serde_json::Map::new();
@@ -30,21 +99,11 @@ pub fn configure(command: &mut Command, launch: Launch) -> String {
     );
     let config = json!({ "mcpServers": servers });
     command
+        .args(STREAM_ARGS)
         .args([
-            "-p",
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-            "--verbose",
             "--include-partial-messages",
-            "--setting-sources",
-            "",
-        ])
-        .args([
             "--tools",
             "WebFetch,WebSearch",
-            "--strict-mcp-config",
             "--mcp-config",
             &config.to_string(),
         ])

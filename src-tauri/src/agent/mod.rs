@@ -17,6 +17,7 @@ use serde_json::Value;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Notify;
 
 use crate::{Paths, memory, skills};
@@ -344,15 +345,20 @@ pub struct ProviderStatus {
     status: String,
 }
 
-async fn cli(path: &Path, args: &[&str]) -> Option<(bool, String)> {
-    let mut command = tokio::process::Command::new(path);
+fn cli_command(path: &Path) -> Command {
+    let mut command = Command::new(path);
     command
-        .args(args)
         .env("PATH", login_path())
         .stdin(Stdio::null())
         .kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
+    command
+}
+
+async fn cli(path: &Path, args: &[&str]) -> Option<(bool, String)> {
+    let mut command = cli_command(path);
+    command.args(args);
     let output = tokio::time::timeout(Duration::from_secs(10), command.output())
         .await
         .ok()?
@@ -549,72 +555,66 @@ fn learn_prompt(paths: &Paths, learn: &Learn) -> Result<String> {
     }
 }
 
-pub fn models(settings: &crate::Settings) -> Value {
-    let efforts = ["low", "medium", "high", "xhigh", "max"];
-    let claude: Vec<Value> = match settings.enabled(Provider::Claude) {
-        Some(_) => [
-        ("claude-opus-5-5", "Opus 5.5"),
-        ("claude-fable-5-2", "Fable 5.2"),
-        ("claude-sonnet-5-5", "Sonnet 5.5"),
-        ("claude-haiku-5-5", "Haiku 5.5"),
-    ]
-        .into_iter()
-        .map(|(id, label)| serde_json::json!({ "id": id, "label": label, "efforts": efforts, "defaultEffort": "high" }))
-        .collect(),
-        None => Vec::new(),
+fn model_process(
+    command: &mut Command,
+) -> Result<(Child, ChildStdin, tokio::io::Lines<BufReader<ChildStdout>>)> {
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let stdin = child.stdin.take().context("no stdin")?;
+    let stdout = child.stdout.take().context("no stdout")?;
+    Ok((child, stdin, BufReader::new(stdout).lines()))
+}
+
+async fn provider_models(settings: &crate::Settings, provider: Provider) -> Vec<Value> {
+    let Some(path) = settings.enabled(provider) else {
+        return Vec::new();
     };
-    let cache: Value = settings
-        .enabled(Provider::Codex)
-        .and(std::env::home_dir())
-        .and_then(|home| std::fs::read(home.join(".codex/models_cache.json")).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let codex: Vec<Value> = cache["models"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|model| model["visibility"] != "hide")
-        .map(|model| {
-            serde_json::json!({
-                "id": model["slug"],
-                "label": model["display_name"],
-                "efforts": model["supported_reasoning_levels"].as_array().into_iter().flatten().map(|level| level["effort"].clone()).collect::<Vec<_>>(),
-                "defaultEffort": model["default_reasoning_level"],
+    let mut command = cli_command(&path);
+    let discover = async {
+        let separator = match provider {
+            Provider::Claude => return claude::models(&mut command).await,
+            Provider::Codex => return codex::models(&mut command).await,
+            Provider::Opencode => '/',
+            Provider::Agy => '\t',
+        };
+        let output = command.arg("models").stderr(Stdio::null()).output().await?;
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| {
+                let (key, label) = line.trim().split_once(separator)?;
+                let mut model = serde_json::json!({ "label": label.trim(), "efforts": [], "defaultEffort": "" });
+                if provider == Provider::Opencode {
+                    model["id"] = line.trim().into();
+                    model["group"] = key.into();
+                } else {
+                    model["id"] = key.trim().into();
+                }
+                Some(model)
             })
-        })
-        .collect();
-    let opencode: Vec<Value> = settings
-        .enabled(Provider::Opencode)
-        .and_then(|path| {
-            std::process::Command::new(path)
-                .arg("models")
-                .env("PATH", login_path())
-                .stderr(Stdio::null())
-                .output()
-                .ok()
-        })
-        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.trim().split_once('/').map(|(group, label)| (line.trim(), group, label)))
-        .map(|(id, group, label)| serde_json::json!({ "id": id, "label": label, "group": group, "efforts": [], "defaultEffort": "" }))
-        .collect();
-    let agy: Vec<Value> = settings
-        .enabled(Provider::Agy)
-        .and_then(|path| {
-            std::process::Command::new(path)
-                .arg("models")
-                .env("PATH", login_path())
-                .stderr(Stdio::null())
-                .output()
-                .ok()
-        })
-        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .map(|(id, label)| serde_json::json!({ "id": id.trim(), "label": label.trim(), "efforts": [], "defaultEffort": "" }))
-        .collect();
+            .collect())
+    };
+    match tokio::time::timeout(Duration::from_secs(10), discover).await {
+        Ok(Ok(models)) if !models.is_empty() => models,
+        _ => match provider {
+            Provider::Codex => codex::cached_models(),
+            Provider::Claude => ["Opus", "Sonnet", "Fable", "Haiku"]
+                .map(|label| serde_json::json!({ "id": label.to_lowercase(), "label": label, "efforts": [], "defaultEffort": "" }))
+                .into(),
+            _ => Vec::new(),
+        },
+    }
+}
+
+pub async fn models(settings: &crate::Settings) -> Value {
+    let (claude, codex, opencode, agy) = tokio::join!(
+        provider_models(settings, Provider::Claude),
+        provider_models(settings, Provider::Codex),
+        provider_models(settings, Provider::Opencode),
+        provider_models(settings, Provider::Agy),
+    );
     serde_json::json!({ "claude": claude, "codex": codex, "opencode": opencode, "agy": agy })
 }
 
@@ -937,16 +937,12 @@ async fn run(
     mut steering: Option<tokio::sync::mpsc::UnboundedReceiver<String>>,
 ) -> Result<()> {
     std::fs::create_dir_all(workspace)?;
-    let mut child = tokio::process::Command::new(binary);
+    let mut child = cli_command(binary);
     child
         .current_dir(workspace)
-        .env("PATH", login_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    child.creation_flags(0x0800_0000);
+        .stderr(Stdio::piped());
     let mut codex = None;
     let retry = (matches!(provider, Provider::Codex) && launch.isolate).then(|| Launch {
         isolate: false,
